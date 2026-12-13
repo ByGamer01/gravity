@@ -80,3 +80,42 @@ def test_el_bucle_despierta_y_contesta():
 
 def test_lo_que_se_dice_sin_emojis():
     assert voz.para_decir("⏰ **saca** la ropa") == "saca la ropa"
+
+
+def test_el_centro_atiende_a_un_satelite(tmp_path):
+    import threading
+    import urllib.request
+    from urllib.parse import unquote
+
+    from gravity import ui
+
+    class OidoFalso:
+        def transcribir(self, pcm):
+            assert len(pcm) == 32000  # 1 s de PCM 16 bits a 16 kHz, tal cual llegó
+            return "me llamo Ana"
+
+    class AltavozFalso:
+        def sintetizar(self, texto):
+            return b"RIFF" + texto.encode()
+
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    srv, interfaz = ui.crear_servidor("127.0.0.1", 0, clave="k", weights=str(base),
+                                      oido=OidoFalso(), altavoz=AltavozFalso())
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/api/voz"
+    try:
+        pet = urllib.request.Request(url, data=b"\0" * 32000, headers={"X-Gravity-Clave": "k"})
+        with urllib.request.urlopen(pet) as r:
+            assert unquote(r.headers["X-Gravity-Texto"]) == "me llamo Ana"
+            assert unquote(r.headers["X-Gravity-Respuesta"]) == "encantado, Ana. me acuerdo."
+            assert r.read() == b"RIFFencantado, Ana. me acuerdo."
+        sin_clave = urllib.request.Request(url, data=b"\0" * 10)
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(sin_clave)
+        assert e.value.code == 401
+        enorme = urllib.request.Request(url, data=b"\0" * (ui.MAX_AUDIO + 2), headers={"X-Gravity-Clave": "k"})
+        with pytest.raises((urllib.error.HTTPError, urllib.error.URLError, ConnectionError)) as e:
+            urllib.request.urlopen(enorme)
+    finally:
+        srv.shutdown()
+        interfaz.sesion.cerrar()

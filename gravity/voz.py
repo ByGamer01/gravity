@@ -56,6 +56,28 @@ def para_decir(texto: str) -> str:
     return " ".join(texto.split())
 
 
+def wav_simple(datos: bytes) -> bytes:
+    """El mismo audio con la cabecera mínima de 44 bytes, 16 bits y mono: la que lee el ESP32.
+
+    Cada motor de voz añade lo suyo (`say` mete un bloque de relleno de 4 kB).
+    """
+    import io
+    import wave
+
+    with wave.open(io.BytesIO(datos)) as f:
+        canales, ancho, frec = f.getnchannels(), f.getsampwidth(), f.getframerate()
+        pcm = f.readframes(f.getnframes())
+    if ancho != 2 or canales != 1:
+        raise ValueError(f"el satélite espera PCM 16 bits mono, no {ancho * 8} bits x {canales}")
+    salida = io.BytesIO()
+    with wave.open(salida, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(frec)
+        f.writeframes(pcm)
+    return salida.getvalue()
+
+
 class Altavoz:
     """Piper → espeak-ng → say → pantalla, lo primero que haya."""
 
@@ -72,6 +94,25 @@ class Altavoz:
             return "piper"
         return "espeak" if self.espeak else "say" if self.say else "pantalla"
 
+    def sintetizar(self, texto: str) -> bytes | None:
+        """La respuesta como WAV, para mandarla a un satélite (None si no hay motor de voz)."""
+        texto = para_decir(texto)
+        if not texto:
+            return None
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "r.wav"
+            if self.piper:
+                orden = ["piper", "--model", self.piper, "--output_file", str(wav)]
+                subprocess.run(orden, input=texto, text=True, capture_output=True, check=False)
+            elif self.espeak:
+                subprocess.run([self.espeak, "-v", "es", "-w", str(wav), texto], capture_output=True, check=False)
+            elif self.say:
+                subprocess.run([self.say, "-o", str(wav), "--data-format=LEI16@16000", texto],
+                               capture_output=True, check=False)
+            if not wav.exists() or wav.stat().st_size <= 44:
+                return None
+            return wav_simple(wav.read_bytes())
+
     def hablar(self, texto: str) -> None:
         texto = para_decir(texto)
         if not texto:
@@ -87,6 +128,30 @@ class Altavoz:
             subprocess.run([self.espeak, "-v", "es", texto], capture_output=True, check=False)
         elif motor == "say":
             subprocess.run([self.say, texto], capture_output=True, check=False)
+
+
+class Oido:
+    """Vosk para audio que llega hecho (de un satélite): PCM 16 bits, 16 kHz, mono."""
+
+    def __init__(self, ruta_vosk: Path | str):
+        self.ruta = Path(ruta_vosk).expanduser()
+        self._modelo = None
+        self.candado = threading.Lock()
+
+    def transcribir(self, pcm: bytes) -> str:
+        try:
+            from vosk import KaldiRecognizer, Model, SetLogLevel
+        except ImportError:
+            raise RuntimeError("el centro necesita Vosk para oír: pip install vosk") from None
+        with self.candado:
+            if self._modelo is None:
+                if not self.ruta.exists():
+                    raise RuntimeError(f"no encuentro el modelo de Vosk en {self.ruta}")
+                SetLogLevel(-1)
+                self._modelo = Model(str(self.ruta))
+        reconocedor = KaldiRecognizer(self._modelo, 16000)
+        reconocedor.AcceptWaveform(pcm)
+        return json.loads(reconocedor.FinalResult()).get("text", "")
 
 
 def oir_microfono(ruta_vosk: Path):

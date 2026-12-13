@@ -266,6 +266,9 @@ def ip_local() -> str:
         s.close()
 
 
+MAX_AUDIO = 15 * 16000 * 2  # 15 s de PCM 16 bits a 16 kHz
+
+
 def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | None = None,
                    **kwargs):
     """Devuelve (servidor, interfaz). Con `puerto=0` el sistema elige uno libre.
@@ -277,6 +280,7 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
 
     if host not in LOCALES and not clave:
         raise ValueError("escuchar fuera de este equipo exige una clave")
+    oido, altavoz = kwargs.pop("oido", None), kwargs.pop("altavoz", None)
     interfaz = Interfaz(**kwargs)
 
     def autorizado(cabeceras) -> bool:
@@ -318,13 +322,39 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
                 return self._json(interfaz.avisos())
             return self._json({"error": "no existe"}, 404)
 
+        def _voz(self, pcm: bytes) -> None:
+            """Satélite: audio dentro, respuesta hablada fuera; los textos van en cabeceras."""
+            from urllib.parse import quote
+
+            if oido is None or altavoz is None:
+                return self._json({"error": "el centro no tiene voz: arráncalo con --voz"}, 503)
+            try:
+                oido_texto = oido.transcribir(pcm)
+            except RuntimeError as exc:
+                return self._json({"error": str(exc)}, 503)
+            respuesta = interfaz.responder(oido_texto)["respuesta"] if oido_texto else "no te he oído bien"
+            wav = altavoz.sintetizar(respuesta) or b""
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav" if wav else "text/plain; charset=utf-8")
+            self.send_header("X-Gravity-Texto", quote(oido_texto))
+            self.send_header("X-Gravity-Respuesta", quote(respuesta))
+            cuerpo = wav or respuesta.encode("utf-8")
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self.end_headers()
+            self.wfile.write(cuerpo)
+
         def do_POST(self):  # noqa: N802
             ruta = self.path.split("?")[0]
             largo = int(self.headers.get("Content-Length") or 0)
+            if largo > MAX_AUDIO:
+                self.close_connection = True  # no se lee un cuerpo tan grande
+                return self._json({"error": "demasiado audio (máx. 15 s)"}, 413)
             crudo = self.rfile.read(largo) if largo else b"{}"
             # Después de leer el cuerpo: si no, se quedaría en la conexión keep-alive.
             if not autorizado(self.headers):
                 return self._json({"error": "falta la clave"}, 401)
+            if ruta == "/api/voz":
+                return self._voz(crudo)
             try:
                 datos = json.loads(crudo or b"{}")
             except ValueError:
@@ -355,6 +385,10 @@ def main(argv=None) -> int:
                     help="clave de acceso; fuera de 127.0.0.1 se inventa una si no la das")
     ap.add_argument("-p", "--sin-navegador", dest="navegador", action="store_false",
                     help="no abrir el navegador (servidor a secas)")
+    ap.add_argument("--voz", action="store_true",
+                    help="centro de satélites: POST /api/voz (audio dentro, voz fuera)")
+    ap.add_argument("--vosk", default=str(Path.home() / ".gravity" / "vosk"))
+    ap.add_argument("--piper", default=None, help="voz de Piper (.onnx) para las respuestas")
     args = ap.parse_args(argv)
     if args.movil and args.host in LOCALES:
         args.host = "0.0.0.0"
@@ -371,16 +405,21 @@ def main(argv=None) -> int:
             print(f"no conozco el modo «{args.modo}»")
             return 2
 
+    voz = {}
+    if args.voz:
+        from .voz import Altavoz, Oido
+
+        voz = {"oido": Oido(args.vosk), "altavoz": Altavoz(args.piper, escribir=lambda _t: None)}
     try:
         servidor, interfaz = crear_servidor(args.host, args.puerto, clave=args.clave,
-                                            weights=args.weights, modo=modo)
+                                            weights=args.weights, modo=modo, **voz)
     except OSError as exc:
         # Otro programa en esa máquina puede tener el puerto: se busca uno libre
         # en vez de morir con un traceback delante de quien solo quería hablar.
         if args.puerto and getattr(exc, "errno", None) in (48, 98):
             print(f"el puerto {args.puerto} está ocupado; uso uno libre", flush=True)
             servidor, interfaz = crear_servidor(args.host, 0, clave=args.clave,
-                                                weights=args.weights, modo=modo)
+                                                weights=args.weights, modo=modo, **voz)
         else:
             raise
     puerto = servidor.server_address[1]
