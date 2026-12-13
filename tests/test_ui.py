@@ -102,16 +102,29 @@ def test_run_con_p_no_imprime_adornos(tmp_path, capsys):
     assert "Gravity —" not in salida      # ni el banner
     assert "/aprender" in salida          # pero el contenido sí
 
-def test_gravity_a_secas_abre_la_cli(monkeypatch):
+def test_gravity_a_secas_abre_el_tui(monkeypatch):
     from gravity import __main__ as entrada
-    from gravity import repl as modulo_repl
+    from gravity import tui
 
     llamado = {}
-    monkeypatch.setattr(modulo_repl, "main", lambda argv: (llamado.setdefault("repl", argv), 0)[1])
+    monkeypatch.setattr(tui, "main", lambda argv: (llamado.setdefault("tui", argv), 0)[1])
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("sys.stdout.isatty", lambda: True)
     assert entrada.main([]) == 0
-    assert llamado["repl"] == []
+    assert entrada.main(["--tema", "azul"]) == 0
+    assert llamado["tui"] == []
+
+
+def test_ui_abre_el_tui_y_web_el_navegador(monkeypatch):
+    from gravity import __main__ as entrada
+    from gravity import tui, ui
+
+    llamado = {}
+    monkeypatch.setattr(tui, "main", lambda argv: (llamado.setdefault("tui", argv), 0)[1])
+    monkeypatch.setattr(ui, "main", lambda argv: (llamado.setdefault("web", argv), 0)[1])
+    assert entrada.main(["ui"]) == 0
+    assert entrada.main(["ui", "--web", "-p"]) == 0
+    assert llamado == {"tui": [], "web": ["-p"]}
 
 
 def test_la_p_abre_la_sesion_sin_pantalla(monkeypatch):

@@ -72,8 +72,11 @@ def resumen_modelo(cfg: dict, meta: dict | None = None) -> str:
     bloque = "KDA + LatentMoE" if cfg.get("moe") else "KDA"
     if cfg.get("hyper"):
         bloque += f" + mHC x{cfg['hyper']}"
-    return (f"{int(params):,} parámetros · {cfg['n_layer']} capas · "
-            f"ctx {cfg['ctx']} · {bloque}".replace(",", "."))
+    from .idioma import t
+
+    miles = f"{int(params):,}".replace(",", t(".", ","))
+    return f"{miles} {t('parámetros', 'parameters')} · {cfg['n_layer']} {t('capas', 'layers')} · " \
+           f"ctx {cfg['ctx']} · {bloque}"
 
 
 def datos_del_modelo(weights: str, cfg: dict, meta: dict | None = None) -> list[str]:
@@ -107,10 +110,13 @@ def banner(weights: str, cfg: dict, meta: dict | None = None, modo: str = "auto"
 
     barra = _color("111", "│", color)
     salida.append("")
+    from .idioma import t
+
     for texto in (
-        f"Modo {modo}: {resumen}",
-        "Cambia con /modo, o arranca con --modo plan · gravity ui abre la ventana",
-        "Ctrl+C vacía la línea; dos veces seguidas sale · Ctrl+D también",
+        t(f"Modo {modo}: {resumen}", f"{modo} mode: {resumen}"),
+        t("Cambia con /modo, o arranca con --modo plan", "Change it with /mode, or start with --modo plan"),
+        t("Ctrl+C vacía la línea; dos veces seguidas sale · Ctrl+D también",
+          "Ctrl+C clears the line; twice in a row exits · Ctrl+D too"),
     ):
         salida.append(f"{barra} {texto}")
     return "\n".join(salida)

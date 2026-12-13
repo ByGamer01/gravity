@@ -22,8 +22,9 @@ from .data import read_bytes
 from .io import describe, load, resolve_weights, save
 from .sample import BOT_MARK, USER_MARK
 from .tokenizer import decode, encode
+from .idioma import t
 
-AYUDA = """comandos
+AYUDA_ES = """comandos
 
   /ayuda                     esto
   /modelo                    qué hay cargado (pesos, parámetros, medidas)
@@ -38,6 +39,22 @@ AYUDA = """comandos
   /salir                     terminar (o Ctrl-D)
 
 Lo que no empieza por "/" se le manda al modelo."""
+
+AYUDA_EN = """commands
+
+  /help                      this
+  /model                     what's loaded (weights, parameters, scores)
+  /params                    show the settings; /params temperature 0.6 to change them
+  /learn <path> [--steps N]  learn a file or folder, with the forgetting test
+  /save                      write what it learned to disk (only if the test accepted it)
+  /fix <question> --bien "<answer>" [--mal "<what it said>"]
+                             note a mistake and the right answer
+  /evolve                    one self-improvement round (`gravity evolve`), with its test
+  /stats                     show or hide the bytes/s footer
+  /clear                     clear the screen
+  /exit                      quit (or Ctrl-D)
+
+Anything that doesn't start with "/" goes to the model."""
 
 SALIR = {"salir", "quit", "q", "exit"}
 INTERACTIVO = "interactivo"
@@ -86,6 +103,7 @@ class Sesion:
         self.preguntable = preguntable
         self._ultima_pregunta = ""
         self._ultima_respuesta = ""
+        self.memoria: list[tuple[str, str]] = []   # los turnos de esta charla, (tú, Gravity)
         self._avisos: list[str] = []
         self.auto = None
         if auto:
@@ -120,7 +138,7 @@ class Sesion:
         if not self.preguntable:
             return False
         try:
-            respuesta = input(f"{texto} [s/N] ").strip().lower()
+            respuesta = input(f"{texto} {t('[s/N]', '[y/N]')} ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             self.echo()
             return False
@@ -131,16 +149,19 @@ class Sesion:
 
         if not nombre:
             actual = self.modo
-            lineas = [f"modo {actual.nombre}: {actual.resumen}", ""]
+            lineas = [t(f"modo {actual.etiqueta}: {actual.descripcion}",
+                        f"{actual.etiqueta} mode: {actual.descripcion}"), ""]
             for clave, modo in MODOS.items():
                 marca = "→" if clave == actual.nombre else " "
-                lineas.append(f" {marca} {clave:<10} {modo.resumen}")
+                lineas.append(f" {marca} {modo.etiqueta:<10} {modo.descripcion}")
             self.echo("\n".join(lineas))
             return actual.nombre
         try:
             nuevo = resolver(nombre)
         except KeyError:
-            self.echo(f"no conozco el modo «{nombre}»: están {', '.join(MODOS)}")
+            self.echo(t(f"no conozco el modo «{nombre}»: están {', '.join(MODOS)}",
+                        f"no mode called “{nombre}”: there are "
+                        f"{', '.join(m.etiqueta for m in MODOS.values())}"))
             return self.modo.nombre
         self.modo = nuevo
         if self.auto is not None:
@@ -151,7 +172,8 @@ class Sesion:
             recordar(nuevo)
         except OSError:
             pass
-        self.echo(f"modo {nuevo.nombre}: {nuevo.resumen}")
+        self.echo(t(f"modo {nuevo.etiqueta}: {nuevo.descripcion}",
+                    f"{nuevo.etiqueta} mode: {nuevo.descripcion}"))
         return nuevo.nombre
 
     # ------------------------------------------------------------------ #
@@ -167,8 +189,8 @@ class Sesion:
             return ""
         from .logo import banner as logo
 
-        return logo(self.weights, self.cfg, self.meta, self.modo.nombre,
-                    self.modo.resumen, color=self.color)
+        return logo(self.weights, self.cfg, self.meta, self.modo.etiqueta,
+                    self.modo.descripcion, color=self.color)
 
     def _tenue(self, texto: str) -> str:
         return f"\x1b[2m{texto}\x1b[0m" if self.color else texto
@@ -179,7 +201,7 @@ class Sesion:
     def preguntar(self, mensaje: str) -> str:
         self._volcar_avisos()
         self._ultima_pregunta = mensaje.strip()
-        prompt = f"{USER_MARK} {mensaje.strip()}\n{BOT_MARK} "
+        prompt = self._contexto() + f"{USER_MARK} {mensaje.strip()}\n{BOT_MARK} "
         ids = [int(i) for i in encode(prompt)]
         n = len(ids)
         mostrado = 0
@@ -205,15 +227,33 @@ class Sesion:
         if self.stats:
             segundos = time.perf_counter() - t0
             por_segundo = producidos / max(segundos, 1e-9)
-            tenue = f"\x1b[2m  [{producidos} bytes en {segundos:.1f} s | {por_segundo:.0f} B/s]\x1b[0m"
-            self.echo(tenue if self.color else f"  [{producidos} bytes en {segundos:.1f} s | {por_segundo:.0f} B/s]")
+            pie = f"  [{producidos} bytes {t('en', 'in')} {segundos:.1f} s | {por_segundo:.0f} B/s]"
+            self.echo(self._tenue(pie))
         if not respuesta:
-            self.echo("(no ha dicho nada; probad con /parametros temperatura 0.9)")
+            self.echo(t("(no ha dicho nada; probad con /parametros temperatura 0.9)",
+                        "(it said nothing; try /params temperature 0.9)"))
         self._ultima_respuesta = respuesta
+        self.memoria.append((mensaje.strip(), respuesta))
         if self.auto is not None:
             self.auto.turnos += 1
         self._volcar_avisos()
         return respuesta
+
+    def _contexto(self) -> str:
+        """Ventana deslizante: los últimos turnos enteros que caben en el contexto.
+
+        El modelo solo ve `ctx` bytes; se deja sitio a la pregunta nueva y a la
+        respuesta, y lo más viejo se cae. Se recorta por turnos para no meter uno a medias.
+        """
+        sitio = self.cfg["ctx"] // 2
+        trozos: list[str] = []
+        for pregunta, respuesta in reversed(self.memoria):
+            turno = f"{USER_MARK} {pregunta}\n{BOT_MARK} {respuesta}\n"
+            sitio -= len(encode(turno))
+            if sitio < 0:
+                break
+            trozos.append(turno)
+        return "".join(reversed(trozos))
 
     def cerrar(self) -> None:
         """Cierra la sesión: termina la pasada en curso y deja la automejora lanzada."""
@@ -246,7 +286,7 @@ class Sesion:
                 for ruta in extraer_rutas(texto):
                     try:
                         self.auto.apuntar_material(read_bytes([ruta]))
-                        self._aviso(f"me quedo con {ruta}")
+                        self._aviso(t(f"me quedo con {ruta}", f"keeping {ruta}"))
                     except OSError:
                         pass
             self.preguntar(texto)
@@ -259,17 +299,18 @@ class Sesion:
         if orden.lstrip("/") in SALIR:
             return "salir"
         if orden in ("/ayuda", "/help", "/?"):
-            self.echo(AYUDA)
+            self.echo(t(AYUDA_ES, AYUDA_EN))
             return "seguir"
-        if orden in ("/modelo", "/info"):
+        if orden in ("/modelo", "/model", "/info"):
             self.echo(f"{self.weights}\n  {describe(self.cfg)}")
             for clave in ("val_bpb", "corpus_bytes", "learn_steps", "correcciones"):
                 if clave in self.meta:
                     self.echo(f"  {clave}: {self.meta[clave]}")
             if self.auto is not None and self.auto.plan_bytes:
-                self.echo(f"  en plan habría aprendido: {self.auto.plan_bytes/1024:.1f} kB")
+                self.echo(t(f"  en plan habría aprendido: {self.auto.plan_bytes/1024:.1f} kB",
+                            f"  in plan it would have learned: {self.auto.plan_bytes/1024:.1f} kB"))
             if self.pendiente:
-                self.echo("  (hay aprendizaje sin guardar: /guardar)")
+                self.echo(t("  (hay aprendizaje sin guardar: /guardar)", "  (there is unsaved learning: /save)"))
             return "seguir"
         if orden in ("/parametros", "/params"):
             return self._parametros(resto)
@@ -289,25 +330,28 @@ class Sesion:
             return "seguir"
         if orden in ("/stats",):
             self.stats = not self.stats
-            self.echo(f"stats: {'sí' if self.stats else 'no'}")
+            self.echo(f"stats: {t('sí', 'on') if self.stats else t('no', 'off')}")
             return "seguir"
         if orden in ("/limpiar", "/clear"):
+            self.memoria = []   # empezar de cero también para el modelo
             self.out.write("\x1b[2J\x1b[H" if self.color else "\n" * 40)
             self.out.flush()
             return "seguir"
 
-        self.echo(f"no conozco «{orden}»; /ayuda para la lista")
+        self.echo(t(f"no conozco «{orden}»; /ayuda para la lista", f"unknown command “{orden}”; /help for the list"))
         return "seguir"
 
     def _shell(self, comando: str) -> str:
         if not comando:
-            self.echo("uso: !comando (lo ejecuta tu shell; el modelo no lo toca)")
+            self.echo(t("uso: !comando (lo ejecuta tu shell; el modelo no lo toca)",
+                        "usage: !command (your shell runs it; the model never touches it)"))
             return "seguir"
         if not self.modo.shell:
-            self.echo(f"el modo {self.modo.nombre} no ejecuta comandos; /modo auto para permitirlo")
+            self.echo(t(f"el modo {self.modo.etiqueta} no ejecuta comandos; /modo auto para permitirlo",
+                        f"{self.modo.etiqueta} mode doesn't run commands; /mode auto to allow it"))
             return "seguir"
-        if self.modo.pregunta and not self._confirmar(f"¿Ejecuto «{comando}»?"):
-            self.echo("no ejecutado")
+        if self.modo.pregunta and not self._confirmar(t(f"¿Ejecuto «{comando}»?", f"Run “{comando}”?")):
+            self.echo(t("no ejecutado", "not run"))
             return "seguir"
         import subprocess
 
@@ -315,31 +359,31 @@ class Sesion:
             hecho = subprocess.run(comando, shell=True, capture_output=True, text=True,
                                    timeout=120)
         except subprocess.TimeoutExpired:
-            self.echo("se ha pasado de 120 s y lo he cortado")
+            self.echo(t("se ha pasado de 120 s y lo he cortado", "it went past 120 s and I stopped it"))
             return "seguir"
         except OSError as exc:
-            self.echo(f"no he podido ejecutarlo: {exc}")
+            self.echo(t(f"no he podido ejecutarlo: {exc}", f"couldn't run it: {exc}"))
             return "seguir"
         salida = ((hecho.stdout or "") + (hecho.stderr or "")).rstrip()
         lineas = salida.splitlines()
         for linea in lineas[:40]:
             self.echo(linea)
         if len(lineas) > 40:
-            self.echo(self._tenue(f"… {len(lineas) - 40} líneas más"))
+            self.echo(self._tenue(t(f"… {len(lineas) - 40} líneas más", f"… {len(lineas) - 40} more lines")))
         if hecho.returncode:
-            self.echo(self._tenue(f"[código {hecho.returncode}]"))
+            self.echo(self._tenue(t(f"[código {hecho.returncode}]", f"[exit code {hecho.returncode}]")))
         return "seguir"
 
     def _parametros(self, resto: str) -> str:
         if not resto:
-            self.echo(f"temperatura {self.temperature} · top_k {self.top_k} · "
-                      f"tokens {self.max_tokens} · seed {self.seed} · stats {'sí' if self.stats else 'no'}")
+            self.echo(f"{t('temperatura', 'temperature')} {self.temperature} · top_k {self.top_k} · "
+                      f"tokens {self.max_tokens} · seed {self.seed} · stats {t('sí', 'on') if self.stats else t('no', 'off')}")
             return "seguir"
         partes = resto.split()
         nombre = partes[0].lower()
         valor = partes[1] if len(partes) > 1 else None
         if valor is None:
-            self.echo("uso: /parametros temperatura 0.6")
+            self.echo(t("uso: /parametros temperatura 0.6", "usage: /params temperature 0.6"))
             return "seguir"
         try:
             if nombre in ("temperatura", "temperature"):
@@ -351,10 +395,10 @@ class Sesion:
             elif nombre in ("seed", "semilla"):
                 self.seed = int(valor)
             else:
-                self.echo(f"no sé qué es «{nombre}\"")
+                self.echo(t(f"no sé qué es «{nombre}»", f"don't know what “{nombre}” is"))
                 return "seguir"
         except ValueError:
-            self.echo(f"«{valor}» no es un número")
+            self.echo(t(f"«{valor}» no es un número", f"“{valor}” is not a number"))
             return "seguir"
         self.echo(f"{nombre} = {valor}")
         return "seguir"
@@ -372,16 +416,18 @@ class Sesion:
             rutas.append(partes[i])
             i += 1
         if not rutas:
-            self.echo("uso: /aprender <fichero o carpeta> [--pasos N]")
+            self.echo(t("uso: /aprender <fichero o carpeta> [--pasos N]", "usage: /learn <file or folder> [--steps N]"))
             return "seguir"
         raw = read_bytes(rutas)
         if len(raw) < 1200:
-            self.echo(f"«{rutas[0]}» da {len(raw)} bytes: hacen falta ~2 kB para poder examinarlo")
+            self.echo(t(f"«{rutas[0]}» da {len(raw)} bytes: hacen falta ~2 kB para poder examinarlo",
+                        f"“{rutas[0]}” has {len(raw)} bytes: the test needs ~2 kB"))
             return "seguir"
         replay = read_bytes("data/mixto") or read_bytes("data/seed") or b""
         from .learn import aprender
 
-        self.echo(f"aprendiendo {len(raw)/1024:.1f} kB, {pasos} pasos…")
+        self.echo(t(f"aprendiendo {len(raw)/1024:.1f} kB, {pasos} pasos…",
+                    f"learning {len(raw)/1024:.1f} kB, {pasos} steps…"))
         try:
             params, cfg, veredicto = aprender(
                 self.params, self.cfg, raw, replay,
@@ -391,42 +437,45 @@ class Sesion:
             self.echo(str(exc))
             return "seguir"
         antes, despues = veredicto["before"], veredicto["after"]
-        self.echo(f"  examen: nuevo {antes['new_bpb']:.3f} → {despues['new_bpb']:.3f} bpb | "
-                  f"repaso {antes['replay_bpb']:.3f} → {despues['replay_bpb']:.3f} "
+        self.echo(f"  {t('examen: nuevo', 'test: new')} {antes['new_bpb']:.3f} → {despues['new_bpb']:.3f} bpb | "
+                  f"{t('repaso', 'review')} {antes['replay_bpb']:.3f} → {despues['replay_bpb']:.3f} "
                   f"({despues['replay_bpb'] - antes['replay_bpb']:+.3f})")
         if veredicto["accepted"]:
             self.params, self.cfg = params, cfg
             self.pendiente = True
-            self.echo("  aceptado: está en memoria; /guardar lo escribe en el checkpoint")
+            self.echo(t("  aceptado: está en memoria; /guardar lo escribe en el checkpoint",
+                        "  accepted: it's in memory; /save writes it to the checkpoint"))
         else:
-            self.echo("  rechazado: los pesos se quedan como estaban")
+            self.echo(t("  rechazado: los pesos se quedan como estaban", "  rejected: the weights stay as they were"))
         return "seguir"
 
     def _guardar(self) -> str:
         if not self.pendiente:
-            self.echo("no hay nada nuevo que guardar")
+            self.echo(t("no hay nada nuevo que guardar", "nothing new to save"))
             return "seguir"
         save(self.weights, self.params, self.cfg, meta=self.meta)
         self.pendiente = False
-        self.echo(f"guardado en {self.weights}")
+        self.echo(t(f"guardado en {self.weights}", f"saved to {self.weights}"))
         return "seguir"
 
     def _corregir(self, resto: str) -> str:
         partes = shlex.split(resto) if resto else []
         if not partes or "--bien" not in partes:
-            self.echo('uso: /corregir quién eres --bien "soy Gravity" [--mal "lo que dijo"]')
+            self.echo(t('uso: /corregir quién eres --bien "soy Gravity" [--mal "lo que dijo"]',
+                        'usage: /fix who are you --bien "I am Gravity" [--mal "what it said"]'))
             return "seguir"
         bien = partes[partes.index("--bien") + 1] if partes.index("--bien") + 1 < len(partes) else ""
         mal = partes[partes.index("--mal") + 1] if "--mal" in partes and partes.index("--mal") + 1 < len(partes) else ""
         pregunta = " ".join(p for p in partes[: partes.index("--bien")] if p != "--mal")
         if not pregunta or not bien:
-            self.echo("faltan la pregunta o la respuesta buena")
+            self.echo(t("faltan la pregunta o la respuesta buena", "the question or the right answer is missing"))
             return "seguir"
         from .corregir import apuntar
 
         apuntar(pregunta, mal, bien)
-        self.echo(f"apuntado: «{pregunta}» → «{bien}»")
-        self.echo("  está en data/chat/correcciones.txt y entra en el próximo /aprender")
+        self.echo(t(f"apuntado: «{pregunta}» → «{bien}»", f"noted: “{pregunta}” → “{bien}”"))
+        self.echo(t("  está en data/chat/correcciones.txt y entra en el próximo /aprender",
+                    "  it's in data/chat/correcciones.txt and goes into the next /learn"))
         return "seguir"
 
     def _mejorar(self, resto: str) -> str:
@@ -436,17 +485,18 @@ class Sesion:
             pasos = max(5, int(partes[1]))
         from .evolve import main as evolve_main
 
-        self.echo(f"una ronda de automejora ({pasos} pasos), con su examen…")
+        self.echo(t(f"una ronda de automejora ({pasos} pasos), con su examen…",
+                    f"one self-improvement round ({pasos} steps), with its test…"))
         codigo = evolve_main([
             "--weights", self.weights, "--rounds", "1", "--steps", str(pasos),
             "--lr", "1e-4", "--replace", "--log", str(Path(self.weights).parent / "evolve-log.jsonl"),
         ])
         if codigo == 0:
             self.params, self.cfg, self.meta = load(self.weights)
-            self.echo(f"ronda aceptada y guardada en {self.weights}")
+            self.echo(t(f"ronda aceptada y guardada en {self.weights}", f"round accepted and saved to {self.weights}"))
         else:
             self.params, self.cfg, self.meta = load(self.weights)
-            self.echo("ronda rechazada: los pesos no se tocan")
+            self.echo(t("ronda rechazada: los pesos no se tocan", "round rejected: the weights are untouched"))
         return "seguir"
 
 
@@ -509,13 +559,15 @@ def run(argv=None) -> int:
     elif not sys.stdin.isatty():
         entrada = sys.stdin
 
+    from .idioma import cargar
     from .modos import modo_guardado, resolver
 
+    cargar()
     if args.modo:
         try:
             modo = resolver(args.modo)
         except KeyError:
-            print(f"no conozco el modo «{args.modo}»", flush=True)
+            print(t(f"no conozco el modo «{args.modo}»", f"no mode called “{args.modo}”"), flush=True)
             return 2
     else:
         modo = modo_guardado()
@@ -553,7 +605,7 @@ def run(argv=None) -> int:
                 corte_pendiente = True
                 if entrada is None:
                     print()
-                    print("  Ctrl+C otra vez para salir", flush=True)
+                    print(t("  Ctrl+C otra vez para salir", "  Ctrl+C again to exit"), flush=True)
                 continue
             except EOFError:
                 if entrada is None:
