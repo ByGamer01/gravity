@@ -249,6 +249,7 @@ también funciona desde fuera, porque el paquete real gana a la carpeta.
 python -m gravity                             # abrir la CLI (logo, modelo y `>`)
 python -m gravity ui                          # la ventana, en el navegador
 python -m gravity ui --movil                  # la misma ventana, para el móvil (con clave)
+python -m gravity telegram --chats <id>       # hablarle y recibir avisos por Telegram
 python -m gravity -p                          # sin pantalla: solo texto (Raspberry)
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
 python -m gravity --chat "hola"              # una respuesta en formato conversación y salir
@@ -491,6 +492,28 @@ hecho: te aviso a las 19:03 (en 30 s): temporizador de 30 segundos
 También vale «avísame a las 18:30 de llamar a Ana» (si la hora ya pasó, es mañana), «en media hora», «en un minuto» y «borra los recordatorios». Cuando vence, en la terminal sale `⏰ saque la ropa` al momento, y la ventana (o el móvil) lo enseña como un mensaje y hace vibrar el teléfono si el navegador lo permite.
 
 **Esto no lo decide el modelo.** 660 k parámetros no entienden órdenes de forma fiable, así que son reglas fijas en español ([`gravity/tareas.py`](gravity/tareas.py)) que se miran antes de llamar a la red; si la frase no encaja, va al modelo como siempre. Tampoco se aprenden como texto ni cuentan como corrección. Se guardan en `~/.gravity/tareas.json`: sobreviven a cerrar la sesión, y lo que venció con todo apagado salta al volver a abrir.
+
+### Por Telegram: `gravity telegram`
+
+Como Troko: le escribes desde Telegram, contesta, y cuando vence un recordatorio te llega al móvil estés donde estés, no solo en la wifi de casa.
+
+```console
+$ export GRAVITY_TELEGRAM_TOKEN=123456:ABC...   # el que te da @BotFather al crear el bot
+$ gravity telegram
+Gravity en Telegram como @mi_gravity_bot | modo auto | chats: ninguno (escríbele y te dirá tu id)
+```
+
+Le escribes al bot, te contesta tu número de chat, y arrancas con él:
+
+```console
+$ gravity telegram --chats 11111111
+```
+
+Es la misma sesión que la ventana: conversa, aprende de lo que le cuentas (con el mismo examen de olvido), entiende «recuérdame en 10 minutos que…» y te manda `⏰ …` cuando toca. Va por *long polling* (`getUpdates`): la Raspberry llama a Telegram, no abre ningún puerto ni necesita IP pública. Solo usa la biblioteca estándar.
+
+Seguridad, sin rodeos: a un bot le puede escribir cualquiera, y lo que recibe Gravity lo aprende. Por eso **solo atiende a los chats de `--chats`** (o `$GRAVITY_TELEGRAM_CHATS`); a cualquier otro solo le dice su número de chat, y sin chats autorizados no conversa con nadie. El token va por variable de entorno para que no salga en `ps`. Tus mensajes pasan por los servidores de Telegram; el modelo y lo que aprende se quedan en tu máquina.
+
+Probado contra una API falsa en `tests/test_telegram.py` y contra la real con un token inventado (la rechaza con 401 y sale limpio). Con un bot de verdad no está probado aquí: el token lo tienes que crear tú.
 
 ## Conversar: `--chat`
 
