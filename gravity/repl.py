@@ -132,6 +132,10 @@ class Sesion:
         from .recuerdos import Recuerdos
 
         self.recuerdos = Recuerdos()
+        # Los MCP de ~/.gravity/mcp.json, que se arrancan al usarlos (ver mcp.py).
+        from .mcp import Conexiones
+
+        self.conexiones = Conexiones()
 
     # ------------------------------------------------------------------ #
     # lo que hace solo
@@ -236,6 +240,8 @@ class Sesion:
             hecho = f"entendido: «{correcta}». la próxima vez lo diré así."
         if hecho is None:
             hecho = self.recuerdos.atender(mensaje)
+        if hecho is None:
+            hecho = self._atajo(mensaje)
         if hecho is not None:
             self.echo(hecho)
             return hecho
@@ -301,8 +307,51 @@ class Sesion:
 
         return bits(vacio) - bits(list(prompt_ids))
 
+    def _atajo(self, mensaje: str) -> str | None:
+        """«apaga la luz» → la herramienta MCP que diga ~/.gravity/atajos.json."""
+        from .mcp import atajo
+
+        a = atajo(mensaje)
+        if a is None:
+            return None
+        return self._llamar_mcp(a.get("servidor", ""), a.get("herramienta", ""), a.get("argumentos", {}))
+
+    def _llamar_mcp(self, servidor: str, herramienta: str, argumentos: dict) -> str:
+        if not self.modo.corrige:  # en lectura no se toca nada fuera
+            return "en modo lectura no uso herramientas"
+        try:
+            return self.conexiones.cliente(servidor).llamar(herramienta, argumentos)
+        except Exception as exc:  # noqa: BLE001 - un MCP roto no tumba la sesión
+            return f"no he podido usar {servidor}/{herramienta}: {exc}"
+
+    def _mcp(self, resto: str) -> str:
+        """/mcp · /mcp <servidor> · /mcp <servidor> <herramienta> {json}"""
+        import json
+
+        partes = resto.split(maxsplit=2)
+        if not partes:
+            nombres = list(self.conexiones.servidores())
+            self.echo("MCP conectados: " + (", ".join(nombres) if nombres else
+                      f"ninguno (ponlos en {self.conexiones.ruta})"))
+            return "seguir"
+        if len(partes) == 1:
+            try:
+                for h in self.conexiones.cliente(partes[0]).herramientas():
+                    self.echo(f"  {h['name']}: {h.get('description', '')[:80]}")
+            except Exception as exc:  # noqa: BLE001
+                self.echo(f"no he podido abrir {partes[0]}: {exc}")
+            return "seguir"
+        try:
+            argumentos = json.loads(partes[2]) if len(partes) > 2 else {}
+        except ValueError:
+            self.echo('los argumentos van en JSON: /mcp pc read_file {"path": "notas.txt"}')
+            return "seguir"
+        self.echo(self._llamar_mcp(partes[0], partes[1], argumentos))
+        return "seguir"
+
     def cerrar(self) -> None:
         """Cierra la sesión: termina la pasada en curso y deja la automejora lanzada."""
+        self.conexiones.cerrar()
         self.reloj.parar()
         if self.auto is not None:
             self.auto.cerrar()
@@ -378,6 +427,8 @@ class Sesion:
         if orden.lstrip("/") in ("auto", "plan", "bypass", "lectura", "preguntar"):
             self.cambiar_modo(orden.lstrip("/"))
             return "seguir"
+        if orden == "/mcp":
+            return self._mcp(resto)
         if orden in ("/stats",):
             self.stats = not self.stats
             self.echo(f"stats: {'sí' if self.stats else 'no'}")

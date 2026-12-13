@@ -535,6 +535,51 @@ También vale «avísame a las 18:30 de llamar a Ana» (si la hora ya pasó, es 
 
 **Esto no lo decide el modelo.** 660 k parámetros no entienden órdenes de forma fiable, así que son reglas fijas en español ([`gravity/tareas.py`](gravity/tareas.py)) que se miran antes de llamar a la red; si la frase no encaja, va al modelo como siempre. Tampoco se aprenden como texto ni cuentan como corrección. Se guardan en `~/.gravity/tareas.json`: sobreviven a cerrar la sesión, y lo que venció con todo apagado salta al volver a abrir.
 
+### Por MCP: que otras IAs lo usen, y que él use las tuyas
+
+**Gravity como servidor MCP**, para Claude u otro cliente: en su configuración de MCP,
+
+```json
+{"mcpServers": {"gravity": {"command": "gravity", "args": ["mcp"]}}}
+```
+
+Da dos herramientas: `hablar` (como escribirle: memoria, «no lo sé», recordatorios) y `memoria` (su `MEMORY.md`).
+
+**Gravity usando MCPs**: los pones en `~/.gravity/mcp.json`, con el mismo formato que Claude. Para que desde la Raspberry use tu ordenador, el servidor se lanza en el ordenador por SSH, con tu clave SSH de siempre (no va nada en el repo):
+
+```json
+{"mcpServers": {"pc": {"command": "ssh",
+  "args": ["usuario@mi-ordenador.local", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/usuario/Documentos"]}}}
+```
+
+Un modelo de este tamaño no sabe elegir herramientas por sí solo, así que se le piden explícitamente…
+
+```
+> /mcp                                   qué MCP hay
+> /mcp pc                                sus herramientas
+> /mcp pc list_directory {"path": "/home/usuario/Documentos"}
+```
+
+…o con **atajos** de frase a herramienta en `~/.gravity/atajos.json`, como las rutinas de Alexa (sirven igual por voz):
+
+```json
+{"apaga la luz": {"servidor": "casa", "herramienta": "luz", "argumentos": {"on": false}}}
+```
+
+En modo `lectura` no usa herramientas. `mcp.json` y `atajos.json` viven en tu `~/.gravity`, nunca en el repo: ahí van nombres de máquinas y rutas tuyas.
+
+### Con voz, como Alexa: `gravity voz`
+
+```bash
+pip install vosk sounddevice          # oír, sin internet
+sudo apt install espeak-ng            # hablar (o Piper, mejor voz: --piper voz.onnx)
+gravity voz                           # «Gravity, ¿qué tengo pendiente?»
+gravity voz --palabra troko           # otra palabra de activación
+gravity voz --escrito                 # sin micrófono: escribes y contesta en voz alta
+```
+
+El modelo de Vosk en español (`vosk-model-small-es-0.42`, unos 40 MB, de [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models)) va descomprimido en `~/.gravity/vosk`. La palabra de activación se busca en lo que Vosk entiende; si solo dices «Gravity», contesta «dime» y escucha la frase siguiente durante 8 segundos. Los recordatorios vencidos también los dice en voz alta. Todo pasa en la propia máquina: ni el audio ni el texto salen de ella.
+
 ### Por Telegram: `gravity telegram`
 
 Como Troko: le escribes desde Telegram, contesta, y cuando vence un recordatorio te llega al móvil estés donde estés, no solo en la wifi de casa.
