@@ -28,7 +28,8 @@ def test_load_pairs_parses_the_dialogue_corpus():
     pairs = evolve.load_pairs("data/chat")
     # 118 de base más las que el usuario añada con `gravity corregir`
     assert len(pairs) >= 118
-    assert pairs[0][0] == "hola"
+    # sin orden fijo: `correcciones.txt` vive en la misma carpeta y entra aquí también
+    assert "hola" in [q for q, _ in pairs]
     assert all(a and q for q, a in pairs)
 
 

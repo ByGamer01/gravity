@@ -121,7 +121,19 @@ Eso apunta el fallo en `weights/errores.jsonl` (pregunta, respuesta mala, respue
 Dos decisiones que no son de estilo:
 
 - **No se entrena con la respuesta mala.** Entrenar con lo que estuvo mal enseña a repetirlo; lo que se aprende es la corrección. El error se guarda para poder leerlo y contarlo, no para el gradiente.
-- **Una corrección sola casi nunca pasa el examen** a este tamaño. Medido en el modelo de 660 k: con paso suave (`lr 3·10⁻⁴`, 150 pasos) la corrección baja de 2,58 a 0,21 bits/byte en lo nuevo, y aun así el repaso empeora (0,897 → 1,009) y el veredicto es **rechazado**. El camino que sí funciona es por tandas: las correcciones se acumulan en ese fichero y entran en la siguiente pasada de `learn`, mezcladas con el corpus, que es como se entrenó el modelo único.
+- **Una corrección sola casi nunca pasa el examen** a este tamaño, y el reparto del buffer importa tanto como el paso. Con 3,9 kB de material nuevo (la corrección incluida), repaso de `data/mixto`, 200 pasos a `lr 1·10⁻⁴` y tolerancia 0,05:
+
+| material nuevo en el buffer | lo nuevo | repaso | veredicto |
+|---|---|---|---|
+| mitad (`--ratio 0.5`) | 2,021 → 1,939 bpb | +0,086 | **rechazado** |
+| un cuarto (`--ratio 0.25`) | 2,021 → 1,926 bpb | +0,050 | aceptado, al límite |
+| un quinto (por defecto) | 2,291 → 2,189 bpb | +0,039 | **aceptado, con margen** |
+
+Por eso `learn` y `corregir --aplicar` van con `lr 1·10⁻⁴`, 200 pasos y un quinto de material nuevo: con la mitad, 4 kB de texto ya estropean el repaso.
+
+- **No hay que pasarlas a mano.** `learn` lee `data/chat/correcciones.txt` por defecto (`--correcciones` para otra ruta) y las añade como material nuevo, mezcladas con el corpus. Antes se guardaban en ese fichero y no se aprendían nunca.
+
+Lo que se aprende se nota en la forma, no en la sabiduría. Con `gravity corregir "quien eres" --bien "soy Gravity, un modelo pequeno que vive en tu ordenador"` y una pasada de `learn`, el modelo base contestaba `seiscientos cuarenta y cuatro mil` a esa pregunta y el aprendido contesta `soy gravity, un modelo de lenguaje diminuto…` (medido: 2,347 → 2,308 bits/byte en el propio par). Sigue sin generalizar —son 660 k parámetros y una frase—, pero deja de responder con el Quijote.
 
 Y un fallo de verdad que salió de aquí y ya está arreglado: `learn`/`aprender` entrenaba **en el sitio**, así que una ronda rechazada dejaba los pesos tocados en memoria —y el servicio seguía sirviéndolos— aunque no se guardaran. Ahora copia antes de entrenar, y hay un test que lo fija (`test_learning_never_mutates_the_weights_it_was_given`).
 
@@ -282,32 +294,35 @@ El backend se elige con la variable `GRAVITY_BACKEND` **antes de arrancar**, y s
 `learn` es la parte que la gente espera y la que casi siempre se vende mal. Aquí hace algo concreto:
 
 1. Lee tu texto nuevo y reserva un 15 % para examinarlo (que el modelo no lo haya visto).
-2. Mezcla el material con el corpus original (**replay**) para no olvidar cómo se escribe: por defecto, mitad y mitad.
-3. Entrena unos cientos de pasos con AdamW y un LR bajo.
+2. Mezcla el material con el corpus original (**replay**) para no olvidar cómo se escribe: por defecto, un quinto del buffer es texto nuevo y el resto, repaso.
+3. Entrena 200 pasos con AdamW y un LR bajo (`1·10⁻⁴`).
 4. Comprueba dos cosas: ¿sabe mejor lo nuevo? ¿ha empeorado en lo viejo más de 0,05 bits/byte?
 5. **Si falla un examen, los pesos viejos se quedan.** Si pasa, guarda un checkpoint nuevo.
 
 ```console
-$ python -m gravity learn --data data/mis-notas --steps 250 --lr 4e-4
-base: d_model=128 layers=3 heads=4 ctx=128 params=644,224 | weights/gravity.npz | 6.5 kB of new material
-before | new 2.811 bpb | replay 1.682 bpb
-  learn step 50/250 | loss 1.386
-  …
-after  | new 2.293 bpb (-0.518) | replay 1.702 bpb (+0.020)
+$ python -m gravity learn --data data/seed/moderno.txt --replay data/mixto
+correcciones: 0.1 kB de data/chat/correcciones.txt
+base: d_model=128 layers=2 heads=4 ctx=128 params=660,712 | moe 8 experts, top-2 | weights/gravity.npz | 3.9 kB of new material
+before | new 2.291 bpb | replay 0.897 bpb
+  learn step 50/200 | loss 1.183
+  learn step 100/200 | loss 1.137
+  learn step 150/200 | loss 1.097
+  learn step 200/200 | loss 1.086
+after  | new 2.189 bpb (-0.102) | replay 0.936 bpb (+0.039)
 verdict: ACCEPTED (needs new<before and replay delta <= +0.050)
-saved weights/gravity-learned.npz (520 kB)
+saved weights/gravity-learned.npz (589 kB)
 ```
 
-El modelo ha aprendido el estilo de esas notas (ha bajado 0,52 bits por byte en el trozo que no había visto, un 18 %) perdiendo solo 0,02 en el texto viejo. Cuando el examen sale mal, lo dice:
+Ha bajado 0,10 bits por byte en el trozo que no había visto (−5 %) perdiendo 0,04 en el texto viejo, con la corrección de `corregir` dentro. Cuando el examen sale mal, lo dice:
 
 ```console
-$ python -m gravity learn --weights weights/gravity.npz --data una-nota-de-2-kB.txt --steps 300
-before | new 2.848 bpb | replay 2.266 bpb
-after  | new 3.571 bpb (+0.723) | replay 0.205 bpb (-2.060)
+$ python -m gravity learn --data data/seed/moderno.txt --replay data/mixto --ratio 0.5
+before | new 2.021 bpb | replay 0.897 bpb
+after  | new 1.939 bpb (-0.082) | replay 0.984 bpb (+0.086)
 verdict: REJECTED (needs new<before and replay delta <= +0.050)
 ```
 
-Con 2,6 kB de texto no hay nada que generalizar: el modelo lo memoriza (la pérdida de entrenamiento baja a 0,15) y empeora justo en la parte que no había visto. El guardián lo detecta y **no guarda nada**. Un rechazo no es un fallo del programa: es el programa haciendo su trabajo.
+Ahí el modelo sí sabía más del texto nuevo, pero a costa de estropear el viejo por encima del umbral: **no guarda nada**. Un rechazo no es un fallo del programa: es el programa haciendo su trabajo. Con 4 kB y la mitad del buffer en material nuevo, memorizar y conservar lo viejo se pelean; con un quinto, hay sitio para las dos cosas.
 
 Cada intento, aceptado o rechazado, queda en `weights/learn-log.jsonl` con las métricas y la decisión.
 

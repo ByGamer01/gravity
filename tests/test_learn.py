@@ -94,3 +94,28 @@ def test_impossible_tolerance_rejects(tmp_path):
     assert code == 2
     assert not out.exists()
     assert json.loads(log.read_text().strip().splitlines()[-1])["accepted"] is False
+
+
+def test_corrections_are_new_material(tmp_path):
+    """Lo que el usuario corrigió entra en learn como material nuevo."""
+    corpus = make_corpus(tmp_path)
+    base = make_model(tmp_path)
+    corr = tmp_path / "correcciones.txt"
+    corr.write_text("## correcciones del usuario\n\n<usuario> quien eres\n<gravity> soy Gravity\n")
+
+    def run(extra, log_name):
+        log = tmp_path / log_name
+        code = L.main([
+            "--weights", str(base), "--data", str(corpus), "--replay", str(corpus),
+            "--steps", "5", "--lr", "1e-3", "--batch", "2", "--tolerance", "10",
+            "--out", str(tmp_path / (log_name + ".npz")), "--log", str(log),
+            "--seed", "3", *extra,
+        ])
+        assert code == 0
+        return json.loads(log.read_text().strip().splitlines()[-1])["material_bytes"]
+
+    plain = run(["--correcciones", str(tmp_path / "nada.txt")], "sin.jsonl")
+    with_corr = run(["--correcciones", str(corr)], "con.jsonl")
+
+    assert plain == corpus.stat().st_size
+    assert with_corr == plain + 2 + corr.stat().st_size

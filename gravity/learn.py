@@ -1,6 +1,6 @@
 """Continual learning with a guard rail.
 
-    python -m gravity.learn --data mis-notas/ --steps 300
+    python -m gravity.learn --data mis-notas/ --steps 200
 
 The model reads new text, trains a little on it mixed with a replay buffer
 (so it does not forget how to speak), and then has to pass two tests:
@@ -62,8 +62,8 @@ def sample_batch(buf, rng, batch, ctx):
     return xp.asarray(x), xp.asarray(y)
 
 
-def learn(params, cfg, material: bytes, replay: bytes, steps=300, lr=8e-4, batch=8,
-          ratio=0.5, rng=None, log_every=50, ctx_limit=None):
+def learn(params, cfg, material: bytes, replay: bytes, steps=200, lr=1e-4, batch=8,
+          ratio=0.2, rng=None, log_every=50, ctx_limit=None):
     rng = rng or np.random.default_rng(0)
     ctx = min(cfg["ctx"], ctx_limit or cfg["ctx"])
     cfg = {**cfg, "ctx": ctx}
@@ -81,8 +81,8 @@ def learn(params, cfg, material: bytes, replay: bytes, steps=300, lr=8e-4, batch
     return params, cfg, float(np.mean(losses[-min(50, len(losses)):]))
 
 
-def aprender(params, cfg, raw: bytes, replay: bytes, steps=300, lr=8e-4, batch=8,
-             ratio=0.5, tolerance=0.05, seed=0):
+def aprender(params, cfg, raw: bytes, replay: bytes, steps=200, lr=1e-4, batch=8,
+             ratio=0.2, tolerance=0.05, seed=0):
     """Entrena con `raw` mezclado con `replay` y devuelve (params, veredicto).
 
     El mismo camino para el CLI y para el servicio HTTP: parte el material en
@@ -124,11 +124,16 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--weights", default=None)
     ap.add_argument("--data", nargs="+", required=True, help="new text to learn from")
+    ap.add_argument("--correcciones", default="data/chat/correcciones.txt",
+                    help="fallos corregidos con `gravity corregir`: se aprenden como material nuevo")
     ap.add_argument("--replay", default="data/seed", help="old text kept in the mix")
-    ap.add_argument("--steps", type=int, default=300)
-    ap.add_argument("--lr", type=float, default=8e-4)
+    ap.add_argument("--steps", type=int, default=200)
+    ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--batch", type=int, default=8)
-    ap.add_argument("--ratio", type=float, default=0.5, help="share of new material in the buffer")
+    # Medido con 4 kB de material: 0.5 deja el repaso en +0.086 bpb (rechazado),
+    # 0.25 en +0.050 (aceptado al límite) y 0.2 en +0.039 (aceptado con margen).
+    ap.add_argument("--ratio", type=float, default=0.2,
+                    help="share of new material in the buffer")
     ap.add_argument("--tolerance", type=float, default=0.05,
                     help="max bits/byte the replay set may get worse before rejecting")
     ap.add_argument("--out", default=None)
@@ -144,6 +149,16 @@ def main(argv=None):
     raw = read_bytes(args.data)
     if not raw:
         raise SystemExit(f"no .txt/.md files under {args.data}")
+
+    # Lo que el usuario corrigió también es material nuevo: si no, se guardaba
+    # en el registro y no se aprendía nunca.
+    corregido = Path(args.correcciones)
+    if corregido.is_file():
+        texto = corregido.read_bytes()
+        if texto.strip():
+            raw = raw + b"\n\n" + texto
+            print(f"correcciones: {len(texto)/1024:.1f} kB de {corregido}")
+
     replay = read_bytes(args.replay) if args.replay else b""
 
     params, cfg, meta = load(args.weights)

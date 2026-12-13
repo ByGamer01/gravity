@@ -71,8 +71,8 @@ def main(argv=None):
     ap.add_argument("--bien", required=True, help="lo que debería haber contestado")
     ap.add_argument("--aplicar", action="store_true",
                     help="entrenarlo ahora, con el examen de siempre")
-    ap.add_argument("--steps", type=int, default=150)
-    ap.add_argument("--lr", type=float, default=3e-4,
+    ap.add_argument("--steps", type=int, default=200)
+    ap.add_argument("--lr", type=float, default=1e-4,
                     help="suave a propósito: una corrección no debe reescribir el modelo")
     ap.add_argument("--ratio", type=float, default=0.2, help="peso del material nuevo")
     ap.add_argument("--weights", default=None)
