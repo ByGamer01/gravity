@@ -397,7 +397,7 @@ el modo plan no ejecuta comandos; /modo auto para permitirlo
 · apuntaría: «quien eres» → «soy Gravity» (en plan no se escribe)
 ```
 
-El modo se recuerda entre sesiones en `~/.gravity/ajustes.json`; `--modo plan` (o `preguntar`, `lectura`, `bypass`) arranca con otro sin tocar lo guardado, y los atajos `/plan`, `/auto`, `/bypass`, `/lectura` y `/preguntar` cambian sobre la marcha.
+El modo se recuerda entre sesiones en `~/.gravity/ajustes.json`; `--modo plan` (o `preguntar`, `lectura`, `bypass`) arranca con otro sin tocar lo guardado. Para cambiarlo basta con escribir el nombre solo —`auto`, `plan`, `lectura`, `preguntar`, `bypass`— o con las formas largas `/modo plan` y `/plan`; una frase que solo *empieza* por esa palabra sigue yendo al modelo. Ojo: en `plan` no avisa en cada mensaje, va contando lo que aprendería y lo dice en `/modelo`.
 
 **`!comando`** ejecuta una orden en tu shell (`!ls`, `!pytest -q`) y pega la salida; el modelo no la escribe nunca, la escribes tú. En `plan` y `lectura` está cerrado, en `preguntar` pregunta y en `auto`/`bypass` pasa. Ojo con `bypass`: ahí no hay red.
 

@@ -93,6 +93,8 @@ class Autopiloto:
         self.turnos = 0
         self.correcciones = 0
         self.pasadas = 0
+        self.plan_bytes = 0        # lo que aprendería si estuviera en auto
+        self._plan_avisado = False
         self._hilo = None
         self._candado = threading.Lock()
 
@@ -106,7 +108,10 @@ class Autopiloto:
             return
         if not self.modo.aprende:
             if self.modo.nombre == "plan":
-                self.avisar(f"en plan no aprendo; lo apuntaría ({len(limpio)} B)")
+                self.plan_bytes += len(limpio)
+                if not self._plan_avisado:  # una vez, no en cada mensaje
+                    self._plan_avisado = True
+                    self.avisar("en plan no aprendo; lo apunto y te digo cuánto sería (/modelo)")
             return
         with self._candado:
             self.material.extend(limpio.encode("utf-8") + b"\n\n")

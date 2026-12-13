@@ -188,3 +188,16 @@ def test_un_ctrl_c_solo_no_cierra_y_una_linea_rompe_la_racha(tmp_path, monkeypat
     salida = capsys.readouterr().out
     # dos avisos: el segundo Ctrl+C ya no estaba dentro de la ventana
     assert salida.count("otra vez para salir") == 2
+
+
+def test_limpia_corta_las_marcas_enteras_y_a_medias():
+    assert repl._limpia("hola <gravity> y más") == "hola "
+    assert repl._limpia("hola <gravity") == "hola "
+    assert repl._limpia("hola <grav") == "hola "
+    assert repl._limpia("hola <usuario> tú") == "hola "
+    assert repl._limpia("hola mundo") == "hola mundo"
+
+
+def test_salir_con_algo_detras_tambien_sale(tmp_path):
+    sesion, _ = make_session(tmp_path)
+    assert sesion.linea("/salir auto") == "salir"

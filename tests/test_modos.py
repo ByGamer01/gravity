@@ -125,3 +125,26 @@ def test_shell_funciona_en_auto_y_se_cierra_en_plan(tmp_path):
     otra.linea("!echo prohibido")
     assert "prohibido" not in salida2.getvalue()
     assert "no ejecuta comandos" in salida2.getvalue()
+
+
+def test_una_palabra_suelta_cambia_de_modo(tmp_path, monkeypatch):
+    sesion, salida = make_session(tmp_path, hilo=False)
+    monkeypatch.setattr(modos, "AJUSTES", tmp_path / "ajustes.json")
+    sesion.linea("plan")
+    assert sesion.modo.nombre == "plan"
+    sesion.linea("auto")
+    assert sesion.modo.nombre == "auto"
+    # una frase que empieza por la palabra no cambia nada: va al modelo
+    sesion.linea("plan de huida para el domingo")
+    assert sesion.modo.nombre == "auto"
+
+
+def test_en_plan_no_avisa_en_cada_mensaje_y_cuenta_lo_que_seria(tmp_path, monkeypatch):
+    sesion, salida = make_session(tmp_path, modo="plan", hilo=False)
+    sesion.linea("una frase larga que en auto sería material de entrenamiento")
+    sesion.linea("otra frase larga distinta que tampoco se aprende en plan")
+    texto = salida.getvalue()
+    assert texto.count("en plan no aprendo") == 1
+    assert sesion.auto.plan_bytes > 80
+    sesion.linea("/modelo")
+    assert "en plan habría aprendido" in salida.getvalue()

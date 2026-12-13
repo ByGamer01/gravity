@@ -17,9 +17,10 @@ from pathlib import Path
 
 from . import model as M
 from .autopiloto import extraer_rutas, limpiar_correccion, parece_correccion
+from .modos import MODOS
 from .data import read_bytes
 from .io import describe, load, resolve_weights, save
-from .sample import BOT_MARK, USER_MARK, _visible
+from .sample import BOT_MARK, USER_MARK
 from .tokenizer import decode, encode
 
 AYUDA = """comandos
@@ -46,10 +47,16 @@ def _color(codigo: str, texto: str, activo: bool) -> str:
     return f"\x1b[{codigo}m{texto}\x1b[0m" if activo else texto
 
 
-def _sin_marcas(texto: str) -> str:
-    # Un modelo pequeño repite las marcas de turno a veces: se corta ahí.
+def _limpia(texto: str) -> str:
+    """Corta en la marca de turno que el modelo a veces repite, entera o a medias."""
     cortes = [i for i in (texto.find(USER_MARK), texto.find(BOT_MARK)) if i >= 0]
-    return texto[: min(cortes)] if cortes else texto
+    if cortes:
+        return texto[: min(cortes)]
+    for marca in (USER_MARK, BOT_MARK):
+        for k in range(len(marca) - 1, 0, -1):
+            if texto.endswith(marca[:k]):
+                return texto[: -k]
+    return texto
 
 
 class Sesion:
@@ -184,7 +191,7 @@ class Sesion:
             ids.append(nxt)
             producidos += 1
             generado = decode(ids[n:]).rstrip("\ufffd")
-            visible = _sin_marcas(_visible(generado))
+            visible = _limpia(generado)
             if len(visible) > mostrado:
                 self.out.write(visible[mostrado:])
                 self.out.flush()
@@ -194,7 +201,7 @@ class Sesion:
                 break
         if not respondido:
             self.echo()
-        respuesta = _sin_marcas(_visible(decode(ids[n:]).rstrip("\ufffd"))).strip()
+        respuesta = _limpia(decode(ids[n:]).rstrip("\ufffd")).strip()
         if self.stats:
             segundos = time.perf_counter() - t0
             por_segundo = producidos / max(segundos, 1e-9)
@@ -226,6 +233,10 @@ class Sesion:
             self._shell(texto[1:].strip())
             return "seguir"
         if not texto.startswith("/"):
+            # Una palabra suelta que es un modo cambia de modo; el resto, al modelo.
+            if texto.lower() in MODOS:
+                self.cambiar_modo(texto.lower())
+                return "seguir"
             if self.auto is not None:
                 # Corregirle es la señal más limpia que hay: se apunta sola.
                 if self._ultima_pregunta and parece_correccion(texto):
@@ -255,6 +266,8 @@ class Sesion:
             for clave in ("val_bpb", "corpus_bytes", "learn_steps", "correcciones"):
                 if clave in self.meta:
                     self.echo(f"  {clave}: {self.meta[clave]}")
+            if self.auto is not None and self.auto.plan_bytes:
+                self.echo(f"  en plan habría aprendido: {self.auto.plan_bytes/1024:.1f} kB")
             if self.pendiente:
                 self.echo("  (hay aprendizaje sin guardar: /guardar)")
             return "seguir"
