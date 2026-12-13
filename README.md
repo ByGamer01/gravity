@@ -633,7 +633,7 @@ Un MoE tiende a enamorarse de unos pocos expertos: el router manda casi todo a d
 - cada experto tiene un **sesgo** que se suma a los logits del router **solo para elegir** el top-k; el peso con que entra cada experto sale de los logits sin sesgo;
 - tras cada paso de entrenamiento, el sesgo se mueve `γ·sign(carga media − carga del experto)`: el que trabaja poco sube un poco, el que va sobrecargado baja.
 
-No hay término nuevo en la pérdida, el gradiente no cambia (el sesgo tiene gradiente cero y es 1-D, así que AdamW no lo toca) y los tests de gradientes en float64 siguen pasando con él encendido. Está en `moe_forward`/`moe_backward` de [`gravity/k3.py`](gravity/k3.py); `gravity train` lo enciende por defecto con `--moe-balance 0.01` (`0` para apagarlo).
+No hay término nuevo en la pérdida, el gradiente no cambia (el sesgo tiene gradiente cero y es 1-D, así que AdamW no lo toca) y los tests de gradientes en float64 siguen pasando con él encendido. Está en `moe_forward`/`moe_backward` de [`gravity/k3.py`](gravity/k3.py); `gravity train` lo enciende por defecto al entrenar **desde cero** (`--moe-balance 0.01`, `0` para apagarlo); con `--resume` solo se añade si lo pides, por lo que se cuenta abajo.
 
 Medido con [`scripts/medir_equilibrio.py`](scripts/medir_equilibrio.py): dos Gravity iguales (d_model 64, 2 capas, 8 expertos top-2), 1.500 pasos de Quijote, evaluados en el 10 % final que no ven. «Desequilibrio» es la carga del experto más usado entre la media (1,0 = reparto perfecto):
 
@@ -645,6 +645,16 @@ Medido con [`scripts/medir_equilibrio.py`](scripts/medir_equilibrio.py): dos Gra
 | 0,03 | 1,10 | 2,262 | | |
 
 Reparte casi perfecto de forma fiable; la calidad queda igual **dentro del ruido** (mejora con una semilla y empeora con la otra, ±0,02 bits/byte). A este tamaño no hace el modelo más rápido —con top-2 el trabajo total es el mismo—: lo que compra es que ningún experto se quede muerto cuando Gravity crezca. El `weights/gravity.npz` del repo se entrenó antes y no lleva sesgo: enruta exactamente igual que antes.
+
+**Ponérselo a un modelo ya entrenado sale peor.** Probado con el publicado: 1.500 pasos más de ajuste (lr 5·10⁻⁴, misma semilla), uno con el sesgo añadido a cero y otro sin él como control. En los 64 kB finales que no ve:
+
+| | validación no vista | corpus seed | diálogo |
+|---|---|---|---|
+| publicado | 1,832 | 1,883 | 0,215 |
+| ajuste sin equilibrado | 1,833 | 1,860 | 0,175 |
+| ajuste con equilibrado | 1,862 | 1,891 | 0,192 |
+
+Con el equilibrado pierde 0,03 bits/byte frente al control: los expertos ya estaban especializados y obligarle a repartir de nuevo le cuesta. Y el control tampoco mejora de verdad (igual en lo no visto; lo que gana en seed y diálogo es texto con el que ya entrenó). Ninguno sustituye al publicado. El equilibrado es para el entrenamiento desde el principio.
 
 ### ¿En qué está escrito Kimi K3?
 
@@ -766,7 +776,7 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Pytho
 - [x] **KDA / atención lineal al estilo K3** — hecho y es el único bloque del modelo; falta probarlo con contexto largo, que es donde gana
 - [ ] Subir el contexto a 1–4 kB con KDA: ahí su estado constante sí paga
 - [x] Equilibrado de expertos sin pérdida auxiliar (DeepSeek V3): reparte 2,04 → 1,09, calidad igual
-- [ ] Reentrenar `weights/gravity.npz` con el equilibrado. Intentado con su receta de 1.500 pasos **desde cero**: 2,003 bits/byte en Quijote frente a 1,726, porque el modelo publicado es el base de 15.000 pasos más 1.500 de ajuste, no 1.500 desde cero. Se queda el actual; para que la comparación sea justa hay que repetir el preentrenamiento largo con `--moe-balance`
+- [ ] Reentrenar `weights/gravity.npz` con el equilibrado. Intentado con su receta de 1.500 pasos **desde cero**: 2,003 bits/byte en Quijote frente a 1,726, porque el modelo publicado es el base de 15.000 pasos más 1.500 de ajuste, no 1.500 desde cero. Ajustar el publicado añadiéndole el sesgo también pierde (1,862 frente a 1,833 del control). Se queda el actual; lo que falta es el preentrenamiento largo desde cero con el equilibrado
 - [ ] mHC (DeepSeek V4) con 8–12 capas: medir si la restricción de Birkhoff cambia algo (hoy son 2 capas, no hay nada que atar)
 - [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
 - [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)
