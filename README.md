@@ -135,6 +135,8 @@ python -m gravity corregir "¿quién eres?" \
 
 Eso apunta el fallo en `weights/errores.jsonl` (pregunta, respuesta mala, respuesta buena) y escribe la corrección como un par de conversación en `data/chat/correcciones.txt`, que es texto de entrenamiento como cualquier otro. Con `--aplicar` la entrena en el momento, con el mismo examen de siempre.
 
+Con `--solo-ultima-capa` solo se mueve la última capa. En el modelo publicado es lo único que hace cambiar la respuesta («¿para qué sirve Troko?» → «Troko es un robot de escritorio…»), pero ese cambio cuesta 0,06–0,08 bits/byte de repaso y el freno (0,05) lo rechaza: con 0,66 M parámetros, meter un hecho suelto en los pesos siempre hace olvidar algo. Para lo inmediato está la memoria de arriba.
+
 Dos decisiones que no son de estilo:
 
 - **No se entrena con la respuesta mala.** Entrenar con lo que estuvo mal enseña a repetirlo; lo que se aprende es la corrección. El error se guarda para poder leerlo y contarlo, no para el gradiente.

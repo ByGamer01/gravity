@@ -62,8 +62,13 @@ def sample_batch(buf, rng, batch, ctx):
     return xp.asarray(x), xp.asarray(y)
 
 
+def ultima_capa(params, cfg) -> set:
+    """Los pesos de la última capa: corregir solo ahí cambia la respuesta y olvida menos."""
+    return {k for k in params if k.startswith(f"l{cfg['n_layer'] - 1}.")}
+
+
 def learn(params, cfg, material: bytes, replay: bytes, steps=200, lr=1e-4, batch=8,
-          ratio=0.2, rng=None, log_every=50, ctx_limit=None):
+          ratio=0.2, rng=None, log_every=50, ctx_limit=None, entrenables=None):
     rng = rng or np.random.default_rng(0)
     ctx = min(cfg["ctx"], ctx_limit or cfg["ctx"])
     cfg = {**cfg, "ctx": ctx}
@@ -73,8 +78,12 @@ def learn(params, cfg, material: bytes, replay: bytes, steps=200, lr=1e-4, batch
     for step in range(1, steps + 1):
         x, y = sample_batch(buf, rng, batch, ctx)
         loss, grads = M.loss_and_grads(params, cfg, x, y)
+        if entrenables is not None:
+            grads = {k: g if k in entrenables else g * 0 for k, g in grads.items()}
         clip_grads(grads, 1.0)
-        opt.step(params, grads, lr=cosine_lr(step - 1, steps, lr, warmup=max(steps // 20, 5)))
+        # Solo lo entrenable pasa por AdamW: lo congelado no se toca, ni con el decaimiento.
+        vivos = params if entrenables is None else {k: params[k] for k in entrenables}
+        opt.step(vivos, grads, lr=cosine_lr(step - 1, steps, lr, warmup=max(steps // 20, 5)))
         losses.append(float(loss))
         if log_every and step % log_every == 0:
             print(f"  learn step {step}/{steps} | loss {np.mean(losses[-log_every:]):.3f}", flush=True)
@@ -82,7 +91,7 @@ def learn(params, cfg, material: bytes, replay: bytes, steps=200, lr=1e-4, batch
 
 
 def aprender(params, cfg, raw: bytes, replay: bytes, steps=200, lr=1e-4, batch=8,
-             ratio=0.2, tolerance=0.05, seed=0):
+             ratio=0.2, tolerance=0.05, seed=0, entrenables=None):
     """Entrena con `raw` mezclado con `replay` y devuelve (params, veredicto).
 
     El mismo camino para el CLI y para el servicio HTTP: parte el material en
@@ -98,7 +107,7 @@ def aprender(params, cfg, raw: bytes, replay: bytes, steps=200, lr=1e-4, batch=8
 
     params, cfg, train_loss = learn(
         params, cfg, material_train, replay, steps=steps, lr=lr, batch=batch,
-        ratio=ratio, rng=np.random.default_rng(seed),
+        ratio=ratio, rng=np.random.default_rng(seed), entrenables=entrenables,
     )
 
     despues_nuevo = bpb(params, cfg, to_array(material_holdout), n_windows=4)

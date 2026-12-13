@@ -75,6 +75,8 @@ def main(argv=None):
     ap.add_argument("--lr", type=float, default=1e-4,
                     help="suave a propósito: una corrección no debe reescribir el modelo")
     ap.add_argument("--ratio", type=float, default=0.2, help="peso del material nuevo")
+    ap.add_argument("--solo-ultima-capa", dest="solo_ultima", action="store_true",
+                    help="entrena solo la última capa: la respuesta cambia antes y olvida menos")
     ap.add_argument("--weights", default=None)
     args = ap.parse_args(argv)
 
@@ -98,8 +100,11 @@ def main(argv=None):
         texto = texto + b"\n" + texto
     replay = read_bytes("data/mixto") or read_bytes("data/seed") or b""
 
+    from .learn import ultima_capa
+
     params, cfg, veredicto = aprender(params, cfg, texto, replay, steps=args.steps,
-                                      lr=args.lr, ratio=args.ratio, tolerance=0.05)
+                                      lr=args.lr, ratio=args.ratio, tolerance=0.05,
+                                      entrenables=ultima_capa(params, cfg) if args.solo_ultima else None)
     print(f"examen: nuevo {veredicto['before']['new_bpb']:.3f} -> {veredicto['after']['new_bpb']:.3f} bpb | "
           f"repaso {veredicto['before']['replay_bpb']:.3f} -> {veredicto['after']['replay_bpb']:.3f} bpb")
     if veredicto["accepted"]:

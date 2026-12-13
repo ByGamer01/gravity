@@ -119,3 +119,18 @@ def test_corrections_are_new_material(tmp_path):
 
     assert plain == corpus.stat().st_size
     assert with_corr == plain + 2 + corr.stat().st_size
+
+
+def test_solo_la_ultima_capa_deja_quieto_el_resto():
+    from gravity import model as M
+    from gravity.learn import learn, ultima_capa
+
+    cfg = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 2, "n_head": 2}
+    params = M.init_params(cfg, 0)
+    antes = {k: v.copy() for k, v in params.items()}
+    entrenables = ultima_capa(params, cfg)
+    assert entrenables and all(k.startswith("l1.") for k in entrenables)
+    learn(params, cfg, b"hola mundo " * 200, b"adios " * 200, steps=5, lr=1e-2,
+          entrenables=entrenables, log_every=0)
+    for k in params:
+        assert (params[k] == antes[k]).all() != (k in entrenables), k
