@@ -7,7 +7,7 @@ import sys
 import time
 
 from . import model as M
-from .io import describe, load
+from .io import describe, load, resolve_weights
 from .tokenizer import decode, encode
 
 
@@ -53,7 +53,7 @@ def generate(weights, prompt="", max_tokens=200, temperature=0.8, top_k=40, seed
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="gravity", description=__doc__)
     ap.add_argument("prompt", nargs="*", help="text to continue (empty = interactive)")
-    ap.add_argument("--weights", default="weights/gravity-0.6m.npz")
+    ap.add_argument("--weights", default=None)
     ap.add_argument("--max-tokens", dest="max_tokens", type=int, default=200)
     ap.add_argument("--temperature", type=float, default=0.8)
     ap.add_argument("--top-k", dest="top_k", type=int, default=40)
@@ -61,6 +61,7 @@ def main(argv=None):
     ap.add_argument("--no-stats", dest="stats", action="store_false")
     args = ap.parse_args(argv)
 
+    args.weights = str(resolve_weights(args.weights))
     prompt = " ".join(args.prompt)
     if not prompt and sys.stdin.isatty():
         print(f"gravity — {args.weights} (Ctrl-D para salir)", file=sys.stderr)

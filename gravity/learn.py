@@ -25,7 +25,7 @@ from . import model as M
 from .backend import describe_backend, xp
 from .data import to_array
 from .eval import bpb
-from .io import describe, load, save
+from .io import describe, load, resolve_weights, save
 from .optim import AdamW, clip_grads, cosine_lr
 
 
@@ -84,7 +84,7 @@ def learn(params, cfg, material: bytes, replay: bytes, steps=300, lr=8e-4, batch
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="gravity.learn", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--weights", default="weights/gravity-0.6m.npz")
+    ap.add_argument("--weights", default=None)
     ap.add_argument("--data", nargs="+", required=True, help="new text to learn from")
     ap.add_argument("--replay", default="data/seed", help="old text kept in the mix")
     ap.add_argument("--steps", type=int, default=300)
@@ -100,6 +100,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     from .data import read_bytes
+
+    args.weights = str(resolve_weights(args.weights))
 
     raw = read_bytes(args.data)
     if not raw:

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from gravity import model
-from gravity.io import describe, load, quantize, save, size_report
+from gravity.io import describe, load, quantize, resolve_weights, save, size_report
 from gravity.tokenizer import decode, encode
 
 TINY = {"vocab": 256, "ctx": 16, "d_model": 16, "d_ff": 32, "n_layer": 1, "n_head": 2}
@@ -66,3 +66,32 @@ def test_saved_text_still_decodes(tmp_path):
     back, cfg, _ = load(path)
     assert decode(encode("ñ")) == "ñ"
     assert cfg["ctx"] == TINY["ctx"]
+
+
+def test_resolve_weights_prefers_an_explicit_path(tmp_path):
+    explicit = tmp_path / "m.npz"
+    explicit.write_bytes(b"x")
+    assert resolve_weights(str(explicit)) == explicit
+
+
+def test_resolve_weights_falls_back_to_the_checkout():
+    path = resolve_weights()
+    assert path.name == "gravity-0.6m.npz"
+    assert path.exists()
+
+
+def test_resolve_weights_honours_the_environment(monkeypatch, tmp_path):
+    target = tmp_path / "env.npz"
+    target.write_bytes(b"x")
+    monkeypatch.setenv("GRAVITY_WEIGHTS", str(target))
+    assert resolve_weights() == target
+
+
+def test_resolve_weights_explains_itself_when_nothing_is_found(monkeypatch, tmp_path):
+    monkeypatch.delenv("GRAVITY_WEIGHTS", raising=False)
+    monkeypatch.chdir(tmp_path)
+    import gravity.io as io
+
+    monkeypatch.setattr(io, "__file__", str(tmp_path / "nope" / "io.py"))
+    with pytest.raises(SystemExit, match="no encuentro los pesos"):
+        resolve_weights()

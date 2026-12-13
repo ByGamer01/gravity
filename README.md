@@ -102,11 +102,29 @@ pip install -e .
 ### macOS / Windows
 
 ```bash
-python3 -m pip install numpy
-python3 -m gravity "Hola, Gravity."
+cd gravity
+python3 -m pip install -e .     # numpy viene como dependencia
+gravity "Hola, Gravity."        # y desde cualquier carpeta
 ```
 
 En Windows, WSL2 funciona igual que Linux.
+
+### `gravity` frente a `python -m gravity`
+
+Instalado con `pip install -e .`, el comando `gravity` funciona desde cualquier
+carpeta y encuentra los pesos del repositorio solo (`--weights`, o la variable
+`GRAVITY_WEIGHTS`, mandan si están).
+
+`python -m gravity` solo funciona **desde dentro del repositorio**. Desde `~`,
+Python confunde la carpeta `~/gravity` con un paquete y responde:
+
+```text
+No module named gravity.__main__; 'gravity' is a package and cannot be directly executed
+```
+
+Eso no es un fallo de Gravity: es Python buscando primero en el directorio
+actual. Con el paquete instalado (`pip install -e .`), `python3 -m gravity`
+también funciona desde fuera, porque el paquete real gana a la carpeta.
 
 ## Uso
 

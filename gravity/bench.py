@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import model as M
 from .backend import describe_backend as backend_name
-from .io import describe, load
+from .io import describe, load, resolve_weights
 from .tokenizer import encode
 
 
@@ -52,11 +52,12 @@ def bench(weights, tokens=48, prompt="Hola"):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="gravity.bench", description=__doc__)
-    ap.add_argument("--weights", default="weights/gravity-0.6m.npz")
+    ap.add_argument("--weights", default=None)
     ap.add_argument("--tokens", type=int, default=48)
     ap.add_argument("--prompt", default="Hola")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
+    args.weights = str(resolve_weights(args.weights))
     out = bench(args.weights, args.tokens, args.prompt)
     if args.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))

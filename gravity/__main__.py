@@ -26,12 +26,13 @@ def info(argv):
     import argparse
     import json
 
-    from .io import describe, load
+    from .io import describe, load, resolve_weights
 
     ap = argparse.ArgumentParser(prog="gravity info")
-    ap.add_argument("--weights", default="weights/gravity-0.6m.npz")
+    ap.add_argument("--weights", default=None)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
+    args.weights = str(resolve_weights(args.weights))
     params, cfg, meta = load(args.weights)
     data = {"weights": args.weights, "config": describe(cfg), "meta": meta}
     if args.json:

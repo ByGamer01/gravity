@@ -10,7 +10,7 @@ import numpy as np
 from . import model as M
 from .backend import xp
 from .data import find_texts, to_array
-from .io import describe, load
+from .io import describe, load, resolve_weights
 
 
 def bpb(params, cfg, data, n_windows=8, batch=4):
@@ -41,12 +41,13 @@ def bpb(params, cfg, data, n_windows=8, batch=4):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="gravity.eval", description=__doc__)
-    ap.add_argument("--weights", default="weights/gravity-0.6m.npz")
+    ap.add_argument("--weights", default=None)
     ap.add_argument("--data", nargs="+", default=["data/seed"])
     ap.add_argument("--windows", type=int, default=8)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
 
+    args.weights = str(resolve_weights(args.weights))
     params, cfg, meta = load(args.weights)
     report = {"weights": str(args.weights), "config": describe(cfg),
               "checkpoint": {k: meta[k] for k in ("val_bpb", "steps", "tokens_seen") if k in meta},

@@ -7,6 +7,7 @@ matters when the whole point is to git-clone it into a Raspberry Pi.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,34 @@ from .backend import to_numpy
 from .model import init_params, n_params
 
 META_KEY = "__meta__"
+CANDIDATE_NAME = "weights/gravity-0.6m.npz"
 QUANT_MIN_SIZE = 512
+
+
+def resolve_weights(path=None) -> Path:
+    """Find the checkpoint: --weights, $GRAVITY_WEIGHTS, ./weights, or the repo.
+
+    The last candidate is what makes `gravity "Hola"` work from any directory
+    once the package is installed from a checkout.
+    """
+    if path:
+        return Path(path)
+    env = os.environ.get("GRAVITY_WEIGHTS")
+    if env:
+        return Path(env)
+    here = Path(__file__).resolve().parent
+    for candidate in (
+        Path(CANDIDATE_NAME),
+        Path.cwd() / CANDIDATE_NAME,
+        here.parent / CANDIDATE_NAME,
+    ):
+        if candidate.exists():
+            return candidate
+    raise SystemExit(
+        f"no encuentro los pesos ({CANDIDATE_NAME}).\n"
+        "Pasa --weights ruta/al/modelo.npz, define GRAVITY_WEIGHTS, "
+        "o ejecuta el comando desde el repositorio."
+    )
 
 
 def _should_quantize(name: str, arr: np.ndarray) -> bool:
