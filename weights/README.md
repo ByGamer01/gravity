@@ -44,6 +44,19 @@ params, cfg, meta = load("weights/gravity-0.6m.npz")
 texto = decode(M.sample(params, cfg, encode("Hola"), max_new_tokens=120, seed=1)[0])
 ```
 
+## El hermano MoE
+
+`gravity-moe.npz` es la misma red con la mezcla de expertos latente inspirada en Kimi K3 (8 expertos, top-2, latente 48, experto compartido a 256):
+
+| | densa | MoE |
+|---|---|---|
+| Parámetros | 644.224 | 711.952 |
+| Peso en disco | 519 kB | 640 kB |
+| Validación | **1,725 bits/byte** | 1,743 bits/byte |
+| Generación (Mac, CPU) | **932 bytes/s** | 716 bytes/s |
+
+Con 15.000 pasos cada uno, la versión densa es mejor y más pequeña. El MoE se queda en el repo como banco de pruebas de la idea, no como recomendación.
+
 ## Licencia
 
 MIT, igual que el código. Puedes usarlo, copiarlo, modificarlo y volver a entrenarlo; se agradece mención a Shacortes y ByGamer01.

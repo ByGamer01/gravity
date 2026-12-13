@@ -162,17 +162,28 @@ El backend se elige con la variable `GRAVITY_BACKEND` **antes de arrancar**, y s
 5. **Si falla un examen, los pesos viejos se quedan.** Si pasa, guarda un checkpoint nuevo.
 
 ```console
-$ python -m gravity learn --data data/mis-notas/ --steps 300
-base: d_model=128 layers=3 heads=4 ctx=128 params=644,224 | weights/gravity-0.6m.npz | 3,9 kB de material nuevo
-before | new 1.981 bpb | replay 1.806 bpb
-  learn step 50/300 | loss 1.512
+$ python -m gravity learn --data data/mis-notas --steps 250 --lr 4e-4
+base: d_model=128 layers=3 heads=4 ctx=128 params=644,224 | weights/gravity-0.6m.npz | 6.5 kB of new material
+before | new 2.811 bpb | replay 1.682 bpb
+  learn step 50/250 | loss 1.386
   …
-after  | new 1.402 bpb (-0.579) | replay 1.812 bpb (+0.006)
+after  | new 2.293 bpb (-0.518) | replay 1.702 bpb (+0.020)
 verdict: ACCEPTED (needs new<before and replay delta <= +0.050)
-saved weights/gravity-0.6m-learned.npz (522 kB)
+saved weights/gravity-0.6m-learned.npz (520 kB)
 ```
 
-Cada intento, aceptado o rechazado, queda en `weights/learn-log.jsonl` con las métricas. Un rechazo no es un fallo del programa: es el programa haciendo su trabajo.
+El modelo ha aprendido el estilo de esas notas (ha bajado 0,52 bits por byte en el trozo que no había visto, un 18 %) perdiendo solo 0,02 en el texto viejo. Cuando el examen sale mal, lo dice:
+
+```console
+$ python -m gravity learn --weights weights/gravity-0.6m.npz --data una-nota-de-2-kB.txt --steps 300
+before | new 2.848 bpb | replay 2.266 bpb
+after  | new 3.571 bpb (+0.723) | replay 0.205 bpb (-2.060)
+verdict: REJECTED (needs new<before and replay delta <= +0.050)
+```
+
+Con 2,6 kB de texto no hay nada que generalizar: el modelo lo memoriza (la pérdida de entrenamiento baja a 0,15) y empeora justo en la parte que no había visto. El guardián lo detecta y **no guarda nada**. Un rechazo no es un fallo del programa: es el programa haciendo su trabajo.
+
+Cada intento, aceptado o rechazado, queda en `weights/learn-log.jsonl` con las métricas y la decisión.
 
 Esto **no** es un modelo que se mejora a sí mismo sin ti. Es aprendizaje supervisado con una red de seguridad, que es lo único que se puede prometer sin mentir.
 
@@ -198,9 +209,18 @@ out = experto_compartido(x)  +  W↑ ( Σ_k  w_k · experto_k(W↓ x) )
 - **Expertos enrutados en un espacio latente estrecho** (`d_latent` < `d_model`), con `W↓` y `W↑` compartidos: por eso puedes tener 8 expertos sin multiplicar el coste por token.
 - **Router top-k sobre una softmax de los k elegidos**, igual que en el MoE de verdad.
 
-Con `d_model=128` y 8 expertos, el modelo pasa de 644 K a 712 K parámetros y **gasta menos multiplicaciones por byte** que la versión densa (los expertos trabajan a 48 dimensiones). Ese es justo el trato del MoE: más parámetros en disco, menos cuentas por token.
+Entrenamos las dos versiones con el mismo presupuesto (15.000 pasos, 46,1 M tokens) y las medimos:
 
-<!-- MOE -->
+| | densa | MoE (8 expertos, top-2) |
+|---|---|---|
+| Parámetros | 644.224 | 711.952 |
+| Checkpoint | **519 kB** | 639 kB |
+| Validación | **1,725 bits/byte** | 1,743 bits/byte |
+| Entrenar 46,1 M tokens | 29,8 min | **24,3 min** |
+| Generar | **932 bytes/s** | 716 bytes/s |
+| RAM de pico | **54 MB** | 57 MB |
+
+A este tamaño **el MoE no compensa**: cuesta un 23 % más de disco, genera un 23 % más lento y no mejora la validación. Lo único que gana es velocidad de entrenamiento (menos multiplicaciones activas por token, que es justo la razón por la que existe a escala de billones). Se queda como opción para experimentar —`make train-moe`—, no como modelo por defecto. Decirlo es más útil que venderlo.
 
 Lo que **no** se trae, y por qué:
 
