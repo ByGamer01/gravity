@@ -1,0 +1,451 @@
+"""Gravity: a very small byte-level Transformer written in plain NumPy.
+
+No PyTorch, no JAX, no tokenizer files.  One dependency (NumPy), one model,
+forward and backward hand-written, so the same code trains on a laptop and
+runs on a Raspberry Pi with a few hundred megabytes of RAM.
+
+Architecture (GPT-style, pre-norm, weight-tied head):
+
+    bytes -> wte[idx] + wpe[pos]
+          -> [LN -> causal attention -> +res -> LN -> MLP -> +res] * L
+          -> LN -> logits = h @ wte.T
+"""
+
+from __future__ import annotations
+
+import numpy as onp
+
+from .backend import to_numpy
+from .backend import xp as np
+
+LN_EPS = 1e-5
+NEG = np.float32(-1e30)
+GELU_C = np.float32(np.sqrt(2.0 / np.pi))
+GELU_K = np.float32(0.044715)
+
+DEFAULTS = {
+    "vocab": 256,
+    "ctx": 128,
+    "d_model": 128,
+    "d_ff": 512,
+    "n_layer": 3,
+    "n_head": 4,
+}
+
+# Optional Kimi-K3-style block: a full-width shared expert plus routed experts
+# that live in a narrow latent space (LatentMoE).  Off by default.
+MOE_DEFAULTS = {
+    "n_experts": 8,
+    "moe_topk": 2,
+    "d_latent": 48,
+    "d_ff_expert": 96,
+    "d_ff_shared": 256,
+}
+
+
+# --------------------------------------------------------------------------- #
+# activations
+# --------------------------------------------------------------------------- #
+def gelu(x):
+    """tanh approximation of GELU (the one GPT-2 uses). Returns (y, tanh_arg)."""
+    inner = GELU_C * (x + GELU_K * x * x * x)
+    t = np.tanh(inner)
+    return 0.5 * x * (1.0 + t), t
+
+
+def gelu_backward(dy, x, t):
+    """d/dx of the tanh-GELU given the input and its cached tanh."""
+    d_outer = 0.5 * (1.0 + t)
+    d_inner = GELU_C * (1.0 + 3.0 * GELU_K * x * x)
+    return dy * (d_outer + 0.5 * x * (1.0 - t * t) * d_inner)
+
+
+def layernorm(x, g, b):
+    mu = x.mean(-1, keepdims=True)
+    xc = x - mu
+    var = (xc * xc).mean(-1, keepdims=True)
+    rs = 1.0 / np.sqrt(var + LN_EPS)
+    xhat = xc * rs
+    return xhat * g + b, (xhat, xc, rs, g)
+
+
+def layernorm_backward(dy, cache):
+    xhat, xc, rs, g = cache
+    axes = tuple(range(dy.ndim - 1))
+    dg = (dy * xhat).sum(axis=axes)
+    db = dy.sum(axis=axes)
+    dxhat = dy * g
+    dxc = dxhat * rs
+    n = xc.shape[-1]
+    dvar = (dxhat * xc).sum(-1, keepdims=True) * (-0.5) * rs ** 3
+    dmu = -dxc.sum(-1, keepdims=True) + dvar * (-2.0) * xc.mean(-1, keepdims=True)
+    dx = dxc + dvar * 2.0 * xc / n + dmu / n
+    return dx, dg, db
+
+
+def softmax(x, axis=-1):
+    e = np.exp(x - x.max(axis=axis, keepdims=True))
+    return e / e.sum(axis=axis, keepdims=True)
+
+
+_MASKS: dict = {}
+
+
+def causal_mask(ctx):
+    m = _MASKS.get(ctx)
+    if m is None:
+        m = np.triu(np.full((ctx, ctx), NEG, dtype=np.float32), k=1)
+        if hasattr(m, "setflags"):
+            m.setflags(write=False)
+        _MASKS[ctx] = m
+    return m
+
+
+def cross_entropy(logits, tgt, mask=None):
+    """Mean token cross-entropy; tgt < 0 and mask == 0 are ignored."""
+    lg = logits - logits.max(-1, keepdims=True)
+    e = np.exp(lg)
+    prob = e / e.sum(-1, keepdims=True)
+    valid = tgt >= 0
+    if mask is not None:
+        valid = valid & mask.reshape(-1).astype(bool)
+    n = max(int(valid.sum()), 1)
+    rows = prob[np.arange(prob.shape[0]), np.clip(tgt, 0, prob.shape[1] - 1)]
+    loss = -np.log(np.maximum(rows[valid], 1e-12)).sum() / n
+    return float(loss), prob, valid, n
+
+
+# --------------------------------------------------------------------------- #
+# Kimi-K3-style mixture of experts, at 0.6M-parameter scale
+# --------------------------------------------------------------------------- #
+def moe_mlp_forward(params, k, h, cfg):
+    """Full-width shared expert + top-k routed experts in a narrow latent space.
+
+    out = shared(x) + W_up(sum_k w_k * expert_k(W_down x))
+    """
+    B, T, D = h.shape
+    x = h.reshape(-1, D)
+    N, K = cfg["n_experts"], cfg["moe_topk"]
+
+    pre_s = x @ params[k + "sh1_w"] + params[k + "sh1_b"]
+    act_s, t_s = gelu(pre_s)
+    z_s = act_s @ params[k + "sh2_w"] + params[k + "sh2_b"]
+
+    xlat = x @ params[k + "down_w"] + params[k + "down_b"]
+    logits = x @ params[k + "gate_w"]
+    part = np.argpartition(-logits, K - 1, axis=-1)[:, :K]
+    wsel = softmax(np.take_along_axis(logits, part, axis=-1))
+
+    acc = np.zeros_like(xlat)
+    experts = []
+    for e in range(N):
+        hit = part == e
+        tok = np.nonzero(hit.any(-1))[0]
+        if tok.size == 0:
+            experts.append(None)
+            continue
+        coef = (wsel * hit)[tok].sum(-1)
+        pre = xlat[tok] @ params[k + f"e{e}.w1"] + params[k + f"e{e}.b1"]
+        act, t = gelu(pre)
+        ye = act @ params[k + f"e{e}.w2"] + params[k + f"e{e}.b2"]
+        acc[tok] += coef[:, None] * ye
+        experts.append((tok, coef, pre, t, act, ye))
+
+    z = (z_s + acc @ params[k + "up_w"] + params[k + "up_b"]).reshape(B, T, D)
+    cache = dict(x=x, xlat=xlat, pre_s=pre_s, t_s=t_s, act_s=act_s, acc=acc,
+                 part=part, wsel=wsel, experts=experts)
+    return z, cache
+
+
+def moe_mlp_backward(params, k, cfg, c, dz_bt, g):
+    B, T, D = dz_bt.shape
+    dz = dz_bt.reshape(-1, D)
+    x, xlat, part, wsel = c["x"], c["xlat"], c["part"], c["wsel"]
+
+    g[k + "sh2_w"] = c["act_s"].T @ dz
+    g[k + "sh2_b"] = dz.sum(0)
+    dpre_s = gelu_backward(dz @ params[k + "sh2_w"].T, c["pre_s"], c["t_s"])
+    g[k + "sh1_w"] = x.T @ dpre_s
+    g[k + "sh1_b"] = dpre_s.sum(0)
+    dx = dpre_s @ params[k + "sh1_w"].T
+
+    g[k + "up_w"] = c["acc"].T @ dz
+    g[k + "up_b"] = dz.sum(0)
+    dacc = dz @ params[k + "up_w"].T
+
+    dxlat = np.zeros_like(xlat)
+    dsel = np.zeros(part.shape, np.float32)
+    for e, ce in enumerate(c["experts"]):
+        if ce is None:
+            # an expert nobody routed to still needs a (zero) gradient for the optimiser
+            for part_name in ("w1", "b1", "w2", "b2"):
+                key = k + f"e{e}.{part_name}"
+                g[key] = np.zeros_like(params[key])
+            continue
+        tok, coef, pre, t, act, ye = ce
+        dcoef = (dacc[tok] * ye).sum(-1)
+        dye = coef[:, None] * dacc[tok]
+        g[k + f"e{e}.w2"] = act.T @ dye
+        g[k + f"e{e}.b2"] = dye.sum(0)
+        dpre = gelu_backward(dye @ params[k + f"e{e}.w2"].T, pre, t)
+        g[k + f"e{e}.w1"] = xlat[tok].T @ dpre
+        g[k + f"e{e}.b1"] = dpre.sum(0)
+        dxlat[tok] += dpre @ params[k + f"e{e}.w1"].T
+        dsel[tok] += dcoef[:, None] * (part[tok] == e)
+
+    # softmax over the selected experts only (masked by construction)
+    dwsel = wsel * (dsel - (wsel * dsel).sum(-1, keepdims=True))
+    dlogits = np.zeros((x.shape[0], cfg["n_experts"]), np.float32)
+    np.put_along_axis(dlogits, part, dwsel, axis=-1)
+    g[k + "gate_w"] = x.T @ dlogits
+    dx += dlogits @ params[k + "gate_w"].T
+
+    g[k + "down_w"] = x.T @ dxlat
+    g[k + "down_b"] = dxlat.sum(0)
+    dx += dxlat @ params[k + "down_w"].T
+    return dx.reshape(B, T, D)
+
+
+# --------------------------------------------------------------------------- #
+# parameters
+# --------------------------------------------------------------------------- #
+def init_params(cfg, seed=0):
+    rng = np.random.default_rng(seed)
+    V, T, D, F, L = cfg["vocab"], cfg["ctx"], cfg["d_model"], cfg["d_ff"], cfg["n_layer"]
+
+    def mat(n, m, scale):
+        return (rng.standard_normal((n, m)) * scale).astype(np.float32)
+
+    p = {
+        "wte": mat(V, D, 0.02),
+        "wpe": mat(T, D, 0.01),
+        "lnf_g": np.ones(D, np.float32),
+        "lnf_b": np.zeros(D, np.float32),
+    }
+    for i in range(L):
+        k = f"l{i}."
+        p[k + "ln1_g"] = np.ones(D, np.float32)
+        p[k + "ln1_b"] = np.zeros(D, np.float32)
+        p[k + "attn_w"] = mat(D, 3 * D, 1.0 / np.sqrt(D))
+        p[k + "attn_b"] = np.zeros(3 * D, np.float32)
+        p[k + "proj_w"] = mat(D, D, 1.0 / np.sqrt(D) / np.sqrt(2 * L))
+        p[k + "proj_b"] = np.zeros(D, np.float32)
+        p[k + "ln2_g"] = np.ones(D, np.float32)
+        p[k + "ln2_b"] = np.zeros(D, np.float32)
+        if cfg.get("moe"):
+            p.update({k + name: v for name, v in _init_moe(cfg, rng).items()})
+        else:
+            p[k + "fc_w"] = mat(D, F, 1.0 / np.sqrt(D))
+            p[k + "fc_b"] = np.zeros(F, np.float32)
+            p[k + "out_w"] = mat(F, D, 1.0 / np.sqrt(F) / np.sqrt(2 * L))
+            p[k + "out_b"] = np.zeros(D, np.float32)
+    return p
+
+
+def _init_moe(cfg, rng):
+    D = cfg["d_model"]
+    N = cfg["n_experts"]
+    lat = cfg["d_latent"]
+    Fe = cfg["d_ff_expert"]
+    Fs = cfg["d_ff_shared"]
+
+    def mat(n, m, scale):
+        return (rng.standard_normal((n, m)) * scale).astype(np.float32)
+
+    q = {
+        "gate_w": mat(D, N, 1.0 / np.sqrt(D)),
+        "down_w": mat(D, lat, 1.0 / np.sqrt(D)),
+        "down_b": np.zeros(lat, np.float32),
+        "up_w": mat(lat, D, 1.0 / np.sqrt(lat)),
+        "up_b": np.zeros(D, np.float32),
+        "sh1_w": mat(D, Fs, 1.0 / np.sqrt(D)),
+        "sh1_b": np.zeros(Fs, np.float32),
+        "sh2_w": mat(Fs, D, 1.0 / np.sqrt(Fs)),
+        "sh2_b": np.zeros(D, np.float32),
+    }
+    for e in range(N):
+        q[f"e{e}.w1"] = mat(lat, Fe, 1.0 / np.sqrt(lat))
+        q[f"e{e}.b1"] = np.zeros(Fe, np.float32)
+        q[f"e{e}.w2"] = mat(Fe, lat, 1.0 / np.sqrt(Fe))
+        q[f"e{e}.b2"] = np.zeros(lat, np.float32)
+    return q
+
+
+def n_params(cfg):
+    """Sum of every parameter the model actually allocates."""
+    return int(sum(v.size for v in init_params(cfg).values()))
+
+
+# --------------------------------------------------------------------------- #
+# forward / backward
+# --------------------------------------------------------------------------- #
+def forward(params, cfg, idx, targets=None, mask=None):
+    """Returns (loss or None, logits, cache).  cache is consumed by backward."""
+    D, H, L = cfg["d_model"], cfg["n_head"], cfg["n_layer"]
+    Dh = D // H
+    B, T = idx.shape
+    wte = params["wte"]
+
+    h = wte[idx] + params["wpe"][:T]
+    cache = {"idx": idx, "mask": mask, "layers": []}
+
+    for i in range(L):
+        k = f"l{i}."
+        d = {}
+        xn, ln1 = layernorm(h, params[k + "ln1_g"], params[k + "ln1_b"])
+        x2 = xn.reshape(-1, D)
+        qkv = x2 @ params[k + "attn_w"] + params[k + "attn_b"]
+        q, kk, v = np.split(qkv, 3, axis=-1)
+        q = q.reshape(B, T, H, Dh).transpose(0, 2, 1, 3)
+        kk = kk.reshape(B, T, H, Dh).transpose(0, 2, 1, 3)
+        v = v.reshape(B, T, H, Dh).transpose(0, 2, 1, 3)
+        att = (q @ kk.transpose(0, 1, 3, 2)) * np.float32(1.0 / np.sqrt(Dh))
+        p = softmax(att + causal_mask(T)[:T, :T])
+        o2 = (p @ v).transpose(0, 2, 1, 3).reshape(-1, D)
+        y = (o2 @ params[k + "proj_w"] + params[k + "proj_b"]).reshape(B, T, D)
+        d.update(ln1=ln1, q=q, k=kk, v=v, p=p, o2=o2, attn_in=x2, y=y)
+        h = h + y
+
+        xn2, ln2 = layernorm(h, params[k + "ln2_g"], params[k + "ln2_b"])
+        if cfg.get("moe"):
+            z, mlp_cache = moe_mlp_forward(params, k, xn2, cfg)
+        else:
+            x3 = xn2.reshape(-1, D)
+            pre = x3 @ params[k + "fc_w"] + params[k + "fc_b"]
+            act, t = gelu(pre)
+            z = (act @ params[k + "out_w"] + params[k + "out_b"]).reshape(B, T, D)
+            mlp_cache = dict(mlp_in=x3, pre=pre, t=t, act=act)
+        d.update(ln2=ln2, mlp=mlp_cache, mlp_out=z)
+        h = h + z
+        cache["layers"].append(d)
+
+    hf, lnf = layernorm(h, params["lnf_g"], params["lnf_b"])
+    hf2 = hf.reshape(-1, D)
+    logits = hf2 @ wte.T
+    cache.update(hf2=hf2, lnf=lnf, logits=logits)
+
+    if targets is None:
+        return None, logits, cache
+
+    loss, prob, valid, n = cross_entropy(logits, targets.reshape(-1), mask)
+    cache.update(prob=prob, valid=valid, n=n)
+    return loss, logits, cache
+
+
+def backward(params, cfg, cache, targets):
+    """Gradients of the mean cross-entropy with respect to every parameter."""
+    D, H, L = cfg["d_model"], cfg["n_head"], cfg["n_layer"]
+    Dh = D // H
+    V = cfg["vocab"]
+    idx, wte = cache["idx"], params["wte"]
+    B, T = idx.shape
+
+    tgt = targets.reshape(-1)
+    valid = cache["valid"]
+    n = cache["n"]
+    dlogits = cache["prob"]
+    rows = np.arange(dlogits.shape[0])[valid]
+    dlogits[rows, tgt[valid]] -= 1.0
+    dlogits *= valid[:, None] / n
+
+    g = {}
+    g["wte"] = dlogits.T @ cache["hf2"]
+    dh, dg, db = layernorm_backward((dlogits @ wte).reshape(B, T, D), cache["lnf"])
+    g["lnf_g"], g["lnf_b"] = dg, db
+
+    for i in reversed(range(L)):
+        k = f"l{i}."
+        d = cache["layers"][i]
+
+        # mlp:  h = h_prev + (gelu(h_prev @ fc_w + fc_b) @ out_w + out_b)
+        dh2 = dh.reshape(-1, D)
+        if cfg.get("moe"):
+            dmid = moe_mlp_backward(params, k, cfg, d["mlp"], dh, g)
+        else:
+            g[k + "out_w"] = d["mlp"]["act"].T @ dh2
+            g[k + "out_b"] = dh2.sum(0)
+            dpre = gelu_backward(dh2 @ params[k + "out_w"].T, d["mlp"]["pre"], d["mlp"]["t"])
+            g[k + "fc_w"] = d["mlp"]["mlp_in"].T @ dpre
+            g[k + "fc_b"] = dpre.sum(0)
+            dmid = (dpre @ params[k + "fc_w"].T).reshape(B, T, D)
+        dxn2, dg, db = layernorm_backward(dmid, d["ln2"])
+        g[k + "ln2_g"], g[k + "ln2_b"] = dg, db
+        # dL/dh_mid: the residual plus everything the MLP sent back through LN2
+        dh = dh + dxn2
+        dy = dh.reshape(-1, D)
+
+        # attention: h_mid = h_prev + (o2 @ proj_w + proj_b)
+        g[k + "proj_w"] = d["o2"].T @ dy
+        g[k + "proj_b"] = dy.sum(0)
+        do = (dy @ params[k + "proj_w"].T).reshape(B, T, H, Dh).transpose(0, 2, 1, 3)
+        p, q, kk, v = d["p"], d["q"], d["k"], d["v"]
+        dp = do @ v.transpose(0, 1, 3, 2)
+        dv = p.transpose(0, 1, 3, 2) @ do
+        datt = p * (dp - (dp * p).sum(-1, keepdims=True)) * np.float32(1.0 / np.sqrt(Dh))
+        dq = (datt @ kk).transpose(0, 2, 1, 3).reshape(-1, D)
+        dkk = (datt.transpose(0, 1, 3, 2) @ q).transpose(0, 2, 1, 3).reshape(-1, D)
+        dv = dv.transpose(0, 2, 1, 3).reshape(-1, D)
+        dqkv = np.concatenate([dq, dkk, dv], axis=-1)
+        g[k + "attn_w"] = d["attn_in"].T @ dqkv
+        g[k + "attn_b"] = dqkv.sum(0)
+        dxn, dg, db = layernorm_backward((dqkv @ params[k + "attn_w"].T).reshape(B, T, D), d["ln1"])
+        g[k + "ln1_g"], g[k + "ln1_b"] = dg, db
+        dh = dh + dxn
+
+    dwte = np.zeros((V, D), np.float32)
+    np.add.at(dwte, idx.reshape(-1), dh.reshape(-1, D))
+    g["wte"] += dwte
+    dwpe = np.zeros_like(params["wpe"])
+    dwpe[:T] = dh.sum(0)
+    g["wpe"] = dwpe
+    return g
+
+
+def loss_and_grads(params, cfg, idx, targets):
+    loss, _, cache = forward(params, cfg, idx, targets)
+    return loss, backward(params, cfg, cache, targets)
+
+
+# --------------------------------------------------------------------------- #
+# generation
+# --------------------------------------------------------------------------- #
+def logits_last(params, cfg, idx):
+    _, logits, _ = forward(params, cfg, idx)
+    return logits.reshape(idx.shape[0], idx.shape[1], -1)[:, -1, :]
+
+
+def next_token(last, temperature=0.8, top_k=None, rng=None):
+    """Pick one byte id per row from (B, V) last-token logits."""
+    if temperature <= 0:
+        return last.argmax(-1)
+    if rng is None:
+        rng = onp.random.default_rng()
+    z = onp.asarray(to_numpy(last)) / onp.float32(temperature)
+    if top_k is not None and top_k < z.shape[-1]:
+        kth = onp.partition(z, -top_k, axis=-1)[:, -top_k][:, None]
+        z = onp.where(z < kth, onp.float32(-1e30), z)
+    cdf = onp.cumsum(softmax(z), axis=-1)
+    u = rng.random((cdf.shape[0], 1)).astype(onp.float32)
+    return onp.minimum((cdf < u).sum(-1), z.shape[-1] - 1)
+
+
+def sample_stream(params, cfg, idx, max_new_tokens=64, temperature=0.8, top_k=None, seed=None):
+    """Yield one byte id at a time; context is trimmed to cfg['ctx']."""
+    rng = onp.random.default_rng(seed)
+    ids = [int(i) for i in onp.asarray(to_numpy(idx)).reshape(-1)]
+    for _ in range(max_new_tokens):
+        window = np.asarray([ids[-cfg["ctx"] :]], dtype=np.int64)
+        last = logits_last(params, cfg, window)
+        nxt = int(next_token(last, temperature, top_k, rng)[0])
+        ids.append(nxt)
+        yield nxt
+
+
+def sample(params, cfg, idx, max_new_tokens=64, temperature=0.8, top_k=None, seed=None):
+    """Autoregressive sampling from (B, T) byte ids.  Returns (B, T + n)."""
+    out = onp.asarray(to_numpy(idx))
+    if out.ndim == 2:
+        out = out[:1]
+    gen = sample_stream(params, cfg, out.reshape(-1), max_new_tokens, temperature, top_k, seed)
+    new = onp.array(list(gen), dtype=onp.int64)
+    return onp.concatenate([out.reshape(1, -1), new[None, :]], axis=1)

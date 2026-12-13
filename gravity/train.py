@@ -1,0 +1,193 @@
+"""Pre-training: python -m gravity.train --data data/seed --steps 3000"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+from . import model as M
+from .backend import describe_backend, xp
+from .data import Corpus, read_bytes
+from .io import make_defaults, save
+from .optim import AdamW, clip_grads, cosine_lr
+
+
+def bits_per_byte(loss: float) -> float:
+    return float(loss) / float(np.log(2.0))
+
+
+def evaluate(params, cfg, corpus, batch=8, iters=6):
+    losses = []
+    for i in range(iters):
+        x, y = corpus.val_batch(batch, cfg["ctx"], offset_tokens=i * corpus_span(cfg))
+        loss, _, _ = M.forward(params, cfg, xp.asarray(x), xp.asarray(y))
+        losses.append(float(loss))
+    return float(np.mean(losses))
+
+
+def corpus_span(cfg, batch=8):
+    return cfg["ctx"] * batch
+
+
+def build_cfg(args) -> dict:
+    cfg = make_defaults(M.DEFAULTS)
+    cfg.update(
+        ctx=args.ctx,
+        d_model=args.d_model,
+        d_ff=args.d_ff,
+        n_layer=args.n_layer,
+        n_head=args.n_head,
+    )
+    if args.moe_experts:
+        cfg.update(
+            moe=1,
+            n_experts=args.moe_experts,
+            moe_topk=args.moe_topk,
+            d_latent=args.d_latent,
+            d_ff_expert=args.d_ff_expert,
+            d_ff_shared=args.d_ff_shared,
+        )
+    if cfg["d_model"] % cfg["n_head"]:
+        raise SystemExit("--d-model must be divisible by --n-head")
+    return cfg
+
+
+def train(args):
+    rng = np.random.default_rng(args.seed)
+    raw = read_bytes(args.data)
+    if not raw:
+        raise SystemExit(f"no .txt/.md files under {args.data}")
+    corpus = Corpus(raw, val_bytes=args.val_bytes)
+    cfg = build_cfg(args)
+    tokens_budget = args.steps * args.batch * cfg["ctx"]
+
+    if args.resume:
+        from .io import load
+
+        params, cfg, _ = load(args.resume)
+        print(f"resumed {args.resume}: {M.n_params(cfg):,} params")
+    else:
+        params = M.init_params(cfg, seed=args.seed)
+
+    opt = AdamW(params, lr=args.lr, weight_decay=args.weight_decay)
+    out = Path(args.out)
+    log_path = out.with_suffix(".log.jsonl")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log = log_path.open("a", encoding="utf-8")
+
+    print(
+        f"gravity: {M.n_params(cfg):,} params | {len(corpus.train):,} train bytes | "
+        f"{len(corpus.val):,} val bytes | {tokens_budget/1e6:.1f}M tokens | ctx {cfg['ctx']} | {describe_backend()}"
+    )
+    best = float("inf")
+    t0 = time.time()
+    deadline = t0 + args.minutes * 60 if args.minutes else None
+    seen = 0
+    running = []
+    step = 0
+    for step in range(1, args.steps + 1):
+        lr = cosine_lr(step - 1, args.steps, args.lr, warmup=args.warmup)
+        x, y = corpus.batch(rng, args.batch, cfg["ctx"])
+        loss, grads = M.loss_and_grads(params, cfg, xp.asarray(x), xp.asarray(y))
+        gnorm = clip_grads(grads, args.clip)
+        opt.step(params, grads, lr=lr)
+        running.append(float(loss))
+        seen += x.size
+
+        if step % args.log_every == 0:
+            avg = float(np.mean(running[-args.log_every :]))
+            rate = seen / max(time.time() - t0, 1e-9)
+            print(
+                f"step {step:5d}/{args.steps} | loss {avg:6.3f} | lr {lr:.2e} | "
+                f"{rate/1000:6.1f}k tok/s | grad {gnorm:5.2f} | {time.time()-t0:6.0f}s",
+                flush=True,
+            )
+            log.write(json.dumps({"step": step, "loss": avg, "lr": lr, "grad_norm": gnorm}) + "\n")
+            log.flush()
+
+        if step % args.eval_every == 0 or step == args.steps:
+            val = evaluate(params, cfg, corpus) if len(corpus.val) > cfg["ctx"] + 2 else float("nan")
+            print(f"  val loss {val:.3f} | {bits_per_byte(val):.3f} bits/byte", flush=True)
+            log.write(json.dumps({"step": step, "val_loss": val, "val_bpb": bits_per_byte(val)}) + "\n")
+            log.flush()
+            if val < best:
+                best = val
+                save(
+                    out,
+                    params,
+                    cfg,
+                    meta={
+                        "name": args.name,
+                        "val_loss": val,
+                        "val_bpb": bits_per_byte(val),
+                        "steps": step,
+                        "tokens_seen": int(seen),
+                        "corpus_bytes": len(raw),
+                        "lr": args.lr,
+                    },
+                )
+        if deadline and time.time() > deadline:
+            print(f"time budget reached at step {step}", flush=True)
+            break
+
+    val = evaluate(params, cfg, corpus) if len(corpus.val) > cfg["ctx"] + 2 else float("nan")
+    if val < best:
+        best = val
+    save(
+        out,
+        params,
+        cfg,
+        meta={
+            "name": args.name,
+            "val_loss": best,
+            "val_bpb": bits_per_byte(best),
+            "steps": step,
+            "tokens_seen": int(seen),
+            "corpus_bytes": len(raw),
+            "lr": args.lr,
+        },
+    )
+    log.close()
+    print(f"saved {out} ({out.stat().st_size/1024:.0f} kB) | best val {best:.3f} | "
+          f"{bits_per_byte(best):.3f} bits/byte | {(time.time()-t0)/60:.1f} min")
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="gravity.train", description=__doc__)
+    ap.add_argument("--data", nargs="+", default=["data/seed"], help="files or folders of .txt/.md")
+    ap.add_argument("--out", default="weights/gravity.npz")
+    ap.add_argument("--name", default="gravity")
+    ap.add_argument("--resume", default=None)
+    ap.add_argument("--steps", type=int, default=3000)
+    ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--ctx", type=int, default=128)
+    ap.add_argument("--d-model", dest="d_model", type=int, default=128)
+    ap.add_argument("--d-ff", dest="d_ff", type=int, default=512)
+    ap.add_argument("--n-layer", dest="n_layer", type=int, default=3)
+    ap.add_argument("--n-head", dest="n_head", type=int, default=4)
+    ap.add_argument("--lr", type=float, default=6e-3)
+    ap.add_argument("--warmup", type=int, default=60)
+    ap.add_argument("--weight-decay", dest="weight_decay", type=float, default=0.01)
+    ap.add_argument("--clip", type=float, default=1.0)
+    ap.add_argument("--val-bytes", dest="val_bytes", type=int, default=65536)
+    ap.add_argument("--log-every", dest="log_every", type=int, default=50)
+    ap.add_argument("--eval-every", dest="eval_every", type=int, default=250)
+    ap.add_argument("--minutes", type=float, default=0, help="stop after this many minutes")
+    ap.add_argument("--seed", type=int, default=0)
+    moe = ap.add_argument_group("mixture of experts (Kimi-K3 style, off by default)")
+    moe.add_argument("--moe-experts", dest="moe_experts", type=int, default=0)
+    moe.add_argument("--moe-topk", dest="moe_topk", type=int, default=2)
+    moe.add_argument("--d-latent", dest="d_latent", type=int, default=48)
+    moe.add_argument("--d-ff-expert", dest="d_ff_expert", type=int, default=96)
+    moe.add_argument("--d-ff-shared", dest="d_ff_shared", type=int, default=256)
+    args = ap.parse_args(argv)
+    train(args)
+
+
+if __name__ == "__main__":
+    main()

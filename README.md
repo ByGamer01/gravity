@@ -1,0 +1,274 @@
+# Gravity
+
+**Una IA local diminuta.** 644.224 parámetros, **522 kB** de pesos, **~50 MB de RAM**, cero dependencias más allá de NumPy, corriendo en un portátil, un Linux viejo o una Raspberry Pi.
+
+Sin PyTorch, sin CUDA, sin tokenizer, sin nube. El fichero que genera el texto son 300 líneas de NumPy con la forward y la backward escritas a mano.
+
+**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/gravity-0.6m.npz`](weights/gravity-0.6m.npz)
+
+```console
+$ python3 -m pip install numpy
+$ python3 -m gravity "En un lugar de la Mancha" --seed 42
+En un lugar de la Mancha, y aun consideraba que se acorrara a este hombre
+darle; y así, no comiendo ni perderle el hidalgo. Sino peligro del estraño
+de los mayores y en la ribera letra con sus historias, que en estas cosas
+vencedores de que h…
+```
+
+Esa es la salida literal del modelo que va en `weights/` (temperatura 0,8, `--seed 42`): español con la sintaxis del Quijote, frases que se sostienen de una en una y una idea que se pierde a las tres líneas. Es exactamente lo que hay en 644.224 parámetros, sin adornos.
+
+---
+
+## Por qué existe
+
+Los modelos de lenguaje se han vuelto enormes, y con ellos la idea de que "IA local" significa *casi* local: 4 GB de pesos, GPU, veinte minutos de descarga. Gravity va al otro extremo a propósito:
+
+- **Cabe en una Raspberry Pi Zero** y no necesita internet para nada.
+- **Se puede entrenar desde cero en media hora** en un portátil normal, en CPU.
+- **Se puede leer entero** en una tarde. No hay magia escondida en una librería.
+- **Aprende texto nuevo** en el dispositivo, con un freno que impide que se estropee, y deja registro de cada intento.
+
+Es un juguete educativo serio: reproducible, medido y honesto sobre lo que no sabe hacer.
+
+## Qué es y qué no es
+
+| Es | No es |
+|---|---|
+| Un modelo de lenguaje de 0,6 M de parámetros entrenado con 46 M de tokens de español | Un asistente que responde preguntas |
+| Un experimento reproducible de punta a punta (~30 min de CPU) | Un sustituto de ChatGPT |
+| Una implementación didáctica de un Transformer (atención, LayerNorm, AdamW) | Un producto |
+| Un bucle de aprendizaje continuo con evaluación antes/después | Un modelo que "se mejora solo" sin supervisión |
+
+Sabe escribir español con la voz del Quijote y de las frases con las que lo entrenamos. **No sabe hechos**: si le preguntas quién descubrió América, improvisará algo con la misma seguridad con la que describe un molino. Eso es exactamente lo que cabe en 644.224 parámetros, ni más ni menos.
+
+## Cómo funciona
+
+Tokenizar por bytes es la decisión que hace todo lo demás posible: **256 símbolos, sin fichero de vocabulario, sin OOV, sin normalización Unicode**. Cualquier idioma, cualquier emoji, cualquier fichero de texto se convierte en bytes y el modelo los predice uno detrás de otro.
+
+```
+bytes → wte[idx] + wpe[pos]
+      → [ LayerNorm → atención causal → +residual
+          LayerNorm → MLP (GELU) → +residual ] × 3
+      → LayerNorm → logits = h · wteᵀ        (cabeza atada a los embeddings)
+```
+
+| Hiperparámetro | Valor |
+|---|---|
+| Vocabulario | 256 (bytes) |
+| Contexto | 128 bytes |
+| `d_model` / `d_ff` | 128 / 512 |
+| Capas / cabezas | 3 / 4 |
+| Parámetros | **644.224** |
+
+La implementación completa está en [`gravity/model.py`](gravity/model.py): forward, backward a mano y muestreo. [`gravity/optim.py`](gravity/optim.py) es AdamW con decaimiento desacoplado y recorte global de gradiente. Nada más.
+
+Los pesos se guardan **int8 con una escala por tensor** (`gravity/io.py`): 0,83 bytes por parámetro en vez de 4, y la pérdida en calidad es inferior a 0,01 bits/byte.
+
+## Números medidos
+
+| Medida | Valor (MacBook Pro, CPU, NumPy) |
+|---|---|
+| Parámetros | 644.224 |
+| Checkpoint en disco | **519 kB** (int8 + una escala por tensor: 0,83 bytes/parámetro) |
+| RAM de pico en inferencia | **≈ 54 MB** |
+| Velocidad escribiendo | **≈ 930 bytes/s** (~110 ms por cada 100 bytes) |
+| Entrenamiento | 46,1 M tokens en **29,8 min** (≈ 26.000 tokens/s) |
+| Validación | **1,725 bits/byte** — 2^1,725 ≈ 3,3 por byte |
+| Quijote / texto moderno | 1,09 / 2,25 bits/byte |
+| Carga del checkpoint | 0,02 s |
+
+Cifras reales de `make bench` y `make eval` sobre `weights/gravity-0.6m.npz`, no estimaciones. En una Raspberry Pi el mismo `make bench` te dará las tuyas: espera entre 10 y 30 veces menos velocidad que aquí y la misma RAM, porque el modelo no cambia, solo el procesador.
+
+Todo está en [`gravity/bench.py`](gravity/bench.py) y [`gravity/eval.py`](gravity/eval.py); se reproduce con `make bench` y `make eval`.
+
+## Instalación
+
+Solo hace falta Python 3.10+ y NumPy.
+
+### Linux (Debian, Ubuntu, Raspberry Pi OS)
+
+```bash
+sudo apt install -y python3 python3-numpy      # numpy empaquetado, sin compilar
+./scripts/install_linux.sh                      # o a mano, y prueba "Hola"
+```
+
+Si prefieres aislarlo:
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .
+```
+
+### macOS / Windows
+
+```bash
+python3 -m pip install numpy
+python3 -m gravity "Hola, Gravity."
+```
+
+En Windows, WSL2 funciona igual que Linux.
+
+## Uso
+
+```bash
+python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
+python -m gravity info                       # qué hay dentro del checkpoint
+python -m gravity bench                      # velocidad, memoria, tamaño
+python -m gravity eval --data data/seed      # bits por byte
+python -m gravity train --help               # entrenar desde cero
+python -m gravity learn --data mis-notas/    # aprender texto nuevo
+```
+
+Sin argumentos y desde una terminal, entra en modo conversación. Con `make`:
+
+```bash
+make sample   # hablar con el modelo
+make test     # tests + gradientes numéricos
+make train    # entrenar desde cero (~30 min)
+make learn    # aprender lo que hayas dejado en data/mis-notas/
+make bench    # números de esta máquina
+```
+
+## Entrenar tu propio Gravity
+
+```bash
+python -m gravity train --data mis-libros/ --steps 15000 --batch 24 \
+  --d-model 128 --d-ff 512 --n-layer 3 --n-head 4 --ctx 128 --lr 6e-3
+```
+
+Tarda lo que tarde tu CPU. En el MacBook donde se entrenó este modelo: 22.000–27.000 bytes/s de entrenamiento, 46 M de tokens en ~33 minutos. Cada 500 pasos evalúa, guarda el mejor checkpoint y apunta todo en un `.log.jsonl` que puedes graficar sin herramientas.
+
+### Con GPU (Colab, NVIDIA)
+
+El mismo código corre en GPU con **CuPy**, sin duplicar nada:
+
+```bash
+pip install cupy-cuda12x
+GRAVITY_BACKEND=cupy python -m gravity train --d-model 256 --n-layer 6 --ctx 256 ...
+```
+
+El backend se elige con la variable `GRAVITY_BACKEND` **antes de arrancar**, y si CuPy falla el programa avisa y sigue en CPU en vez de romperse. Hay un cuaderno listo en [`notebooks/gravity_colab.ipynb`](notebooks/gravity_colab.ipynb) que entrena un modelo de ~3 M de parámetros y te descarga los `.npz`.
+
+**Pero sé honesto contigo mismo:** con 0,6 M de parámetros la GPU no es lo que te falta. Es cómoda para experimentar con modelos de 3–10 M; para este, un portátil va sobrado.
+
+## Autoaprendizaje, con freno
+
+`learn` es la parte que la gente espera y la que casi siempre se vende mal. Aquí hace algo concreto:
+
+1. Lee tu texto nuevo y reserva un 15 % para examinarlo (que el modelo no lo haya visto).
+2. Mezcla el material con el corpus original (**replay**) para no olvidar cómo se escribe: por defecto, mitad y mitad.
+3. Entrena unos cientos de pasos con AdamW y un LR bajo.
+4. Comprueba dos cosas: ¿sabe mejor lo nuevo? ¿ha empeorado en lo viejo más de 0,05 bits/byte?
+5. **Si falla un examen, los pesos viejos se quedan.** Si pasa, guarda un checkpoint nuevo.
+
+```console
+$ python -m gravity learn --data data/mis-notas/ --steps 300
+base: d_model=128 layers=3 heads=4 ctx=128 params=644,224 | weights/gravity-0.6m.npz | 3,9 kB de material nuevo
+before | new 1.981 bpb | replay 1.806 bpb
+  learn step 50/300 | loss 1.512
+  …
+after  | new 1.402 bpb (-0.579) | replay 1.812 bpb (+0.006)
+verdict: ACCEPTED (needs new<before and replay delta <= +0.050)
+saved weights/gravity-0.6m-learned.npz (522 kB)
+```
+
+Cada intento, aceptado o rechazado, queda en `weights/learn-log.jsonl` con las métricas. Un rechazo no es un fallo del programa: es el programa haciendo su trabajo.
+
+Esto **no** es un modelo que se mejora a sí mismo sin ti. Es aprendizaje supervisado con una red de seguridad, que es lo único que se puede prometer sin mentir.
+
+## Kimi K3 y MoonEP: qué se puede traer y qué no
+
+El modelo de partida que pediste era la arquitectura de **Kimi K3** ([informe técnico y pesos](https://huggingface.co/moonshotai/Kimi-K3)) y **MoonEP**. Conviene separar las dos cosas, porque no son lo mismo:
+
+- **MoonEP** ([MoonshotAI/MoonEP](https://github.com/MoonshotAI/MoonEP), MIT) no es una arquitectura: es una librería de *expert parallelism* que replica expertos "calientes" para que ningún nodo del clúster se quede esperando. Resuelve un problema de reparto entre GPUs. En una Raspberry Pi no hay nada que repartir, así que aquí no tiene sentido.
+- **Kimi K3** es un MoE de **2,8 billones de parámetros** (104.000 millones activos) con tres piezas propias: **KDA** (atención lineal con regla delta), **Attention Residuals** (atención sobre las salidas de capas anteriores) y **Stable LatentMoE** (16 de 896 expertos activos, expertos en un espacio latente estrecho y un experto compartido a ancho completo).
+
+2,8 T no caben en 522 kB, y decirlo de otra forma sería mentir. Lo que **sí** cabe es la idea transferible, y está implementada como opción:
+
+```bash
+python -m gravity train --moe-experts 8 --moe-topk 2 --d-latent 48 \
+  --d-ff-expert 96 --d-ff-shared 256 --out weights/gravity-moe.npz
+```
+
+```
+out = experto_compartido(x)  +  W↑ ( Σ_k  w_k · experto_k(W↓ x) )
+```
+
+- **Experto compartido a ancho completo**, siempre activo: el camino común.
+- **Expertos enrutados en un espacio latente estrecho** (`d_latent` < `d_model`), con `W↓` y `W↑` compartidos: por eso puedes tener 8 expertos sin multiplicar el coste por token.
+- **Router top-k sobre una softmax de los k elegidos**, igual que en el MoE de verdad.
+
+Con `d_model=128` y 8 expertos, el modelo pasa de 644 K a 712 K parámetros y **gasta menos multiplicaciones por byte** que la versión densa (los expertos trabajan a 48 dimensiones). Ese es justo el trato del MoE: más parámetros en disco, menos cuentas por token.
+
+<!-- MOE -->
+
+Lo que **no** se trae, y por qué:
+
+| Pieza de K3 | Aquí | Motivo |
+|---|---|---|
+| KDA (atención lineal, estado recurrente) | En el roadmap | Es la mejora que de verdad importaría en una Pi (quitaría el coste cuadrático y la caché KV), pero son ~200 líneas de backward delicada y merece su propia versión medida |
+| Attention Residuals (8 bloques de 12 capas) | No | Con 3 capas no hay profundidad que conectar |
+| 896 expertos, 16 activos | 8 expertos, 2 activos | El router con 896 expertos necesita millones de tokens por experto para no colapsar |
+| SiTU-GLU (activación acotada) | GELU | Su función es estabilizar 2,8 T; a 0,6 M no hay inestabilidad que domar |
+| MoonEP (expert parallelism) | No aplica | Un solo dispositivo, ningún experto remoto |
+
+## Estructura
+
+```text
+gravity           # el paquete (esto es todo el modelo)
+  model.py        # forward, backward a mano, muestreo
+  optim.py        # AdamW + recorte de gradiente + cosine
+  io.py           # .npz int8 con escala por tensor
+  data.py         # corpus y lotes
+  train.py        # preentrenamiento
+  learn.py        # aprendizaje continuo con veredicto
+  eval.py         # bits por byte
+  bench.py        # velocidad, memoria, tamaño
+  backend.py      # NumPy o CuPy en la GPU
+  sample.py       # CLI de conversación
+data/seed         # 2,1 MB: Quijote (dominio público) + texto propio
+weights           # los pesos abiertos
+tests             # incluido el test de gradientes numéricos
+notebooks         # Colab + CuPy
+```
+
+## Tests
+
+```bash
+python -m pytest -q     # 20 tests en menos de un segundo
+```
+
+Lo importante no son los 20 tests, son dos:
+
+- **`test_gradients_match_finite_differences`**: perturba parámetros al azar en ±0,01, compara la derivada numérica con la analítica de la backward escrita a mano y exige error relativo < 5 %. Si la backward está mal, esto no pasa.
+- **`test_attention_is_causal`**: cambia los bytes del futuro y comprueba que los logits del pasado no se mueven. Si hubiera fuga de información, el modelo entrenaría con trampa.
+
+La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Python 3.10, 3.12 y 3.13 en Ubuntu, y además entrena cuatro pasos y ejecuta un ciclo de `learn` para comprobar que la CLI no se rompe.
+
+## Limitaciones
+
+- **128 bytes de contexto** son unas 25 palabras. No recuerda una conversación larga.
+- **No tiene conocimiento del mundo.** Su corpus es una novela y medio folio de frases nuevas; por eso habla como el Quijote aunque le pidas otra cosa.
+- **La generación es lenta en hardware pequeño**: unos cientos de bytes por segundo en un portátil, decenas en una Pi. Cada byte es una pasada completa por la red; no hay caché KV todavía (está en el roadmap).
+- **Entrenar en la propia Pi es viable pero lento** (unas 15–25 veces más lento que en un portátil). Para aprender texto nuevo, mejor entrenar en el ordenador y copiar el `.npz`.
+- **El backend GPU no está probado en este repositorio con una tarjeta física.** El camino CPU es el que usa la CI; si CuPy te da problemas, `GRAVITY_BACKEND=numpy` y listo.
+
+## Roadmap
+
+- [ ] KDA / atención lineal al estilo K3: quitaría el O(T²) y la caché KV a la vez
+- [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
+- [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)
+- [ ] Tokenizador BPE opcional para exprimir el contexto
+- [ ] `--eval` cruzado entre checkpoints para ver el olvido a lo largo del tiempo
+- [ ] Un `learn` con repetición espaciada del material antiguo
+
+---
+
+## English
+
+**Gravity** is a 644k-parameter byte-level Transformer written in plain NumPy — forward *and* backward by hand, no PyTorch, no tokenizer, no CUDA. Open weights are 522 kB (int8), it peaks around 50 MB of RAM, and it trains from scratch on a laptop CPU in about half an hour. It speaks Spanish (trained on *Don Quijote* plus a small corpus written for the project), and it can learn new text on-device through `python -m gravity learn`, which mixes the new material with a replay buffer and **refuses to keep the new weights** if the old text got worse. MIT licensed, by Shacortes and ByGamer01. GPU training via CuPy is one environment variable away (`GRAVITY_BACKEND=cupy`), with a Colab notebook included.
+
+## Créditos
+
+- Texto del *Quijote*: Miguel de Cervantes (1605/1615), dominio público, vía [Project Gutenberg #2000](https://www.gutenberg.org/ebooks/2000). `data/README.md` explica qué se regenera y con qué licencia.
+- La arquitectura es la de GPT (Radford et al., 2018) y GPT-2: pre-norm, GELU, cabeza atada. Nada aquí es nuevo salvo la decisión de que quepa y se pueda leer entero.

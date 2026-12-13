@@ -1,0 +1,54 @@
+PY ?= python3
+WEIGHTS ?= weights/gravity-0.6m.npz
+
+.PHONY: help install test train train-moe sample eval learn bench info clean
+
+help:
+	@echo "make install   dependencias (numpy y pytest)"
+	@echo "make test      tests + comprobación numérica de gradientes"
+	@echo "make train     entrenar desde cero (~30 min en un portátil)"
+	@echo "make train-moe igual pero con mezcla de expertos (estilo Kimi K3)"
+	@echo "make sample    hablar con el modelo"
+	@echo "make eval      bits por byte del checkpoint"
+	@echo "make learn     aprender texto de data/mis-notas/"
+	@echo "make bench     velocidad y memoria"
+	@echo "make info      qué hay dentro del checkpoint"
+
+install:
+	$(PY) -m pip install --upgrade numpy pytest
+
+test:
+	$(PY) -m pytest -q
+
+train:
+	$(PY) -m gravity train --data data/seed --steps 15000 --batch 24 \
+		--d-model 128 --d-ff 512 --n-layer 3 --n-head 4 --ctx 128 \
+		--lr 6e-3 --warmup 150 --eval-every 500 --log-every 250 \
+		--out $(WEIGHTS) --name gravity-0.6m
+
+train-moe:
+	$(PY) -m gravity train --data data/seed --steps 15000 --batch 24 \
+		--ctx 128 --d-model 128 --d-ff 512 --n-layer 3 --n-head 4 \
+		--moe-experts 8 --moe-topk 2 --d-latent 48 \
+		--d-ff-expert 96 --d-ff-shared 256 \
+		--lr 6e-3 --warmup 150 --eval-every 500 --log-every 250 \
+		--out weights/gravity-moe.npz --name gravity-moe
+
+sample:
+	$(PY) -m gravity "Hola, Gravity." --weights $(WEIGHTS) --max-tokens 200
+
+eval:
+	$(PY) -m gravity eval --weights $(WEIGHTS) --data data/seed
+
+learn:
+	$(PY) -m gravity learn --weights $(WEIGHTS) --data data/mis-notas --steps 300
+
+bench:
+	$(PY) -m gravity bench --weights $(WEIGHTS)
+
+info:
+	$(PY) -m gravity info --weights $(WEIGHTS)
+
+clean:
+	rm -rf .pytest_cache
+	find . -name __pycache__ -type d -prune -exec rm -rf {} +

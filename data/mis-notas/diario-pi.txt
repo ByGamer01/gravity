@@ -1,0 +1,17 @@
+Diario del ordenador pequeño, segunda semana.
+
+Lunes. Encendí el equipo a las ocho de la mañana y lo apagué a las once de la noche. Quince horas encendido, sin pantalla, sin teclado, solo escuchando por la red. La temperatura se quedó en cuarenta y cinco grados todo el día.
+
+Martes. Escribí un programa de veinte líneas para guardar la temperatura cada minuto en un fichero de texto. Al final del día el fichero tenía mil cuatrocientas cuarenta líneas y ningún hueco: el programa nunca se saltó un minuto.
+
+Miércoles. Se fue la luz a las cuatro de la tarde. El equipo se apagó sin avisar y al volver la luz arrancó solo, tardó cuarenta segundos en estar listo y siguió escribiendo el fichero como si nada hubiera pasado.
+
+Jueves. Copié los pesos del modelo a un lápiz de memoria y luego a otro. Dos copias, dos sitios distintos, una nota en la pared con la fecha. Las copias no se hacen cuando uno se acuerda, se hacen cuando toca.
+
+Viernes. Probé a hablarle al modelo en voz alta con el micrófono del portátil. Transcribió mal la mitad de las palabras, pero la idea se entendía. Al final de la frase respondió con algo que tenía sentido, y me reí solo en la cocina.
+
+Sábado. No hice nada con el equipo. Vi llover desde la ventana y escuché el ventilador de fondo, como quien escucha la nevera.
+
+Domingo. Apunté en un papel lo que quiero hacer la semana que viene: medir cuánto tarda en arrancar, probar a escribir de noche sin teclado, leer un cuento en voz alta y comprobar si se entiende.
+
+Nota: lo pequeño tiene una ventaja, y es que se puede entender entero. Puedo abrir el fichero del modelo, mirar los números y saber qué hay dentro. Con un modelo enorme eso no se puede hacer, y esa diferencia, para mí, vale más que mil puntos en una prueba.

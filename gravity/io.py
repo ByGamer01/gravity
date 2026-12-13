@@ -1,0 +1,114 @@
+"""Weight files: one .npz per checkpoint, int8 + per-tensor scale.
+
+A 0.6M-parameter model is ~640 kB here instead of 2.5 MB in float32, which
+matters when the whole point is to git-clone it into a Raspberry Pi.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+
+from .backend import to_numpy
+from .model import init_params, n_params
+
+META_KEY = "__meta__"
+QUANT_MIN_SIZE = 512
+
+
+def _should_quantize(name: str, arr: np.ndarray) -> bool:
+    return arr.ndim == 2 and arr.size >= QUANT_MIN_SIZE
+
+
+def quantize(params: dict) -> dict:
+    out = {}
+    for name, raw in params.items():
+        arr = to_numpy(raw)
+        if _should_quantize(name, arr):
+            scale = float(np.abs(arr).max()) / 127.0 or 1e-8
+            q = np.clip(np.round(arr / scale), -127, 127).astype(np.int8)
+            out[name] = q
+            out[name + "__scale"] = np.float32(scale)
+        else:
+            out[name] = arr.astype(np.float32)
+    return out
+
+
+def dequantize(arrays) -> dict:
+    params = {}
+    for name, arr in arrays.items():
+        if name.endswith("__scale"):
+            continue
+        if name + "__scale" in arrays:
+            params[name] = (arr.astype(np.float32) * float(arrays[name + "__scale"])).astype(np.float32)
+        else:
+            params[name] = np.asarray(arr, dtype=np.float32)
+    return params
+
+
+def save(path, params: dict, cfg: dict, meta: dict | None = None, quantize_weights: bool = True) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if quantize_weights:
+        payload = quantize(params)
+    else:
+        payload = {k: to_numpy(v).astype(np.float32) for k, v in params.items()}
+    info = {"cfg": cfg, "params": int(sum(v.size for v in params.values())), **(meta or {})}
+    payload[META_KEY] = np.array(json.dumps(info, ensure_ascii=False))
+    np.savez_compressed(path, **payload)
+    return path
+
+
+def load(path, quantized: bool | None = None):
+    """Returns (params, cfg, meta)."""
+    with np.load(Path(path), allow_pickle=False) as z:
+        arrays = {k: z[k] for k in z.files}
+    meta = json.loads(str(arrays.pop(META_KEY, "{}")) or "{}")
+    cfg = meta.get("cfg") or dict(DEFAULTS_FALLBACK)
+    cfg = {**{k: int(v) for k, v in cfg.items()}}
+    params = dequantize(arrays)
+    missing = set(init_params(cfg).keys()) - set(params.keys())
+    if missing:
+        raise ValueError(f"checkpoint {path} lacks parameters: {sorted(missing)[:6]}")
+    return params, cfg, meta
+
+
+def size_report(path) -> dict:
+    path = Path(path)
+    cfg_meta = load(path)[2]
+    return {
+        "file_bytes": path.stat().st_size,
+        "params": cfg_meta.get("params"),
+    }
+
+
+DEFAULTS_FALLBACK = {
+    "vocab": 256,
+    "ctx": 128,
+    "d_model": 128,
+    "d_ff": 512,
+    "n_layer": 3,
+    "n_head": 4,
+}
+
+
+def make_defaults(cfg):
+    base = dict(DEFAULTS_FALLBACK)
+    base.update({k: int(v) for k, v in cfg.items()})
+    return base
+
+
+def describe(cfg) -> str:
+    cfg = make_defaults(cfg)
+    text = (
+        f"d_model={cfg['d_model']} layers={cfg['n_layer']} heads={cfg['n_head']} "
+        f"ctx={cfg['ctx']} params={n_params(cfg):,}"
+    )
+    if cfg.get("moe"):
+        text += (
+            f" | moe {cfg['n_experts']} experts, top-{cfg['moe_topk']}, "
+            f"latent {cfg['d_latent']}, shared {cfg['d_ff_shared']}"
+        )
+    return text

@@ -1,0 +1,163 @@
+"""Continual learning with a guard rail.
+
+    python -m gravity.learn --data mis-notas/ --steps 300
+
+The model reads new text, trains a little on it mixed with a replay buffer
+(so it does not forget how to speak), and then has to pass two tests:
+
+  1. it must know the new material better than before
+  2. it must not get worse on the replay buffer by more than --tolerance
+
+If it fails, the old weights stay.  That is the whole "self-improvement"
+story: it learns, and it is allowed to be rejected.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+from . import model as M
+from .backend import describe_backend, xp
+from .data import to_array
+from .eval import bpb
+from .io import describe, load, save
+from .optim import AdamW, clip_grads, cosine_lr
+
+
+def split_material(raw: bytes, holdout: float = 0.15, min_holdout: int = 512):
+    """Last `holdout` of the text is the exam; the rest is what it trains on."""
+    hold = max(int(len(raw) * holdout), min(min_holdout, len(raw) // 4))
+    if len(raw) - hold < 1024:
+        raise SystemExit("materials too small: need at least ~2 kB of text")
+    return raw[:-hold], raw[-hold:]
+
+
+def mix(material: bytes, replay: bytes, ratio: float, seed: int = 0) -> bytes:
+    """`ratio` of the training buffer is new material, the rest is replay.
+
+    The replay slice starts at a random offset so nothing memorises the head of
+    the old corpus (which is also what the evaluation measures).
+    """
+    if not replay or ratio >= 1.0:
+        return material
+    need = int(len(material) * (1.0 - ratio) / max(ratio, 1e-6))
+    if need <= len(replay):
+        hi = max(len(replay) - need, 0)
+        start = int(np.random.default_rng(seed).integers(0, hi + 1)) if hi else 0
+        return material + b"\n\n" + replay[start : start + need]
+    reps = need // max(len(replay), 1) + 1
+    return material + b"\n\n" + (replay * reps)[:need]
+
+
+def sample_batch(buf, rng, batch, ctx):
+    hi = len(buf) - ctx - 1
+    starts = rng.integers(0, hi, size=batch)
+    x = np.stack([buf[i : i + ctx] for i in starts])
+    y = np.stack([buf[i + 1 : i + 1 + ctx] for i in starts])
+    return xp.asarray(x), xp.asarray(y)
+
+
+def learn(params, cfg, material: bytes, replay: bytes, steps=300, lr=8e-4, batch=8,
+          ratio=0.5, rng=None, log_every=50, ctx_limit=None):
+    rng = rng or np.random.default_rng(0)
+    ctx = min(cfg["ctx"], ctx_limit or cfg["ctx"])
+    cfg = {**cfg, "ctx": ctx}
+    buf = to_array(mix(material, replay, ratio, seed=int(rng.integers(0, 10**6))))
+    opt = AdamW(params, lr=lr, weight_decay=0.01)
+    losses = []
+    for step in range(1, steps + 1):
+        x, y = sample_batch(buf, rng, batch, ctx)
+        loss, grads = M.loss_and_grads(params, cfg, x, y)
+        clip_grads(grads, 1.0)
+        opt.step(params, grads, lr=cosine_lr(step - 1, steps, lr, warmup=max(steps // 20, 5)))
+        losses.append(float(loss))
+        if log_every and step % log_every == 0:
+            print(f"  learn step {step}/{steps} | loss {np.mean(losses[-log_every:]):.3f}", flush=True)
+    return params, cfg, float(np.mean(losses[-min(50, len(losses)):]))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="gravity.learn", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--weights", default="weights/gravity-0.6m.npz")
+    ap.add_argument("--data", nargs="+", required=True, help="new text to learn from")
+    ap.add_argument("--replay", default="data/seed", help="old text kept in the mix")
+    ap.add_argument("--steps", type=int, default=300)
+    ap.add_argument("--lr", type=float, default=8e-4)
+    ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--ratio", type=float, default=0.5, help="share of new material in the buffer")
+    ap.add_argument("--tolerance", type=float, default=0.05,
+                    help="max bits/byte the replay set may get worse before rejecting")
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--replace", action="store_true", help="overwrite --weights if accepted")
+    ap.add_argument("--log", default="weights/learn-log.jsonl")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args(argv)
+
+    from .data import read_bytes
+
+    raw = read_bytes(args.data)
+    if not raw:
+        raise SystemExit(f"no .txt/.md files under {args.data}")
+    material_train, material_holdout = split_material(raw)
+    replay = read_bytes(args.replay) if args.replay else b""
+
+    params, cfg, meta = load(args.weights)
+    print(f"base: {describe(cfg)} | {args.weights} | {len(raw)/1024:.1f} kB of new material")
+
+    before_new = bpb(params, cfg, to_array(material_holdout), n_windows=4)
+    before_old = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")
+    print(f"before | new {before_new:.3f} bpb | replay {before_old:.3f} bpb")
+
+    t0 = time.time()
+    params, cfg, train_loss = learn(
+        params, cfg, material_train, replay, steps=args.steps, lr=args.lr, batch=args.batch,
+        ratio=args.ratio, rng=np.random.default_rng(args.seed),
+    )
+
+    after_new = bpb(params, cfg, to_array(material_holdout), n_windows=4)
+    after_old = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")
+    delta_new = after_new - before_new
+    delta_old = after_old - before_old if replay else 0.0
+    accepted = bool(after_new < before_new and (not replay or delta_old <= args.tolerance))
+
+    out = Path(args.out or (args.weights if args.replace else args.weights.replace(".npz", "-learned.npz")))
+    print(f"after  | new {after_new:.3f} bpb ({delta_new:+.3f}) | "
+          f"replay {after_old:.3f} bpb ({delta_old:+.3f})")
+    print(f"verdict: {'ACCEPTED' if accepted else 'REJECTED'} "
+          f"(needs new<before and replay delta <= {args.tolerance:+.3f})")
+
+    record = {
+        "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "weights_in": str(args.weights),
+        "data": [str(d) for d in args.data],
+        "steps": args.steps,
+        "lr": args.lr,
+        "ratio": args.ratio,
+        "material_bytes": len(raw),
+        "before": {"new_bpb": before_new, "replay_bpb": before_old},
+        "after": {"new_bpb": after_new, "replay_bpb": after_old},
+        "train_loss": train_loss,
+        "accepted": accepted,
+        "weights_out": str(out) if accepted else None,
+        "seconds": round(time.time() - t0, 1),
+    }
+    if accepted:
+        save(out, params, cfg, meta={**{k: v for k, v in meta.items() if k != "cfg"},
+                                     "learned_from": [Path(d).name for d in args.data],
+                                     "learn_steps": args.steps})
+        print(f"saved {out} ({out.stat().st_size/1024:.0f} kB)")
+    log_path = Path(args.log)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return 0 if accepted else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

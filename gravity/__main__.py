@@ -1,0 +1,78 @@
+"""One entry point:  python -m gravity [sample|train|eval|learn|bench|info] ...
+
+With no subcommand, `python -m gravity "Hola"` generates text.
+"""
+
+from __future__ import annotations
+
+import sys
+
+USAGE = """gravity — una IA local muy pequeña
+
+  python -m gravity "Hola"              hablar con el modelo (weights/gravity-0.6m.npz)
+  python -m gravity train --help         entrenar desde cero
+  python -m gravity eval --help          medir bits por byte
+  python -m gravity learn --help         aprender texto nuevo (con freno de olvido)
+  python -m gravity bench                medir velocidad y memoria
+  python -m gravity info                 qué hay en el checkpoint
+
+Backend: GRAVITY_BACKEND=cupy para GPU NVIDIA (Colab), numpy por defecto.
+"""
+
+COMMANDS = {"train", "eval", "learn", "bench", "info", "sample"}
+
+
+def info(argv):
+    import argparse
+    import json
+
+    from .io import describe, load
+
+    ap = argparse.ArgumentParser(prog="gravity info")
+    ap.add_argument("--weights", default="weights/gravity-0.6m.npz")
+    ap.add_argument("--json", action="store_true")
+    args = ap.parse_args(argv)
+    params, cfg, meta = load(args.weights)
+    data = {"weights": args.weights, "config": describe(cfg), "meta": meta}
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        print(f"{args.weights}\n  {describe(cfg)}")
+        for k, v in meta.items():
+            if k != "cfg":
+                print(f"  {k}: {v}")
+    return 0
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0
+    cmd = argv[0] if argv and argv[0] in COMMANDS else "sample"
+    rest = argv[1:] if argv and argv[0] in COMMANDS else argv
+    if cmd == "train":
+        from .train import main as run
+
+        return run(rest) or 0
+    if cmd == "eval":
+        from .eval import main as run
+
+        return run(rest) or 0
+    if cmd == "learn":
+        from .learn import main as run
+
+        return run(rest) or 0
+    if cmd == "bench":
+        from .bench import main as run
+
+        return run(rest) or 0
+    if cmd == "info":
+        return info(rest)
+    from .sample import main as run
+
+    return run(rest) or 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

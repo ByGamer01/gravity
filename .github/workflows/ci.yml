@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: python -m pip install --upgrade pip numpy pytest
+      - name: Tests
+        run: python -m pytest -q
+      - name: Checkpoint loads and writes
+        run: python -m gravity "Hola" --max-tokens 8 --no-stats
+      - name: Short training run works
+        run: >
+          python -m gravity train --steps 4 --batch 2 --ctx 32 --d-model 32 --d-ff 64
+          --n-layer 1 --n-head 2 --val-bytes 2048 --log-every 1 --eval-every 2
+          --out /tmp/ci.npz
+      - name: Continual learning runs
+        run: >
+          python -m gravity learn --weights /tmp/ci.npz --data data/seed
+          --replay data/seed --steps 4 --batch 2 --out /tmp/ci-learned.npz
+          --log /tmp/ci-learn.jsonl
