@@ -1,0 +1,87 @@
+"""Gravity por Telegram, contra una API falsa: quién recibe qué."""
+
+import io
+import time
+
+import pytest
+
+from gravity import model, telegram, ui
+from gravity.io import save
+
+TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_head": 2}
+YO, EXTRANO = 111, 999
+
+
+class ApiFalsa:
+    def __init__(self, entrantes):
+        self.entrantes = list(entrantes)
+        self.enviados = []
+        self.offsets = []
+
+    def __call__(self, metodo, **params):
+        if metodo == "getUpdates":
+            self.offsets.append(params["offset"])
+            nuevos = [u for u in self.entrantes if u["update_id"] >= params["offset"]]
+            self.entrantes = []
+            return nuevos
+        if metodo == "sendMessage":
+            self.enviados.append((params["chat_id"], params["text"]))
+            return {}
+        raise AssertionError(metodo)
+
+
+def msg(uid, chat, texto):
+    return {"update_id": uid, "message": {"chat": {"id": chat}, "text": texto}}
+
+
+@pytest.fixture()
+def interfaz(tmp_path):
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    i = ui.Interfaz(weights=base, salida=io.StringIO())
+    yield i
+    i.cerrar()
+
+
+def test_a_un_desconocido_solo_le_dice_su_chat_id(interfaz):
+    api = ApiFalsa([msg(1, EXTRANO, "hola")])
+    bot = telegram.Bot(api, interfaz, {YO})
+    bot.una_vuelta(0)
+    assert len(api.enviados) == 1
+    chat, texto = api.enviados[0]
+    assert chat == EXTRANO and "999" in texto and "No te conozco" in texto
+    assert len(interfaz.sesion.auto.material) == 0  # no aprende de quien no conoce
+
+
+def test_sin_chats_autorizados_no_conversa_con_nadie(interfaz):
+    api = ApiFalsa([msg(1, YO, "hola")])
+    telegram.Bot(api, interfaz, set()).una_vuelta(0)
+    assert "No te conozco" in api.enviados[0][1]
+
+
+def test_contesta_al_autorizado_y_avanza_el_offset(interfaz):
+    api = ApiFalsa([msg(5, YO, "/start"), msg(6, YO, "qué tengo pendiente")])
+    bot = telegram.Bot(api, interfaz, {YO})
+    assert bot.una_vuelta(0) == 2
+    assert api.enviados[0] == (YO, telegram.AYUDA)
+    assert api.enviados[1] == (YO, "no tienes nada pendiente")
+    bot.una_vuelta(0)
+    assert api.offsets == [0, 7]  # no vuelve a pedir lo ya atendido
+
+
+def test_el_recordatorio_vencido_llega_por_telegram(interfaz):
+    api = ApiFalsa([msg(1, YO, "temporizador de 1 segundo")])
+    bot = telegram.Bot(api, interfaz, {YO})
+    bot.una_vuelta(0)
+    assert api.enviados[0][1].startswith("hecho: te aviso")
+    for _ in range(40):
+        bot.una_vuelta(0)
+        if len(api.enviados) > 1:
+            break
+        time.sleep(0.1)
+    assert api.enviados[1] == (YO, "⏰ temporizador de 1 segundo")
+
+
+def test_sin_token_no_arranca(monkeypatch, capsys):
+    monkeypatch.delenv("GRAVITY_TELEGRAM_TOKEN", raising=False)
+    assert telegram.main([]) == 2
+    assert "GRAVITY_TELEGRAM_TOKEN" in capsys.readouterr().err

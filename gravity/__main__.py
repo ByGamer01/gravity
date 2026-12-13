@@ -12,6 +12,7 @@ USAGE = """gravity — una IA local muy pequeña
   gravity                               abrir la CLI (hablar, aprender, corregir)
   gravity -p                            sin pantalla: solo texto (Raspberry, SSH)
   gravity ui                            la ventana, en el navegador
+  gravity telegram                      hablarle y recibir avisos por Telegram
   gravity "Hola"                        una respuesta y salir
   python -m gravity "Hola"              una respuesta y salir (weights/gravity.npz)
   python -m gravity train --help         entrenar desde cero
@@ -27,7 +28,7 @@ Backend: GRAVITY_BACKEND=cupy para GPU NVIDIA (Colab), numpy por defecto.
 """
 
 COMMANDS = {"train", "eval", "learn", "evolve", "bench", "info", "sample", "serve",
-            "corregir", "cli", "ui"}
+            "corregir", "cli", "ui", "telegram"}
 
 
 def info(argv):
@@ -81,6 +82,10 @@ def main(argv=None):
         from .repl import main as run
 
         return run(rest) or 0
+    if cmd == "telegram":
+        from .telegram import main as run
+
+        return run(rest)
     if cmd == "ui":
         from .ui import main as run
 
