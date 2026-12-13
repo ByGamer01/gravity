@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from pathlib import Path
 
 from . import model as M
 from .io import describe, load, resolve_weights
@@ -116,7 +117,12 @@ def main(argv=None):
                     help="formato de conversación: <usuario> ... / <gravity> ...")
     args = ap.parse_args(argv)
 
+    explicit = args.weights is not None
     args.weights = str(resolve_weights(args.weights))
+    if args.chat and not explicit:
+        chat = Path(args.weights).with_name("gravity-chat.npz")
+        if chat.exists():
+            args.weights = str(chat)
     prompt = " ".join(args.prompt)
     if not prompt and sys.stdin.isatty():
         print(f"gravity — {args.weights} (Ctrl-D para salir)", file=sys.stderr)
