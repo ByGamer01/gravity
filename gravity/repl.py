@@ -110,6 +110,10 @@ class Sesion:
         self.alarmas: list[str] = []
         self.agenda = Agenda()
         self.reloj = Reloj(self.agenda, self._alarma)
+        # Lo que sabe de ti y lo que ya le corregiste, al instante (ver recuerdos.py).
+        from .recuerdos import Recuerdos
+
+        self.recuerdos = Recuerdos()
 
     # ------------------------------------------------------------------ #
     # lo que hace solo
@@ -198,6 +202,14 @@ class Sesion:
     def preguntar(self, mensaje: str) -> str:
         self._volcar_avisos()
         hecho = self.agenda.atender(mensaje)
+        if hecho is None and self._ultima_pregunta and parece_correccion(mensaje):
+            # Aprende del error ya: la misma pregunta dará esto la próxima vez.
+            correcta = limpiar_correccion(mensaje)
+            self.recuerdos.corregir(self._ultima_pregunta, correcta)
+            self._ultima_pregunta = ""
+            hecho = f"entendido: «{correcta}». la próxima vez lo diré así."
+        if hecho is None:
+            hecho = self.recuerdos.atender(mensaje)
         if hecho is not None:
             self.echo(hecho)
             return hecho
