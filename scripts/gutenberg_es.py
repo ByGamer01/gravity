@@ -42,7 +42,7 @@ def contaminado(texto: str, muestras: list[str]) -> bool:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--paginas", type=int, default=12, help="páginas de 32 libros de Gutendex")
+    ap.add_argument("--paginas", type=int, default=30, help="páginas de 32 libros de Gutendex")
     ap.add_argument("--out", default=str(RAIZ / "data" / "gutenberg-es"))
     args = ap.parse_args(argv)
 
@@ -53,7 +53,7 @@ def main(argv=None) -> int:
 
     libros = []
     for pagina in range(1, args.paginas + 1):
-        url = f"https://gutendex.com/books?languages=es&copyright=false&page={pagina}"
+        url = f"https://gutendex.com/books/?languages=es&copyright=false&page={pagina}"
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
                 datos = json.load(r)
