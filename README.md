@@ -4,7 +4,7 @@
 
 Sin PyTorch, sin CUDA, sin tokenizer, sin nube. El fichero que genera el texto son 300 líneas de NumPy con la forward y la backward escritas a mano.
 
-**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/gravity-0.6m.npz`](weights/gravity-0.6m.npz)
+**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/`](weights/) — el modelo base, un hermano conversacional y un experimento MoE
 
 ```console
 $ python3 -m pip install numpy
@@ -130,6 +130,7 @@ también funciona desde fuera, porque el paquete real gana a la carpeta.
 
 ```bash
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
+python -m gravity --chat "hola"              # conversar (weights/gravity-chat.npz)
 python -m gravity info                       # qué hay dentro del checkpoint
 python -m gravity bench                      # velocidad, memoria, tamaño
 python -m gravity eval --data data/seed      # bits por byte
@@ -204,6 +205,55 @@ Con 2,6 kB de texto no hay nada que generalizar: el modelo lo memoriza (la pérd
 Cada intento, aceptado o rechazado, queda en `weights/learn-log.jsonl` con las métricas y la decisión.
 
 Esto **no** es un modelo que se mejora a sí mismo sin ti. Es aprendizaje supervisado con una red de seguridad, que es lo único que se puede prometer sin mentir.
+
+## Conversar: `--chat`
+
+El modelo base continúa texto, no responde. Para conversar hay un tercer
+checkpoint, `gravity-chat.npz`: el mismo modelo continuado solo con 118 pares
+pregunta/respuesta en un formato de marcas que aprende él mismo.
+
+```console
+$ gravity --chat "quién eres" --weights weights/gravity-chat.npz
+<usuario> quién eres
+<gravity> soy gravity, un modelo de lenguaje diminuto entrenado en casa.
+
+$ gravity --chat --weights weights/gravity-chat.npz   # conversación, un turno por línea
+```
+
+Más respuestas reales (semilla 5):
+
+| pregunta | respuesta |
+|---|---|
+| hola | hola. soy gravity, una ia pequeña y local. ¿qué necesitas? |
+| cuánto pesas | mis pesos ocupan medio megabyte. menos que una foto. |
+| qué hora es | no tengo reloj. míralo en tu pantalla. |
+| me llamo sergi | encantado, sergi. ¿empezamos? |
+
+Y aquí está el límite, medido, sin adornos: esos 118 pares los responde de
+memoria, pero **no generaliza**. Con un nombre que no está en su repertorio se
+descuelga:
+
+```console
+$ gravity --chat "me llamo aitor"
+<gravity> en todo: ellos saben mucho y yo sé poco, pero yo quepo en un…
+
+$ gravity --chat "cuál es la capital de francia"
+<gravity> con poca memoria y ganas de escribir.
+```
+
+**Cómo se entrenó, y el fracaso que hubo por el camino.** Primero se probó
+mezclando el diálogo con el corpus entero (209 kB de 2,25 MB): el modelo
+aprendió las marcas `<usuario>` y `<gravity>` pero seguía contestando con el
+Quijote, porque 118 pares no pesan nada frente a 2 MB de novela. Con 1.200
+pasos **solo** con la carpeta de diálogo, el modelo baja a 0,08 bits/byte
+(se lo sabe de memoria) y responde. Lección: a esta escala, para una habilidad
+nueva hace falta una pasada dedicada, no un poco de todo.
+
+| | base | chat |
+|---|---|---|
+| Validación (su propio texto) | 1,725 bpb | 0,082 bpb |
+| Checkpoint | 519 kB | 520 kB |
+| Generación | 932 B/s | 1.574 B/s |
 
 ## Kimi K3 y MoonEP: qué se puede traer y qué no
 

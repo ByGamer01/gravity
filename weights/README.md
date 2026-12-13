@@ -44,6 +44,16 @@ params, cfg, meta = load("weights/gravity-0.6m.npz")
 texto = decode(M.sample(params, cfg, encode("Hola"), max_new_tokens=120, seed=1)[0])
 ```
 
+## El hermano conversacional
+
+`gravity-chat.npz` es el mismo modelo continuado solo con `data/chat` (118 pares
+pregunta/respuesta, 1.200 pasos, 0,08 bits/byte). Responde de memoria a esos
+pares y no generaliza fuera de ellos. Se usa con `--chat`:
+
+```bash
+python -m gravity --chat "quién eres" --weights weights/gravity-chat.npz
+```
+
 ## El hermano MoE
 
 `gravity-moe.npz` es la misma red con la mezcla de expertos latente inspirada en Kimi K3 (8 expertos, top-2, latente 48, experto compartido a 256):

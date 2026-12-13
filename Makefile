@@ -1,13 +1,14 @@
 PY ?= python3
 WEIGHTS ?= weights/gravity-0.6m.npz
 
-.PHONY: help install test train train-moe sample eval learn bench info clean
+.PHONY: help install test train train-moe train-chat sample chat eval learn bench info clean
 
 help:
 	@echo "make install   dependencias (numpy y pytest)"
 	@echo "make test      tests + comprobación numérica de gradientes"
 	@echo "make train     entrenar desde cero (~30 min en un portátil)"
 	@echo "make train-moe igual pero con mezcla de expertos (estilo Kimi K3)"
+	@echo "make train-chat continuar el modelo base con data/chat (conversación)"
 	@echo "make sample    hablar con el modelo"
 	@echo "make eval      bits por byte del checkpoint"
 	@echo "make learn     aprender texto de data/mis-notas/"
@@ -33,6 +34,15 @@ train-moe:
 		--d-ff-expert 96 --d-ff-shared 256 \
 		--lr 6e-3 --warmup 150 --eval-every 500 --log-every 250 \
 		--out weights/gravity-moe.npz --name gravity-moe
+
+train-chat:
+	$(PY) -m gravity train --resume $(WEIGHTS) --data data/chat \
+		--steps 1200 --batch 24 --ctx 128 --lr 3e-3 --warmup 50 \
+		--eval-every 200 --log-every 200 --val-bytes 8192 \
+		--out weights/gravity-chat.npz --name gravity-chat
+
+chat:
+	$(PY) -m gravity --chat --weights weights/gravity-chat.npz
 
 sample:
 	$(PY) -m gravity "Hola, Gravity." --weights $(WEIGHTS) --max-tokens 200
