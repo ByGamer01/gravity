@@ -110,6 +110,27 @@ Qué significa para una Raspberry con 1–2 GB, partiendo de que el modelo de ho
 - **Menos de 27 MB de RAM no es posible con esta implementación**: ese es el suelo de Python + NumPy, no de Gravity. Para bajar de ahí habría que reescribir la inferencia en C, y entonces el modelo de 644 k sí cabría en unos pocos MB.
 
 La conclusión práctica: con 1–2 GB de Raspberry la RAM sobra; el presupuesto lo pone la **velocidad**, y el sitio donde está el salto de calidad es el corpus, no las capas. Por eso el plan es 3–12 M de parámetros con decenas de MB de texto, y el 0,6 M de hoy se queda como la versión que corre en cualquier sitio.
+## ¿Puede escribir código?
+
+Sí puede aprender **un idioma**, no puede ser un asistente que programa. La diferencia no es de opinión, es de cuentas.
+
+**Datos que hay en la máquina, limpios de licencia:** el SDK de Dart y el framework de Flutter son BSD-3-Clause; `scripts/corpus_dart.py` saca de ellos **3.356 ficheros y 63,5 MB de Dart real** (quitando cabeceras de licencia y ficheros generados), separados en entrenamiento y validación **por fichero**, no por trozos. Es 30 veces el corpus con el que está entrenado Gravity hoy.
+
+**Lo que cuesta entrenar con eso, medido aquí:** un modelo de 4,87 M a ctx 256 hace **1.019 bytes/s** en el MacBook (con la máquina cargada) → **16 horas por pasada** sobre 63,5 MB. En una T4 de Colab, entre 10 y 20 veces más rápido. Para que 12 M de parámetros aprendan de verdad hacen falta del orden de 250 M bytes vistos (unas 4 pasadas): **un día de GPU**, no una tarde.
+
+**Y el techo, que es lo importante:**
+
+| Tamaño | Qué esperar con código |
+|---|---|
+| 0,6 M (hoy) | Sabe que hay llaves y `;`. Nada más. |
+| 12 M | **Dart con sintaxis correcta**: cierra llaves, declara tipos, usa `Widget` y `build`. A veces acierta una línea; casi nunca un método entero correcto. |
+| 100–300 M | Autocompletado útil de líneas cortas en un estilo fijo. Empieza a compilar de vez en cuando. |
+| 1–7 B | Ahí ya se puede hablar de "sabe Dart". Es el tamaño de los modelos de código que usas a diario, y son **100.000 veces** estos pesos. |
+
+El motivo es el mismo de siempre: un modelo de 12 M guarda ~12 M números; el idioma Dart en producción, con sus APIs, patrones y errores, no cabe ahí comprimido. Lo que sí cabe es la **forma**: por eso un Gravity de 12 M entrenado con 63 MB de Dart va a parecer Dart de verdad en la pantalla, y va a fallar al compilar en cuanto tenga que recordar una firma.
+
+Lo que **sí** puede hacer Gravity hoy, con 0,6 M y sin GPU, es otra cosa: ser el modelo local barato que clasifica, enruta, formatea o reescribe una frase corta dentro de un flujo más grande (por ejemplo, para [`crew`](https://github.com/ByGamer01/crew)). Eso no necesita 12 M ni 63 MB: necesita una tarea estrecha y medible.
+
 ## Instalación
 
 Solo hace falta Python 3.10+ y NumPy.
@@ -428,6 +449,7 @@ gravity           # el paquete (esto es todo el modelo)
   backend.py      # NumPy o CuPy en la GPU
   sample.py       # CLI de conversación
 data/seed         # 2,1 MB: Quijote (dominio público) + texto propio
+scripts           # corpus_dart.py (63,5 MB de Dart BSD-3) y medir_tamanos.py
 weights           # los pesos abiertos
 tests             # incluido el test de gradientes numéricos
 notebooks         # Colab + CuPy
