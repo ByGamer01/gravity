@@ -20,7 +20,7 @@ from .backend import xp as np
 
 LN_EPS = 1e-5
 NEG = np.float32(-1e30)
-GELU_C = np.float32(np.sqrt(2.0 / np.pi))
+GELU_C = np.float32(onp.sqrt(2.0 / onp.pi))
 GELU_K = np.float32(0.044715)
 
 DEFAULTS = {
@@ -364,7 +364,7 @@ def forward(params, cfg, idx, targets=None, mask=None):
         q = q.reshape(B, T, H, Dh).transpose(0, 2, 1, 3)
         kk = kk.reshape(B, T, H, Dh).transpose(0, 2, 1, 3)
         v = v.reshape(B, T, H, Dh).transpose(0, 2, 1, 3)
-        att = (q @ kk.transpose(0, 1, 3, 2)) * np.float32(1.0 / np.sqrt(Dh))
+        att = (q @ kk.transpose(0, 1, 3, 2)) * np.float32(1.0 / onp.sqrt(Dh))
         p = softmax(att + causal_mask(T)[:T, :T])
         o2 = (p @ v).transpose(0, 2, 1, 3).reshape(-1, D)
         y = (o2 @ params[k + "proj_w"] + params[k + "proj_b"]).reshape(B, T, D)
@@ -576,7 +576,7 @@ def backward(params, cfg, cache, targets):
         p, q, kk, v = d["p"], d["q"], d["k"], d["v"]
         dp = do @ v.transpose(0, 1, 3, 2)
         dv = p.transpose(0, 1, 3, 2) @ do
-        datt = p * (dp - (dp * p).sum(-1, keepdims=True)) * np.float32(1.0 / np.sqrt(Dh))
+        datt = p * (dp - (dp * p).sum(-1, keepdims=True)) * np.float32(1.0 / onp.sqrt(Dh))
         dq = (datt @ kk).transpose(0, 2, 1, 3).reshape(-1, D)
         dkk = (datt.transpose(0, 1, 3, 2) @ q).transpose(0, 2, 1, 3).reshape(-1, D)
         dv = dv.transpose(0, 2, 1, 3).reshape(-1, D)
