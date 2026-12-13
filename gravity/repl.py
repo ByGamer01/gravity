@@ -46,13 +46,19 @@ def _color(codigo: str, texto: str, activo: bool) -> str:
     return f"\x1b[{codigo}m{texto}\x1b[0m" if activo else texto
 
 
+def _sin_marcas(texto: str) -> str:
+    # Un modelo pequeño repite las marcas de turno a veces: se corta ahí.
+    cortes = [i for i in (texto.find(USER_MARK), texto.find(BOT_MARK)) if i >= 0]
+    return texto[: min(cortes)] if cortes else texto
+
+
 class Sesion:
     """Una conversación con el checkpoint: aprende, corrige y se mejora sola."""
 
     def __init__(self, weights=None, out=None, err=None, temperature=0.7, top_k=40,
                  max_tokens=200, seed=None, stats=True, color=None,
                  auto=True, hilo=True, umbral=None, pasos=None, evolve_al_salir=True,
-                 modo=None, preguntable=False):
+                 modo=None, preguntable=False, plano=False):
         self.weights = str(resolve_weights(weights))
         self.params, self.cfg, self.meta = load(self.weights)
         self.out = out if out is not None else sys.stdout
@@ -61,9 +67,12 @@ class Sesion:
         self.top_k = top_k
         self.max_tokens = max_tokens
         self.seed = seed
-        self.stats = stats
+        self.stats = False if plano else stats
+        self.plano = plano
         self.pendiente = False
-        self.color = (bool(sys.stdout.isatty()) and not os.environ.get("NO_COLOR")) if color is None else color
+        self.color = False if plano else (
+            (bool(sys.stdout.isatty()) and not os.environ.get("NO_COLOR")) if color is None else color
+        )
         from .modos import AUTO, resolver
 
         self.modo = resolver(modo) if isinstance(modo, str) else (modo or AUTO)
@@ -147,6 +156,8 @@ class Sesion:
         stream.flush()
 
     def banner(self) -> str:
+        if self.plano:
+            return ""
         kb = Path(self.weights).stat().st_size / 1024
         lineas = [
             f"Gravity — {describe(self.cfg)}",
@@ -177,7 +188,7 @@ class Sesion:
             ids.append(nxt)
             producidos += 1
             generado = decode(ids[n:]).rstrip("\ufffd")
-            visible = _visible(generado)
+            visible = _sin_marcas(_visible(generado))
             if len(visible) > mostrado:
                 self.out.write(visible[mostrado:])
                 self.out.flush()
@@ -187,7 +198,7 @@ class Sesion:
                 break
         if not respondido:
             self.echo()
-        respuesta = _visible(decode(ids[n:]).rstrip("\ufffd")).strip()
+        respuesta = _sin_marcas(_visible(decode(ids[n:]).rstrip("\ufffd"))).strip()
         if self.stats:
             segundos = time.perf_counter() - t0
             por_segundo = producidos / max(segundos, 1e-9)
@@ -479,6 +490,8 @@ def run(argv=None) -> int:
                     help="no dejar una ronda de evolve lanzada al salir")
     ap.add_argument("--modo", default=None,
                     help="auto (por defecto), preguntar, plan, lectura o bypass")
+    ap.add_argument("-p", "--plano", action="store_true",
+                    help="sin pantalla: ni banner ni colores ni adornos (Raspberry, SSH)")
     args = ap.parse_args(argv)
 
     entrada = None
@@ -502,12 +515,21 @@ def run(argv=None) -> int:
                     max_tokens=args.max_tokens, seed=args.seed, stats=args.stats,
                     auto=args.auto, pasos=args.auto_pasos, umbral=args.auto_umbral,
                     evolve_al_salir=args.evolve_al_salir, modo=modo,
-                    preguntable=entrada is None)
-    print(sesion.banner(), flush=True)
+                    preguntable=entrada is None, plano=args.plano)
+    if sesion.banner():
+        print(sesion.banner(), flush=True)
 
     readline = _historial() if entrada is None else None
     color = sesion.color
-    indicador = _color("1;36", "» ", color) if color else "» "
+    # Sin pantalla y leyendo de una tubería: ni prompt ni eco de lo que entra,
+    # solo lo que sale (es lo que pide una Raspberry por SSH o un servicio).
+    mudo = sesion.plano and entrada is not None
+    if mudo:
+        indicador = ""
+    elif sesion.plano:
+        indicador = "> "
+    else:
+        indicador = _color("1;36", "» ", color) if color else "» "
     try:
         while True:
             try:
@@ -523,7 +545,7 @@ def run(argv=None) -> int:
                 return 0
             if not linea:
                 return 0
-            if entrada is not None:
+            if entrada is not None and not mudo:
                 print(f"{indicador}{linea.rstrip()}", flush=True)
             if sesion.linea(linea) == "salir":
                 return 0

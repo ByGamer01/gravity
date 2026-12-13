@@ -390,6 +390,17 @@ El modo se recuerda entre sesiones en `~/.gravity/ajustes.json`; `--modo plan` (
 
 Ningún modo salta el examen de olvido: `bypass` decide **cuándo** se intenta aprender, no **si** lo aprendido vale. Si el repaso empeora más de 0,05 bits/byte, no se guarda ni en `bypass`.
 
+### Sin pantalla: `gravity -p`
+
+Para una Raspberry, un SSH sin colores o un servicio que le pasa líneas por la entrada estándar. `-p` (o `--plano`) no pinta banner, ni colores, ni el eco de lo que entra, ni el pie de bytes por segundo: **solo lo que sale**.
+
+```console
+$ printf 'quien eres\n' | gravity -p
+soy una inteligencia artificial pequeña, de pesos abiertos y sin nube.
+```
+
+Con terminal delante sigue siendo interactivo, solo que con un `> ` liso en vez del banner y los adornos. `gravity -p` sin tubería entra igual: es el mismo REPL, con los mismos modos y el mismo aprendizaje, sin la capa de presentación.
+
 ### Los comandos siguen ahí
 
 Para cuando quieras decidir tú, no para lo del día a día:
@@ -409,6 +420,29 @@ Dos detalles de comportamiento:
 
 - **Ctrl-C vacía la línea, no cierra la sesión**; Ctrl-D o `/salir` sí. El historial se guarda en `~/.gravity/historial` (`$GRAVITY_HOME` para moverlo).
 - **La sesión no recarga sola.** Si entrenas desde otra terminal, `/modelo` seguirá enseñando los pesos viejos hasta que vuelvas a abrir.
+
+## La ventana: `gravity ui`
+
+Para un ordenador normal. `gravity ui` sirve la interfaz en `127.0.0.1:8777` y abre el navegador; en pantalla queda una ventana de chat con el modelo dentro, sin Electron, sin npm y sin nada que instalar más allá de NumPy.
+
+```console
+$ gravity ui
+Gravity en http://127.0.0.1:8777/ | backend=numpy (CPU) | modo auto
+Ctrl-C para cerrar.
+```
+
+La ventana es una sola página (`gravity/ui.py`, HTML, CSS y JS embebidos, ~350 líneas) con:
+
+- **chat** contra el mismo checkpoint, con burbujas y aire para escribir;
+- **selector de modo** (`auto`, `preguntar`, `plan`, `lectura`, `bypass`) en la cabecera, que cambia el comportamiento de verdad, no solo la etiqueta;
+- **cabecera técnica**: parámetros del modelo, `val_bpb` y el backend que está trabajando, para que se vea si va por CPU o por GPU;
+- **avisos** de lo que hace sola (`· aprendido: …`) entre turnos.
+
+La API que usa la página son tres rutas: `GET /api/estado`, `POST /api/chat` y `POST /api/modo`, sobre `http.server`. Nada de red hacia fuera: escucha en `127.0.0.1` y solo responde a tu máquina.
+
+**Sobre la inferencia gráfica**, sin adornos: el motor es NumPy y hay un backend CuPy que usa la GPU NVIDIA si está (`GRAVITY_BACKEND=cupy`, con CUDA instalado); en ese caso la cabecera dice `backend=cupy (NVIDIA GPU)`. En un Mac con Apple Silicon no hay camino de GPU en este proyecto — NumPy corre en CPU y así se queda: 42 MB y ~1.600 B/s medidos. Prometer Metal o Vulkan aquí sería vender lo que no está.
+
+Si la máquina no tiene pantalla —una Raspberry sirviendo a otra— `gravity ui -p` levanta el servidor sin abrir el navegador y deja la URL impresa para que la abras desde otro sitio.
 
 ## Conversar: `--chat`
 

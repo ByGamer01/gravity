@@ -1,0 +1,306 @@
+"""La interfaz gráfica de Gravity: una ventana del navegador, sin instalar nada.
+
+    python -m gravity ui                 # abre http://127.0.0.1:8777
+    python -m gravity ui -p              # servidor sin abrir el navegador
+    python -m gravity ui --puerto 9000 --modo plan
+
+Todo con la biblioteca estándar (`http.server`): la página es un fichero HTML
+con su CSS y su JS embebidos, así que no hay npm, ni build, ni dependencias.
+La inferencia es la misma de siempre; si arrancas con `GRAVITY_BACKEND=cupy`
+en una máquina con GPU NVIDIA, la cabecera lo dice y el trabajo va a la GPU.
+
+Una sola petición se atiende a la vez contra el modelo (`candado`): compartir
+los pesos entre hilos de generación no es seguro y no hace falta.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import sys
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from .backend import describe_backend
+from .io import describe
+from .modos import MODOS, Modo, resolver
+from .repl import Sesion
+
+PUERTO = 8777
+
+INDICE = """<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Gravity</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; --fondo:#0b0b0c; --panel:#141416; --linea:#26262b;
+          --texto:#e8e8ea; --tenue:#8b8b93; --acento:#7aa2ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fondo); color:var(--texto);
+         font: 15px/1.55 ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; gap:12px; align-items:center; padding:14px 20px;
+           border-bottom:1px solid var(--linea); position:sticky; top:0; background:var(--fondo); }
+  header strong { font-weight:600; letter-spacing:.2px; }
+  header .dato { color:var(--tenue); font-size:12.5px; }
+  header .der { margin-left:auto; display:flex; gap:10px; align-items:center; }
+  select { background:var(--panel); color:var(--texto); border:1px solid var(--linea);
+           border-radius:9px; padding:6px 9px; font-size:13px; }
+  main { max-width: 780px; margin: 0 auto; padding: 22px 20px 120px; }
+  .turno { display:flex; margin: 14px 0; }
+  .turno.tu { justify-content:flex-end; }
+  .burbuja { max-width: 88%; padding: 11px 14px; border-radius: 14px;
+             white-space: pre-wrap; overflow-wrap: anywhere; }
+  .tu .burbuja { background:#233457; border:1px solid #2f4570; }
+  .el .burbuja { background:var(--panel); border:1px solid var(--linea); }
+  .aviso { color:var(--tenue); font-size:12.5px; margin: 4px 2px; }
+  footer { position:fixed; bottom:0; left:0; right:0; background:var(--fondo);
+           border-top:1px solid var(--linea); padding: 12px 20px; }
+  form { max-width:780px; margin:0 auto; display:flex; gap:10px; }
+  textarea { flex:1; resize:none; height:52px; background:var(--panel); color:var(--texto);
+             border:1px solid var(--linea); border-radius:12px; padding:14px;
+             font: inherit; }
+  button { background:var(--acento); color:#0b1020; border:0; border-radius:11px;
+           padding:0 18px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor: default; }
+  .pista { max-width:780px; margin:6px auto 0; color:var(--tenue); font-size:12px; }
+</style>
+<header>
+  <strong>Gravity</strong>
+  <span class="dato" id="modelo">cargando…</span>
+  <div class="der">
+    <span class="dato" id="backend"></span>
+    <select id="modo" title="qué puede hacer sin preguntar"></select>
+  </div>
+</header>
+<main id="hilo">
+  <div class="aviso">Escribe y habla. Aprende solo de lo que le cuentas; si le corriges, lo apunta.</div>
+</main>
+<footer>
+  <form id="formulario">
+    <textarea id="texto" placeholder="Escríbele…  (Enter envía, Shift+Enter salta línea)" autofocus></textarea>
+    <button id="enviar" type="submit">Enviar</button>
+  </form>
+  <div class="pista" id="pista"></div>
+</footer>
+<script>
+const hilo = document.getElementById('hilo');
+const caja = document.getElementById('texto');
+const boton = document.getElementById('enviar');
+const selector = document.getElementById('modo');
+const pista = document.getElementById('pista');
+
+function burbuja(texto, clase) {
+  const turno = document.createElement('div');
+  turno.className = 'turno ' + clase;
+  const b = document.createElement('div');
+  b.className = 'burbuja';
+  b.textContent = texto;
+  turno.appendChild(b);
+  hilo.appendChild(turno);
+  turno.scrollIntoView({block: 'end'});
+  return b;
+}
+function aviso(texto) {
+  const d = document.createElement('div');
+  d.className = 'aviso';
+  d.textContent = '· ' + texto;
+  hilo.appendChild(d);
+}
+
+async function estado() {
+  const r = await fetch('/api/estado');
+  const d = await r.json();
+  document.getElementById('modelo').textContent = d.modelo;
+  document.getElementById('backend').textContent = d.backend + (d.bpb ? ' · ' + d.bpb.toFixed(3) + ' bpb' : '');
+  selector.innerHTML = '';
+  for (const m of d.modos) {
+    const o = document.createElement('option');
+    o.value = m.nombre; o.textContent = m.nombre; o.title = m.resumen;
+    if (m.nombre === d.modo) o.selected = true;
+    selector.appendChild(o);
+  }
+  pista.textContent = d.resumen;
+  return d;
+}
+
+selector.addEventListener('change', async () => {
+  await fetch('/api/modo', {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({modo: selector.value})});
+  estado();
+});
+
+document.getElementById('formulario').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const mensaje = caja.value.trim();
+  if (!mensaje) return;
+  burbuja(mensaje, 'tu');
+  caja.value = '';
+  boton.disabled = true;
+  const esperando = burbuja('…', 'el');
+  try {
+    const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
+                                        body: JSON.stringify({mensaje})});
+    const d = await r.json();
+    esperando.textContent = d.respuesta || '(no ha dicho nada)';
+    for (const a of d.avisos || []) aviso(a);
+  } catch (err) {
+    esperando.textContent = 'no he podido responder: ' + err;
+  } finally {
+    boton.disabled = false;
+    caja.focus();
+  }
+});
+
+caja.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('formulario').requestSubmit(); }
+});
+
+estado().then(() => caja.focus());
+</script>
+</html>
+"""
+
+
+class Interfaz:
+    """Lo que hay detrás de la página: una sesión y un candado."""
+
+    def __init__(self, weights=None, modo=None, salida=None):
+        self.sesion = Sesion(weights, auto=True, hilo=True, modo=modo, preguntable=False,
+                             plano=True, out=salida or io.StringIO())
+        self.candado = threading.Lock()
+
+    # ------------------------------------------------------------------ #
+    def estado(self) -> dict:
+        meta = self.sesion.meta
+        return {
+            "modelo": describe(self.sesion.cfg),
+            "pesos": self.sesion.weights,
+            "backend": describe_backend(),
+            "bpb": meta.get("val_bpb"),
+            "modo": self.sesion.modo.nombre,
+            "resumen": self.sesion.modo.resumen,
+            "modos": [{"nombre": m.nombre, "resumen": m.resumen} for m in MODOS.values()],
+        }
+
+    def cambiar_modo(self, nombre: str) -> dict:
+        self.sesion.cambiar_modo(nombre)
+        return self.estado()
+
+    def responder(self, mensaje: str) -> dict:
+        if not mensaje.strip():
+            return {"respuesta": "", "avisos": []}
+        with self.candado:
+            buffer = io.StringIO()
+            anterior, self.sesion.out = self.sesion.out, buffer
+            try:
+                respuesta = self.sesion.preguntar(mensaje)
+                avisos = list(self.sesion._avisos)
+                self.sesion._avisos.clear()
+            finally:
+                self.sesion.out = anterior
+        return {"respuesta": respuesta, "avisos": avisos, "modo": self.sesion.modo.nombre}
+
+    def cerrar(self) -> None:
+        self.sesion.cerrar()
+
+
+def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, **kwargs):
+    """Devuelve (servidor, interfaz). Con `puerto=0` el sistema elige uno libre."""
+    interfaz = Interfaz(**kwargs)
+
+    class Manejador(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, formato, *args):  # silencio: no ensuciar la sesión
+            return
+
+        def _json(self, datos: dict, codigo: int = 200) -> None:
+            cuerpo = json.dumps(datos, ensure_ascii=False).encode("utf-8")
+            self.send_response(codigo)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self.end_headers()
+            self.wfile.write(cuerpo)
+
+        def _html(self) -> None:
+            cuerpo = INDICE.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self.end_headers()
+            self.wfile.write(cuerpo)
+
+        def do_GET(self):  # noqa: N802
+            ruta = self.path.split("?")[0]
+            if ruta in ("/", "/index.html"):
+                return self._html()
+            if ruta == "/api/estado":
+                return self._json(interfaz.estado())
+            return self._json({"error": "no existe"}, 404)
+
+        def do_POST(self):  # noqa: N802
+            ruta = self.path.split("?")[0]
+            largo = int(self.headers.get("Content-Length") or 0)
+            crudo = self.rfile.read(largo) if largo else b"{}"
+            try:
+                datos = json.loads(crudo or b"{}")
+            except ValueError:
+                return self._json({"error": "json inválido"}, 400)
+            if ruta == "/api/chat":
+                return self._json(interfaz.responder(str(datos.get("mensaje", ""))))
+            if ruta == "/api/modo":
+                try:
+                    return self._json(interfaz.cambiar_modo(str(datos.get("modo", ""))))
+                except KeyError:
+                    return self._json({"error": "modo desconocido"}, 400)
+            return self._json({"error": "no existe"}, 404)
+
+    servidor = ThreadingHTTPServer((host, puerto), Manejador)
+    servidor.daemon_threads = True
+    return servidor, interfaz
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="gravity ui", description="interfaz gráfica local")
+    ap.add_argument("--weights", default=None)
+    ap.add_argument("--modo", default=None)
+    ap.add_argument("--puerto", type=int, default=PUERTO)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("-p", "--sin-navegador", dest="navegador", action="store_false",
+                    help="no abrir el navegador (servidor a secas)")
+    args = ap.parse_args(argv)
+
+    modo = None
+    if args.modo:
+        try:
+            modo = resolver(args.modo)
+        except KeyError:
+            print(f"no conozco el modo «{args.modo}»")
+            return 2
+
+    servidor, interfaz = crear_servidor(args.host, args.puerto, weights=args.weights, modo=modo)
+    url = f"http://{args.host}:{servidor.server_address[1]}/"
+    print(f"Gravity en {url} | {describe_backend()} | modo {interfaz.sesion.modo.nombre}", flush=True)
+    print("Ctrl-C para cerrar.", flush=True)
+    if args.navegador:
+        try:
+            webbrowser.open(url)
+        except Exception:  # noqa: BLE001 — sin navegador se queda el servidor
+            pass
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
+        interfaz.cerrar()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

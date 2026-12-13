@@ -10,6 +10,8 @@ import sys
 USAGE = """gravity — una IA local muy pequeña
 
   python -m gravity                     abrir la CLI: hablar, aprender, corregir
+  python -m gravity -p                  lo mismo sin pantalla (Raspberry, SSH, sin TTY)
+  python -m gravity ui                  abrir la interfaz gráfica en el navegador
   python -m gravity "Hola"              una respuesta y salir (weights/gravity.npz)
   python -m gravity train --help         entrenar desde cero
   python -m gravity eval --help          medir bits por byte
@@ -24,7 +26,7 @@ Backend: GRAVITY_BACKEND=cupy para GPU NVIDIA (Colab), numpy por defecto.
 """
 
 COMMANDS = {"train", "eval", "learn", "evolve", "bench", "info", "sample", "serve",
-            "corregir", "cli"}
+            "corregir", "cli", "ui"}
 
 
 def info(argv):
@@ -55,6 +57,12 @@ def main(argv=None):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0
+    # `-p` es explícito: abre la sesión sin pantalla aunque no haya terminal
+    # delante (Raspberry por SSH o un servicio que le pasa líneas por stdin).
+    if argv and argv[0] in ("-p", "--plano"):
+        from .repl import main as run
+
+        return run(argv) or 0
     # `gravity` a secas, con una terminal delante, abre la CLI; si la entrada
     # viene de una tubería se sigue comportando como antes (una pasada y fuera).
     if not argv and sys.stdin.isatty() and sys.stdout.isatty():
@@ -65,6 +73,10 @@ def main(argv=None):
     rest = argv[1:] if argv and argv[0] in COMMANDS else argv
     if cmd == "cli":
         from .repl import main as run
+
+        return run(rest) or 0
+    if cmd == "ui":
+        from .ui import main as run
 
         return run(rest) or 0
     if cmd == "train":

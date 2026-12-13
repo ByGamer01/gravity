@@ -1,7 +1,7 @@
 PY ?= python3
 WEIGHTS ?= weights/gravity.npz
 
-.PHONY: help install test train sample chat eval learn evolve serve bench info clean
+.PHONY: help install test train sample chat ui plano eval learn evolve serve bench info clean
 
 help:
 	@echo "make install   dependencias (numpy y pytest)"
@@ -9,6 +9,8 @@ help:
 	@echo "make train     entrenar Gravity desde cero (~28 min en un portátil)"
 	@echo "make sample    hablar con el modelo"
 	@echo "make chat      abrir la CLI (hablar, /aprender, /corregir)"
+	@echo "make ui        abrir la interfaz gráfica en el navegador"
+	@echo "make plano     sesión sin pantalla (Raspberry, SSH)"
 	@echo "make eval      bits por byte del checkpoint"
 	@echo "make learn     aprender texto de data/mis-notas/"
 	@echo "make evolve    mejorarse solo: escribe, se filtra y se examina"
@@ -36,6 +38,12 @@ sample:
 
 chat:
 	$(PY) -m gravity --weights $(WEIGHTS)
+
+ui:
+	$(PY) -m gravity ui --weights $(WEIGHTS)
+
+plano:
+	$(PY) -m gravity -p --weights $(WEIGHTS)
 
 eval:
 	$(PY) -m gravity eval --weights $(WEIGHTS) --data data/seed
