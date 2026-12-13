@@ -765,7 +765,8 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Pytho
 
 - [x] **KDA / atención lineal al estilo K3** — hecho y es el único bloque del modelo; falta probarlo con contexto largo, que es donde gana
 - [ ] Subir el contexto a 1–4 kB con KDA: ahí su estado constante sí paga
-- [x] Equilibrado de expertos sin pérdida auxiliar (DeepSeek V3): reparte 2,04 → 1,09, calidad igual; falta reentrenar `weights/gravity.npz` con él
+- [x] Equilibrado de expertos sin pérdida auxiliar (DeepSeek V3): reparte 2,04 → 1,09, calidad igual
+- [ ] Reentrenar `weights/gravity.npz` con el equilibrado. Intentado con su receta de 1.500 pasos **desde cero**: 2,003 bits/byte en Quijote frente a 1,726, porque el modelo publicado es el base de 15.000 pasos más 1.500 de ajuste, no 1.500 desde cero. Se queda el actual; para que la comparación sea justa hay que repetir el preentrenamiento largo con `--moe-balance`
 - [ ] mHC (DeepSeek V4) con 8–12 capas: medir si la restricción de Birkhoff cambia algo (hoy son 2 capas, no hay nada que atar)
 - [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
 - [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)
