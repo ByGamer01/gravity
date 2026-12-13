@@ -34,6 +34,11 @@ jobs:
           --d-model 32 --d-ff 64 --n-layer 1 --n-head 2 --kda-heads 2 --kda-dim 16
           --moe-experts 4 --moe-topk 2 --d-latent 8 --d-ff-expert 12 --d-ff-shared 16
           --val-bytes 2048 --log-every 1 --eval-every 2 --out /tmp/ci-k3.npz
+      - name: mHC (DeepSeek V4) trains too
+        run: >
+          python -m gravity train --hyper 4 --steps 3 --batch 2 --ctx 32
+          --d-model 32 --d-ff 64 --n-layer 1 --n-head 2
+          --val-bytes 2048 --log-every 1 --eval-every 2 --out /tmp/ci-hc.npz
       - name: K3 checkpoint samples
         run: python -m gravity "Hola" --weights /tmp/ci-k3.npz --max-tokens 8 --no-stats
       - name: The local service answers and refuses to learn too little

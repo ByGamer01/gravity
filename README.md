@@ -394,6 +394,31 @@ El modelo sigue llamándose **Gravity**, aquí y en todas partes: lo que cambia 
 
 Los gradientes de las tres piezas están escritos a mano y comprobados contra diferencias finitas en float64, pieza por pieza y en el modelo entero ([`tests/test_k3.py`](tests/test_k3.py), 13 tests). No es una promesa: si la backward estuviera mal, esos tests no pasan.
 
+### Y de DeepSeek V4: mHC (`--hyper`)
+
+Del informe de V4 se puede traer una pieza sin clúster: **mHC**, *manifold-constrained hyper-connections*. La idea es sencilla de decir y tiene su gracia:
+
+- en vez de **una** corriente residual, hay `n` (V4 usa 4);
+- cada subcapa lee una mezcla convexa de las corrientes (`pre_w`) y escribe su salida repartida entre ellas (`post_w`);
+- las corrientes se recombinan entre sí con una matriz `B` que se construye desde logits con **Sinkhorn**, de modo que sea **doblemente estocástica**;
+- por el teorema de Birkhoff, toda matriz doblemente estocástica es combinación convexa de permutaciones, así que su norma espectral es ≤ 1: con muchas capas la señal no puede crecer ni apagarse. Eso es lo que le permite a V4 ser tan profundo.
+
+Está implementado en [`gravity/hc.py`](gravity/hc.py) y se enciende con `--hyper 4`. Los gradientes de Sinkhorn (que es un bucle de normalizaciones) y de las dos mezclas están comprobados contra diferencias finitas en float64, igual que el resto:
+
+| Pieza | Error relativo peor |
+|---|---|
+| Sinkhorn (6 iteraciones) | 1,9·10⁻⁸ |
+| Mezcla previa (`pre_w`) | 2,2·10⁻⁹ |
+| Mezcla posterior (`H`, `y`, `post_w`) | 4,1·10⁻⁹ |
+| Modelo entero con `--hyper 2` | 4,4·10⁻⁴ (en un sesgo diminuto) |
+
+Lo que **no** está medido es que mejore: la restricción de Birkhoff sirve para atar decenas de capas, y Gravity tiene 2. Con `--hyper 4` el modelo pesa 48 parámetros más por bloque (nada) y arrastra 4 veces más estado residual por token, a cambio de una estabilidad que a esta profundidad nadie necesita. Se queda disponible, apagado, y con la promesa justa: cuando haya 8–12 capas y GPU, se entrena con y sin él y se mira el número.
+
+```bash
+python -m gravity train --hyper 4 --data data/seed   # corrientes de V4
+python -m gravity info                              # dice si el checkpoint las tiene
+```
+
 ### ¿En qué está escrito Kimi K3?
 
 El modelo en sí **no está escrito en ningún lenguaje**: los pesos son números. Lo que se escribe es el código que lo entrena y el que lo sirve, y ahí Moonshot no esconde las cartas: sus repositorios públicos dicen bastante.
@@ -486,6 +511,7 @@ make evolve      # escribe, se filtra, se examina; si no mejora, no se guarda
 gravity           # el paquete (esto es todo el modelo)
   model.py        # forward, backward a mano, muestreo
   k3.py           # KDA + LatentMoE + SiTU-GLU (la arquitectura de Kimi K3)
+  hc.py           # mHC de DeepSeek V4: corrientes residuales + Sinkhorn
   optim.py        # AdamW + recorte de gradiente + cosine
   io.py           # .npz int8 con escala por tensor
   data.py         # corpus y lotes
@@ -528,6 +554,7 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Pytho
 
 - [x] **KDA / atención lineal al estilo K3** — hecho y es el único bloque del modelo; falta probarlo con contexto largo, que es donde gana
 - [ ] Subir el contexto a 1–4 kB con KDA: ahí su estado constante sí paga
+- [ ] mHC (DeepSeek V4) con 8–12 capas: medir si la restricción de Birkhoff cambia algo (hoy son 2 capas, no hay nada que atar)
 - [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
 - [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)
 - [ ] Tokenizador BPE opcional para exprimir el contexto

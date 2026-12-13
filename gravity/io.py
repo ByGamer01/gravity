@@ -155,4 +155,6 @@ def describe(cfg) -> str:
             f" | k3 KDA {cfg['kda_heads']}x{cfg['kda_dim']} + SiTU-GLU"
             " (sin Attention Residuals: ver README)"
         )
+    if cfg.get("hyper"):
+        text += f" | mHC {cfg['hyper']} corrientes residuales"
     return text

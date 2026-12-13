@@ -66,6 +66,9 @@ def build_cfg(args) -> dict:
             d_ff_expert=args.d_ff_expert,
             d_ff_shared=args.d_ff_shared,
         )
+        if args.hyper:
+            cfg["hyper"] = args.hyper
+            cfg["hc_iters"] = 6
         if cfg["kda_heads"] * cfg["kda_dim"] != cfg["d_model"]:
             raise SystemExit("--kda-heads * --kda-dim must equal --d-model")
     if cfg["d_model"] % cfg["n_head"]:
@@ -208,6 +211,8 @@ def main(argv=None):
     kda = ap.add_argument_group("KDA attention (heads/dim se calculan de d_model si no los das)")
     kda.add_argument("--kda-heads", dest="kda_heads", type=int, default=0)
     kda.add_argument("--kda-dim", dest="kda_dim", type=int, default=0)
+    ap.add_argument("--hyper", type=int, default=0,
+                    help="corrientes residuales de mHC (DeepSeek V4): 0 = una, 4 = las de V4")
     args = ap.parse_args(argv)
     train(args)
 

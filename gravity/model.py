@@ -279,6 +279,12 @@ def _init_k3_layer(cfg, rng, k):
     q[k + "b_b"] = np.zeros(H, np.float32)
     q[k + "o_w"] = mat(H * dk, D, 1.0 / np.sqrt(H * dk) / np.sqrt(2))
     q[k + "o_b"] = np.zeros(D, np.float32)
+    if cfg.get("hyper"):
+        n = cfg["hyper"]
+        for suf in ("", "2"):
+            q[k + f"pre{suf}_w"] = np.zeros(n, np.float32)
+            q[k + f"post{suf}_w"] = np.zeros(n, np.float32)
+            q[k + f"mix{suf}_z"] = rng.standard_normal((n, n)).astype(np.float32) * 0.1
     q[k + "down_w"] = mat(D, lat, 1.0 / np.sqrt(D))
     q[k + "down_b"] = np.zeros(lat, np.float32)
     q[k + "router_w"] = mat(D, N, 1.0 / np.sqrt(D))
@@ -342,6 +348,8 @@ def forward(params, cfg, idx, targets=None, mask=None):
     cache = {"idx": idx, "mask": mask, "layers": []}
 
     if cfg.get("arch") == "k3":
+        if cfg.get("hyper"):
+            return _forward_k3_hc(params, cfg, idx, h, targets, mask)
         return _forward_k3(params, cfg, idx, h, targets, mask)
 
     for i in range(L):
@@ -414,6 +422,104 @@ def _forward_k3(params, cfg, idx, h, targets, mask):
     return loss, logits, cache
 
 
+def _forward_k3_hc(params, cfg, idx, h, targets, mask):
+    """El bloque de K3 con mHC: `n` corrientes residuales en vez de una.
+
+    Cada subcapa lee una mezcla convexa de las corrientes y escribe su salida
+    repartida entre ellas; las corrientes se recombinan con una matriz
+    doblemente estocástica (Sinkhorn), que es lo que acota su norma espectral.
+    """
+    from . import hc, k3
+
+    n = cfg["hyper"]
+    D = cfg["d_model"]
+    B, T = idx.shape
+    H = np.repeat(h[None], n, axis=0)
+    layers = []
+    for k in (f"l{i}." for i in range(cfg["n_layer"])):
+        x_in, cpre = hc.pre_forward(H, params[k + "pre_w"])
+        xn, c1 = k3.rmsnorm(x_in, params[k + "ln1_g"])
+        y, ck = k3.kda_forward(params, k, xn, cfg)
+        B1, cs1 = hc.sinkhorn(params[k + "mix_z"], iters=cfg.get("hc_iters", 6))
+        H, cpost = hc.post_forward(H, y, B1, params[k + "post_w"])
+
+        x2, cpre2 = hc.pre_forward(H, params[k + "pre2_w"])
+        xn2, c2 = k3.rmsnorm(x2, params[k + "ln2_g"])
+        z, cm = k3.moe_forward(params, k, xn2, cfg)
+        B2, cs2 = hc.sinkhorn(params[k + "mix2_z"], iters=cfg.get("hc_iters", 6))
+        H, cpost2 = hc.post_forward(H, z, B2, params[k + "post2_w"])
+        layers.append(dict(pre=cpre, ln1=c1, kda=ck, post=cpost, csink=cs1,
+                           pre2=cpre2, ln2=c2, moe=cm, post2=cpost2, csink2=cs2))
+
+    hf, cf = k3.rmsnorm(H.mean(0), params["lnf_g"])
+    hf2 = hf.reshape(-1, D)
+    logits = hf2 @ params["wte"].T
+    cache = {"idx": idx, "mask": mask, "layers": layers, "lnf": cf, "hf2": hf2,
+             "arch": "k3", "hyper": n}
+    if targets is None:
+        return None, logits, cache
+    loss, prob, valid, n_tok = cross_entropy(logits, targets.reshape(-1), mask)
+    cache.update(prob=prob, valid=valid, n=n_tok)
+    return loss, logits, cache
+
+
+def _backward_k3_hc(params, cfg, cache, targets):
+    from . import hc, k3
+
+    n = cache["hyper"]
+    D = cfg["d_model"]
+    tgt = targets.reshape(-1)
+    valid, nn = cache["valid"], cache["n"]
+    dlogits = cache["prob"]
+    rows = np.arange(dlogits.shape[0])[valid]
+    dlogits[rows, tgt[valid]] -= 1.0
+    dlogits *= valid[:, None] / nn
+
+    g = {}
+    g["wte"] = dlogits.T @ cache["hf2"]
+    Bat, Tat = cache["idx"].shape
+    dh, dg = k3.rmsnorm_backward((dlogits @ params["wte"]).reshape(Bat, Tat, D), cache["lnf"])
+    g["lnf_g"] = dg
+    dH = np.repeat(dh[None] / n, n, axis=0)
+
+    for i in reversed(range(cfg["n_layer"])):
+        k = f"l{i}."
+        d = cache["layers"][i]
+
+        # segunda subcapa: H_out = post(H_in, z)
+        dH_in, dz, dB2, dpost2 = hc.post_backward(dH, d["post2"])
+        g[k + "post2_w"] = dpost2
+        g[k + "mix2_z"] = hc.sinkhorn_backward(dB2, d["csink2"])
+        dx2 = k3.moe_backward(params, k, d["moe"], dz, g)
+        dxn2, dg2 = k3.rmsnorm_backward(dx2, d["ln2"])
+        g[k + "ln2_g"] = dg2
+        dH_pre2, dpre2 = hc.pre_backward(dxn2, d["pre2"], n)
+        g[k + "pre2_w"] = dpre2
+        dH = dH_in + dH_pre2
+
+        # primera subcapa
+        dH_in, dy, dB1, dpost = hc.post_backward(dH, d["post"])
+        g[k + "post_w"] = dpost
+        g[k + "mix_z"] = hc.sinkhorn_backward(dB1, d["csink"])
+        dxn, gk = k3.kda_backward(params, k, d["kda"], dy)
+        g.update(gk)
+        dln1, dg1 = k3.rmsnorm_backward(dxn, d["ln1"])
+        g[k + "ln1_g"] = dg1
+        dH_pre, dpre = hc.pre_backward(dln1, d["pre"], n)
+        g[k + "pre_w"] = dpre
+        dH = dH_in + dH_pre
+
+    dh = dH.sum(0)
+    idx = cache["idx"]
+    dwte = np.zeros((cfg["vocab"], D), np.float32)
+    np.add.at(dwte, idx.reshape(-1), dh.reshape(-1, D))
+    g["wte"] += dwte
+    dwpe = np.zeros_like(params["wpe"])
+    dwpe[: idx.shape[1]] = dh.sum(0)
+    g["wpe"] = dwpe
+    return g
+
+
 def backward(params, cfg, cache, targets):
     """Gradients of the mean cross-entropy with respect to every parameter."""
     D, H, L = cfg["d_model"], cfg["n_head"], cfg["n_layer"]
@@ -423,6 +529,8 @@ def backward(params, cfg, cache, targets):
     B, T = idx.shape
 
     if cache.get("arch") == "k3":
+        if cache.get("hyper"):
+            return _backward_k3_hc(params, cfg, cache, targets)
         return _backward_k3(params, cfg, cache, targets)
 
     tgt = targets.reshape(-1)
