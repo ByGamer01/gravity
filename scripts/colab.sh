@@ -38,7 +38,7 @@ case "${1:-}" in
       --d-ff-shared $((2 * D)) --moe-balance 0.01 \
       --ctx "${CTX:-256}" --batch "${BATCH:-128}" --steps "${STEPS:-100000}" \
       --lr "${LR:-0.001}" --warmup 1000 --minutes "${MINUTOS:-0}" \
-      --log-every 200 --eval-every 2000 --name gravity \
+      --log-every 200 --eval-every "${EVAL:-1000}" --name gravity \
       --out "$GUARDA/gravity-d${D}-l${L}.npz" 2>&1 | tee -a "$GUARDA/entreno-d${D}-l${L}.log" ;;
   *)
     sed -n 2,9p "$0"; exit 2 ;;
