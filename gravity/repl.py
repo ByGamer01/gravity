@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import re
 import shlex
 import sys
 import time
@@ -51,6 +52,21 @@ def _color(codigo: str, texto: str, activo: bool) -> str:
     return f"\x1b[{codigo}m{texto}\x1b[0m" if activo else texto
 
 
+NO_LO_SE = "no lo sé. si me dices la respuesta, me la guardo."
+# bits/byte que la pregunta tiene que aportar a la respuesta para no ser relleno.
+UMBRAL_SABE = 0.3
+_INTERROGATIVAS = re.compile(r"^[¿\s]*(qu[eé]|qui[eé]n|cu[aá]l|cu[aá]nt|c[oó]mo|d[oó]nde|cu[aá]ndo|"
+                             r"por qu[eé]|what|who|which|how|where|when|why)\b", re.I)
+_CHARLA = re.compile(r"^[¿\s]*(qu[eé] tal|c[oó]mo est[aá]s|c[oó]mo te va|qui[eé]n eres|qu[eé] eres|"
+                     r"qu[eé] (puedes|sabes) hacer|qu[eé] haces|how are you|who are you)\b", re.I)
+
+
+def parece_pregunta(texto: str) -> bool:
+    """Una pregunta de verdad (no «¿qué tal?»): esas pueden contestarse con «no lo sé»."""
+    t = (texto or "").strip()
+    return bool(t) and not _CHARLA.match(t) and ("?" in t or bool(_INTERROGATIVAS.match(t)))
+
+
 def _limpia(texto: str) -> str:
     """Corta en la marca de turno que el modelo a veces repite, entera o a medias."""
     cortes = [i for i in (texto.find(USER_MARK), texto.find(BOT_MARK)) if i >= 0]
@@ -89,6 +105,8 @@ class Sesion:
         self.modo = resolver(modo) if isinstance(modo, str) else (modo or AUTO)
         self.preguntable = preguntable
         self._ultima_pregunta = ""
+        self._esperando = ""  # la pregunta a la que dijo «no lo sé»
+        self.umbral_sabe = UMBRAL_SABE
         self._ultima_respuesta = ""
         self._avisos: list[str] = []
         self.auto = None
@@ -202,6 +220,14 @@ class Sesion:
     def preguntar(self, mensaje: str) -> str:
         self._volcar_avisos()
         hecho = self.agenda.atender(mensaje)
+        esperando, self._esperando = self._esperando, ""
+        if hecho is None and esperando and not parece_pregunta(mensaje) \
+                and not parece_correccion(mensaje) and self.recuerdos.atender(mensaje) is None:
+            # Dijo «no lo sé» y esto es la respuesta: se la guarda ya (y en MEMORY.md).
+            self.recuerdos.corregir(esperando, mensaje.strip())
+            if self.auto is not None:
+                self.auto.corregir(esperando, NO_LO_SE, mensaje.strip())
+            hecho = f"gracias, me lo guardo: «{mensaje.strip()}». la próxima vez te lo digo."
         if hecho is None and self._ultima_pregunta and parece_correccion(mensaje):
             # Aprende del error ya: la misma pregunta dará esto la próxima vez.
             correcta = limpiar_correccion(mensaje)
@@ -214,6 +240,8 @@ class Sesion:
             self.echo(hecho)
             return hecho
         self._ultima_pregunta = mensaje.strip()
+        # Una pregunta se genera callada: si resulta relleno, se dice «no lo sé».
+        callado = parece_pregunta(mensaje)
         prompt = f"{USER_MARK} {mensaje.strip()}\n{BOT_MARK} "
         ids = [int(i) for i in encode(prompt)]
         n = len(ids)
@@ -227,16 +255,21 @@ class Sesion:
             producidos += 1
             generado = decode(ids[n:]).rstrip("\ufffd")
             visible = _limpia(generado)
-            if len(visible) > mostrado:
+            if len(visible) > mostrado and not callado:
                 self.out.write(visible[mostrado:])
                 self.out.flush()
                 mostrado = len(visible)
             if USER_MARK in generado:
                 respondido = True
                 break
-        if not respondido:
-            self.echo()
         respuesta = _limpia(decode(ids[n:]).rstrip("\ufffd")).strip()
+        if callado:
+            if not respuesta or self._aporta(ids[:n], respuesta) < self.umbral_sabe:
+                respuesta = NO_LO_SE
+                self._esperando = mensaje.strip()
+            self.echo(respuesta)
+        elif not respondido:
+            self.echo()
         if self.stats:
             segundos = time.perf_counter() - t0
             por_segundo = producidos / max(segundos, 1e-9)
@@ -249,6 +282,24 @@ class Sesion:
             self.auto.turnos += 1
         self._volcar_avisos()
         return respuesta
+
+    def _aporta(self, prompt_ids: list[int], respuesta: str) -> float:
+        """Bits/byte que la pregunta ahorra a la respuesta: ~0 = la diría igual sin pregunta."""
+        import math
+
+        import numpy as onp
+
+        resp = [int(i) for i in encode(respuesta)]
+        vacio = [int(i) for i in encode(f"{USER_MARK} \n{BOT_MARK} ")]
+
+        def bits(prefijo):
+            seq = (prefijo + resp)[-(self.cfg["ctx"] + 1):]
+            x, y = onp.array([seq[:-1]]), onp.array([seq[1:]])
+            y[:, : max(len(seq) - 1 - len(resp), 0)] = -1
+            loss, _, _ = M.forward(self.params, self.cfg, x, y)
+            return float(loss) / math.log(2)
+
+        return bits(vacio) - bits(list(prompt_ids))
 
     def cerrar(self) -> None:
         """Cierra la sesión: termina la pasada en curso y deja la automejora lanzada."""

@@ -10,8 +10,12 @@ reglas fijas, como la agenda, que se miran antes de llamar al modelo.
     (le corriges: «no, es …»)      ->  la misma pregunta otra vez da lo corregido
     olvida lo que sabes de mí
 
+Cuando no sabe algo dice «no lo sé»; lo siguiente que escribas es la respuesta,
+y se la guarda.
+
 Se guarda en `~/.gravity/recuerdos.json` (`$GRAVITY_HOME` para moverlo), en tu
-máquina y en ningún otro sitio. Lo corregido entra además en el material del
+máquina y en ningún otro sitio, y se escribe a la vez en `MEMORY.md`, al lado,
+para que puedas leer de un vistazo lo que sabe de ti. Lo corregido entra además en el material del
 autopiloto, así que con el tiempo pasa también a los pesos.
 """
 
@@ -61,13 +65,17 @@ class Recuerdos:
         except (OSError, ValueError):
             datos = {}
         return {"hechos": datos.get("hechos", {}), "notas": datos.get("notas", []),
-                "respuestas": datos.get("respuestas", {})}
+                "respuestas": datos.get("respuestas", {}), "preguntas": datos.get("preguntas", {})}
 
     def _escribir(self, datos: dict) -> None:
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.ruta.with_suffix(".tmp")
         tmp.write_text(json.dumps(datos, ensure_ascii=False, indent=1), "utf-8")
         tmp.replace(self.ruta)
+        md = self.ruta.with_name("MEMORY.md")
+        tmp = md.with_suffix(".tmp")
+        tmp.write_text(memoria_md(datos), "utf-8")
+        tmp.replace(md)
 
     def _cambiar(self, fn):
         with self.candado:
@@ -82,7 +90,10 @@ class Recuerdos:
     def corregir(self, pregunta: str, correcta: str) -> None:
         """La próxima vez que se pregunte lo mismo, la respuesta es la tuya."""
         if clave(pregunta) and correcta.strip():
-            self._cambiar(lambda d: d["respuestas"].__setitem__(clave(pregunta), correcta.strip()))
+            def poner(d):
+                d["respuestas"][clave(pregunta)] = correcta.strip()
+                d.setdefault("preguntas", {})[clave(pregunta)] = pregunta.strip()
+            self._cambiar(poner)
 
     def atender(self, texto: str) -> str | None:
         """Respuesta si la frase es para la memoria; None si va al modelo."""
@@ -90,7 +101,7 @@ class Recuerdos:
         if not texto:
             return None
         if OLVIDA.match(texto):
-            self._cambiar(lambda d: d.update(hechos={}, notas=[], respuestas={}))
+            self._cambiar(lambda d: d.update(hechos={}, notas=[], respuestas={}, preguntas={}))
             return "hecho: ya no recuerdo nada de ti."
         if QUE_SABES.match(texto):
             return self.resumen() or "todavía no sé nada de ti. cuéntame: «me llamo …», «mi … es …»."
@@ -122,5 +133,19 @@ class Recuerdos:
         lineas = [f"- tu {k}: {v}" for k, v in datos["hechos"].items()]
         lineas += [f"- {n}" for n in datos["notas"]]
         if datos["respuestas"]:
-            lineas.append(f"- y {len(datos['respuestas'])} respuestas que me corregiste")
+            lineas.append(f"- y {len(datos['respuestas'])} cosas que me enseñaste")
         return "esto sé de ti:\n" + "\n".join(lineas) if lineas else ""
+
+
+def memoria_md(datos: dict) -> str:
+    """Lo mismo que recuerdos.json, para leerlo una persona."""
+    partes = ["# MEMORY.md — lo que Gravity sabe de ti", "",
+              "Lo escribe Gravity cada vez que aprende algo; la copia buena es recuerdos.json.", ""]
+    if datos["hechos"]:
+        partes += ["## Sobre ti", ""] + [f"- **{k}**: {v}" for k, v in datos["hechos"].items()] + [""]
+    if datos["notas"]:
+        partes += ["## Notas", ""] + [f"- {n}" for n in datos["notas"]] + [""]
+    if datos["respuestas"]:
+        partes += ["## Lo que me enseñaste", ""]
+        partes += [f"- {datos['preguntas'].get(k, k)} → {v}" for k, v in datos["respuestas"].items()] + [""]
+    return "\n".join(partes)

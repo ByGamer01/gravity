@@ -124,6 +124,19 @@ Aprender en los pesos es lento y el examen puede rechazarlo; un asistente person
 > olvida lo que sabes de mí
 ```
 
+Y cuando no sabe algo, lo dice:
+
+```
+> ¿quién ganó el mundial de 1982?
+no lo sé. si me dices la respuesta, me la guardo.
+> Italia
+gracias, me lo guardo: «Italia». la próxima vez te lo digo.
+> ¿quién ganó el mundial de 1982?
+Italia
+```
+
+Para decidir si sabe, Gravity genera la respuesta sin enseñarla y mide cuánto le ayuda la pregunta (bits/byte de la respuesta sin la pregunta menos con ella). Si apenas le ayuda (menos de 0,3), es relleno que diría igual a cualquier cosa, y dice «no lo sé». Todo lo que aprende así se escribe también en `~/.gravity/MEMORY.md`, legible a simple vista.
+
 La corrección también entra en el material del autopiloto, así que con el tiempo pasa a los pesos. Funciona igual en la terminal, en la ventana del móvil y en Telegram.
 
 ## Aprender de sus errores, uno por uno

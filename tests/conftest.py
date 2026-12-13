@@ -1,6 +1,6 @@
 import pytest
 
-from gravity import recuerdos, tareas
+from gravity import corregir, recuerdos, tareas
 
 
 @pytest.fixture(autouse=True)
@@ -8,3 +8,6 @@ def _agenda_aparte(tmp_path, monkeypatch):
     # Ningún test escribe recordatorios en el ~/.gravity de quien los corre.
     monkeypatch.setattr(tareas, "RUTA", tmp_path / "tareas.json")
     monkeypatch.setattr(recuerdos, "RUTA", tmp_path / "recuerdos.json")
+    # Ni las correcciones de prueba en data/chat ni en weights/errores.jsonl de verdad.
+    monkeypatch.setattr(corregir.apuntar, "__defaults__",
+                        (tmp_path / "errores.jsonl", tmp_path / "correcciones.txt"))
