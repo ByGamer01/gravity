@@ -20,6 +20,9 @@ aparecer en el entrenamiento: cualquier documento que contenga un trozo suyo
 se descarta, en todas las fuentes. Así el `val_bpb` del modelo nuevo se compara
 de verdad con el 1,832 del publicado.
 
+Código: diálogos de programación con licencias abiertas (self-oss-instruct,
+CodeAlpaca, CodeFeedback) y textos educativos en inglés (Cosmopedia v2).
+
 Inglés: lo mismo en inglés (Wikipedia, Gutenberg, oasst2 y Aya en inglés),
 con menos peso que el español por defecto (`--wiki-en-mb 250` frente a
 `--wiki-mb 400`): Gravity lee bytes, así que aprende los dos sin tocar nada.
@@ -53,11 +56,11 @@ def limpio(texto: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", texto)
 
 
-def par(pregunta: str, respuesta: str) -> str | None:
+def par(pregunta: str, respuesta: str, largo: int = 3000) -> str | None:
     pregunta, respuesta = limpio(pregunta), limpio(respuesta)
     if not pregunta or not respuesta or OTRO_ASISTENTE.search(respuesta):
         return None
-    if len(respuesta) > 3000:  # respuestas kilométricas: mejor fuera que cortadas
+    if len(respuesta) > largo:  # respuestas kilométricas: mejor fuera que cortadas
         return None
     return f"<usuario> {pregunta}\n<gravity> {respuesta}\n\n"
 
@@ -118,6 +121,52 @@ def aya(muestras, idioma: str = "es") -> list[str]:
     return pares
 
 
+def cosmopedia(destino: Path, megas: int, muestras) -> int:
+    """Libros de texto sintéticos en inglés (smollm-corpus, ODC-By): explican bien."""
+    from datasets import load_dataset
+
+    ds = load_dataset("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", split="train", streaming=True)
+    limite, total = megas * 1_000_000, 0
+    with destino.open("w", encoding="utf-8") as f:
+        for fila in ds:
+            texto = limpio(fila["text"])
+            if len(texto) < 1000 or contaminado(texto, muestras):
+                continue
+            f.write(texto + "\n\n")
+            total += len(texto.encode("utf-8")) + 2
+            if total >= limite:
+                break
+    print(f"cosmopedia en: {total/1e6:.0f} MB")
+    return total
+
+
+def codigo(muestras, megas: int) -> list[str]:
+    """Pregunta de programación -> respuesta con código, como diálogo de Gravity.
+
+    self-oss-instruct (ODC-By), CodeAlpaca (CC BY 4.0) y CodeFeedback (Apache 2.0).
+    """
+    from datasets import load_dataset
+
+    fuentes = [
+        ("bigcode/self-oss-instruct-sc2-exec-filter-50k", lambda f: (f["instruction"], f["response"])),
+        ("sahil2801/CodeAlpaca-20k",
+         lambda f: (f["instruction"] + ("\n" + f["input"] if f["input"] else ""), f["output"])),
+        ("m-a-p/CodeFeedback-Filtered-Instruction", lambda f: (f["query"], f["answer"])),
+    ]
+    pares, total = [], 0
+    for nombre, campos in fuentes:
+        antes = len(pares)
+        for fila in load_dataset(nombre, split="train", streaming=True):
+            p = par(*campos(fila), largo=6000)
+            if p and not contaminado(p, muestras):
+                pares.append(p)
+                total += len(p.encode("utf-8"))
+            if total >= megas * 1_000_000:
+                break
+        print(f"{nombre}: {len(pares) - antes} pares")
+    return pares
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(RAIZ / "data" / "grande"))
@@ -129,6 +178,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dialogo", type=float, default=0.15,
                     help="fracción del total que debe ser conversación")
     ap.add_argument("--sin-libros", action="store_true")
+    ap.add_argument("--cosmo-mb", type=int, default=300, help="MB de textos educativos en inglés")
+    ap.add_argument("--codigo-mb", type=int, default=150, help="MB de diálogo de programación")
     args = ap.parse_args(argv)
 
     out = Path(args.out)
@@ -149,6 +200,10 @@ def main(argv=None) -> int:
     if args.wiki_en_mb:
         wiki += wikipedia(out / "wiki-en.txt", args.wiki_en_mb, muestras, "en")
         pares += oasst(muestras, "en") + aya(muestras, "en")
+    if args.cosmo_mb:
+        wiki += cosmopedia(out / "cosmopedia-en.txt", args.cosmo_mb, muestras)
+    if args.codigo_mb:
+        pares += codigo(muestras, args.codigo_mb)
     dialogo = "".join(pares).encode("utf-8")
     resto = wiki + libros
     # repeticiones para que la conversación pese lo pedido: d·k / (resto + d·k) = frac
