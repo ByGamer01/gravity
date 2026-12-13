@@ -22,6 +22,12 @@ RAIZ = Path(__file__).resolve().parent.parent
 HDR = re.compile(r"\*\*\* ?START OF (THE|THIS) PROJECT GUTENBERG EBOOK.*?\*\*\*", re.S | re.I)
 FTR = re.compile(r"\*\*\* ?END OF (THE|THIS) PROJECT GUTENBERG EBOOK.*", re.S | re.I)
 EXAMEN_BYTES = 65536
+# Gutendex responde 403 al agente por defecto de urllib.
+CABECERAS = {"User-Agent": "Mozilla/5.0 (compatible; gravity-dataset/1.0)"}
+
+
+def abrir(url: str, timeout: int):
+    return urllib.request.urlopen(urllib.request.Request(url, headers=CABECERAS), timeout=timeout)
 
 
 def muestras_del_examen(n=40, largo=120) -> list[str]:
@@ -56,7 +62,7 @@ def main(argv=None) -> int:
     for pagina in range(1, args.paginas + 1):
         url = f"https://gutendex.com/books/?languages={args.idioma}&copyright=false&page={pagina}"
         try:
-            with urllib.request.urlopen(url, timeout=60) as r:
+            with abrir(url, 60) as r:
                 datos = json.load(r)
         except Exception as exc:  # noqa: BLE001 — sin red o API caída: se dice y se sigue
             print("no pude pedir", url, "->", exc)
@@ -76,7 +82,7 @@ def main(argv=None) -> int:
             total += destino.stat().st_size
             continue
         try:
-            with urllib.request.urlopen(fmt, timeout=90) as r:
+            with abrir(fmt, 90) as r:
                 crudo = r.read().decode("utf-8", "replace")
         except Exception:  # noqa: BLE001
             continue
