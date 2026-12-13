@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "pc": {
+      "command": "ssh",
+      "args": ["<TU_USUARIO>@<TU_ORDENADOR>", "npx", "-y", "@modelcontextprotocol/server-filesystem", "<CARPETA_QUE_COMPARTES>"]
+    }
+  }
+}

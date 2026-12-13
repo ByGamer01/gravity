@@ -14,7 +14,7 @@ mismo formato que Claude. Para que use tu ordenador desde la Raspberry, lanza
 el servidor en el ordenador por SSH:
 
     {"mcpServers": {"pc": {"command": "ssh",
-        "args": ["yo@mi-pc.local", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/yo"]}}}
+        "args": ["<TU_USUARIO>@<TU_ORDENADOR>", "npx", "-y", "@modelcontextprotocol/server-filesystem", "<CARPETA>"]}}}
 
 Un modelo de este tamaño no sabe elegir herramientas solo, así que se las
 llama de forma explícita (`/mcp pc read_file {"path": "..."}`) o con atajos de

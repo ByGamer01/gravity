@@ -1,8 +1,8 @@
 """Gravity por Telegram: hablarle desde el móvil y que te avise, estés donde estés.
 
-    export GRAVITY_TELEGRAM_TOKEN=123456:ABC...     # el que te da @BotFather
+    export GRAVITY_TELEGRAM_TOKEN=<TOKEN_DE_BOTFATHER>  # ver ejemplos/gravity.env
     gravity telegram                                # te dice tu chat id
-    gravity telegram --chats 11111111               # ya contesta, solo a ti
+    gravity telegram --chats <TU_NUMERO_DE_CHAT>       # ya contesta, solo a ti
 
 Es la misma sesión que la ventana (`ui.Interfaz`): conversa, aprende de lo que
 le escribes con el mismo examen de olvido y entiende los recordatorios; cuando

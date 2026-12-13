@@ -507,8 +507,8 @@ La Raspberry (o el portátil) se queda en casa y tú hablas con Gravity desde el
 
 ```console
 $ gravity ui --movil -p
-Gravity en http://127.0.0.1:8765/?k=XXXXXXXXXXXX | backend=numpy (CPU) | modo auto
-Desde el móvil (misma wifi): http://192.168.1.50:8765/?k=XXXXXXXXXXXX
+Gravity en http://127.0.0.1:8765/?k=<CLAVE> | backend=numpy (CPU) | modo auto
+Desde el móvil (misma wifi): http://<IP_DE_TU_RASPBERRY>:8765/?k=<CLAVE>
 ```
 
 Abres la segunda URL en el navegador del móvil y es la misma ventana, adaptada a pantalla pequeña. La clave (`?k=…`) se inventa en cada arranque, o la fijas con `--clave`, y la página la manda en cada llamada (`X-Gravity-Clave`). **Sin clave no hay respuesta**: la API devuelve 401. Y no hay forma de abrirla a la red sin clave, porque en `auto` Gravity aprende de lo que le escriben y guarda los pesos: cualquiera en tu wifi podría reentrenarlo. `crear_servidor` se niega a escuchar fuera de `127.0.0.1` si no hay clave, y `--host 0.0.0.0` a secas también se inventa una.
@@ -549,7 +549,7 @@ Da dos herramientas: `hablar` (como escribirle: memoria, «no lo sé», recordat
 
 ```json
 {"mcpServers": {"pc": {"command": "ssh",
-  "args": ["usuario@mi-ordenador.local", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/usuario/Documentos"]}}}
+  "args": ["<TU_USUARIO>@<TU_ORDENADOR>", "npx", "-y", "@modelcontextprotocol/server-filesystem", "<CARPETA_QUE_COMPARTES>"]}}}
 ```
 
 Un modelo de este tamaño no sabe elegir herramientas por sí solo, así que se le piden explícitamente…
@@ -557,7 +557,7 @@ Un modelo de este tamaño no sabe elegir herramientas por sí solo, así que se 
 ```
 > /mcp                                   qué MCP hay
 > /mcp pc                                sus herramientas
-> /mcp pc list_directory {"path": "/home/usuario/Documentos"}
+> /mcp pc list_directory {"path": "<CARPETA_QUE_COMPARTES>"}
 ```
 
 …o con **atajos** de frase a herramienta en `~/.gravity/atajos.json`, como las rutinas de Alexa (sirven igual por voz):
@@ -566,7 +566,7 @@ Un modelo de este tamaño no sabe elegir herramientas por sí solo, así que se 
 {"apaga la luz": {"servidor": "casa", "herramienta": "luz", "argumentos": {"on": false}}}
 ```
 
-En modo `lectura` no usa herramientas. `mcp.json` y `atajos.json` viven en tu `~/.gravity`, nunca en el repo: ahí van nombres de máquinas y rutas tuyas.
+En modo `lectura` no usa herramientas. Hay plantillas en [`ejemplos/`](ejemplos/) con lo que va entre `< >` explicado: se copian a tu `~/.gravity` y se rellenan allí, nunca en el repo, porque llevan nombres de máquinas y rutas tuyas.
 
 ### Con voz, como Alexa: `gravity voz`
 
@@ -585,7 +585,7 @@ El modelo de Vosk en español (`vosk-model-small-es-0.42`, unos 40 MB, de [alpha
 Como Troko: le escribes desde Telegram, contesta, y cuando vence un recordatorio te llega al móvil estés donde estés, no solo en la wifi de casa.
 
 ```console
-$ export GRAVITY_TELEGRAM_TOKEN=123456:ABC...   # el que te da @BotFather al crear el bot
+$ export GRAVITY_TELEGRAM_TOKEN=<TOKEN_DE_BOTFATHER>   # el que te da @BotFather al crear el bot
 $ gravity telegram
 Gravity en Telegram como @mi_gravity_bot | modo auto | chats: ninguno (escríbele y te dirá tu id)
 ```
@@ -593,7 +593,7 @@ Gravity en Telegram como @mi_gravity_bot | modo auto | chats: ninguno (escríbel
 Le escribes al bot, te contesta tu número de chat, y arrancas con él:
 
 ```console
-$ gravity telegram --chats 11111111
+$ gravity telegram --chats <TU_NUMERO_DE_CHAT>
 ```
 
 Es la misma sesión que la ventana: conversa, aprende de lo que le cuentas (con el mismo examen de olvido), entiende «recuérdame en 10 minutos que…» y te manda `⏰ …` cuando toca. Va por *long polling* (`getUpdates`): la Raspberry llama a Telegram, no abre ningún puerto ni necesita IP pública. Solo usa la biblioteca estándar.
