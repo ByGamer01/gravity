@@ -10,3 +10,4 @@ learn-log.jsonl
 *.egg-info/
 build/
 dist/
+weights/*-learned.npz
