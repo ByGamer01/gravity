@@ -28,6 +28,14 @@ jobs:
           python -m gravity train --steps 4 --batch 2 --ctx 32 --d-model 32 --d-ff 64
           --n-layer 1 --n-head 2 --val-bytes 2048 --log-every 1 --eval-every 2
           --out /tmp/ci.npz
+      - name: K3 architecture trains and samples
+        run: >
+          python -m gravity train --arch k3 --steps 3 --batch 2 --ctx 32
+          --d-model 32 --d-ff 64 --n-layer 1 --n-head 2 --kda-heads 2 --kda-dim 16
+          --moe-experts 4 --moe-topk 2 --d-latent 8 --d-ff-expert 12 --d-ff-shared 16
+          --val-bytes 2048 --log-every 1 --eval-every 2 --out /tmp/ci-k3.npz
+      - name: K3 checkpoint samples
+        run: python -m gravity "Hola" --weights /tmp/ci-k3.npz --max-tokens 8 --no-stats
       - name: Continual learning runs
         run: >
           python -m gravity learn --weights /tmp/ci.npz --data data/seed

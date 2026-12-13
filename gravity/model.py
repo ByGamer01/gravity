@@ -34,6 +34,17 @@ DEFAULTS = {
 
 # Optional Kimi-K3-style block: a full-width shared expert plus routed experts
 # that live in a narrow latent space (LatentMoE).  Off by default.
+K3_DEFAULTS = {
+    "arch": "gpt",
+    "kda_heads": 2,
+    "kda_dim": 32,
+    "n_experts": 8,
+    "moe_topk": 2,
+    "d_latent": 48,
+    "d_ff_expert": 96,
+    "d_ff_shared": 256,
+}
+
 MOE_DEFAULTS = {
     "n_experts": 8,
     "moe_topk": 2,
@@ -220,10 +231,14 @@ def init_params(cfg, seed=0):
         "wte": mat(V, D, 0.02),
         "wpe": mat(T, D, 0.01),
         "lnf_g": np.ones(D, np.float32),
-        "lnf_b": np.zeros(D, np.float32),
     }
+    if cfg.get("arch") != "k3":
+        p["lnf_b"] = np.zeros(D, np.float32)
     for i in range(L):
         k = f"l{i}."
+        if cfg.get("arch") == "k3":
+            p.update(_init_k3_layer(cfg, rng, k))
+            continue
         p[k + "ln1_g"] = np.ones(D, np.float32)
         p[k + "ln1_b"] = np.zeros(D, np.float32)
         p[k + "attn_w"] = mat(D, 3 * D, 1.0 / np.sqrt(D))
@@ -240,6 +255,43 @@ def init_params(cfg, seed=0):
             p[k + "out_w"] = mat(F, D, 1.0 / np.sqrt(F) / np.sqrt(2 * L))
             p[k + "out_b"] = np.zeros(D, np.float32)
     return p
+
+
+def _init_k3_layer(cfg, rng, k):
+    """Kimi K3 block: KDA + RMSNorm + latent MoE with SiTU-GLU."""
+    D = cfg["d_model"]
+    H = cfg["kda_heads"]
+    dk = cfg["kda_dim"]
+    lat = cfg["d_latent"]
+    N = cfg["n_experts"]
+    Fe = cfg["d_ff_expert"]
+    Fs = cfg["d_ff_shared"]
+
+    def mat(n, m, scale):
+        return (rng.standard_normal((n, m)) * scale).astype(np.float32)
+
+    q = {k + "ln1_g": np.ones(D, np.float32), k + "ln2_g": np.ones(D, np.float32)}
+    q[k + "qkv_w"] = mat(D, 3 * H * dk, 1.0 / np.sqrt(D))
+    q[k + "qkv_b"] = np.zeros(3 * H * dk, np.float32)
+    q[k + "a_w"] = mat(D, H * dk, 1.0 / np.sqrt(D))
+    q[k + "a_b"] = np.zeros(H * dk, np.float32)
+    q[k + "b_w"] = mat(D, H, 1.0 / np.sqrt(D))
+    q[k + "b_b"] = np.zeros(H, np.float32)
+    q[k + "o_w"] = mat(H * dk, D, 1.0 / np.sqrt(H * dk) / np.sqrt(2))
+    q[k + "o_b"] = np.zeros(D, np.float32)
+    q[k + "down_w"] = mat(D, lat, 1.0 / np.sqrt(D))
+    q[k + "down_b"] = np.zeros(lat, np.float32)
+    q[k + "router_w"] = mat(D, N, 1.0 / np.sqrt(D))
+    q[k + "sh_gate_w"] = mat(D, Fs, 1.0 / np.sqrt(D))
+    q[k + "sh_up_w"] = mat(D, Fs, 1.0 / np.sqrt(D))
+    q[k + "sh_out_w"] = mat(Fs, D, 1.0 / np.sqrt(Fs) / np.sqrt(2))
+    q[k + "up_w"] = mat(lat, D, 1.0 / np.sqrt(lat) / np.sqrt(2))
+    q[k + "up_b"] = np.zeros(D, np.float32)
+    for e in range(N):
+        q[k + f"e{e}.gate_w"] = mat(lat, Fe, 1.0 / np.sqrt(lat))
+        q[k + f"e{e}.up_w"] = mat(lat, Fe, 1.0 / np.sqrt(lat))
+        q[k + f"e{e}.out_w"] = mat(Fe, lat, 1.0 / np.sqrt(Fe) / np.sqrt(2))
+    return q
 
 
 def _init_moe(cfg, rng):
@@ -289,6 +341,9 @@ def forward(params, cfg, idx, targets=None, mask=None):
     h = wte[idx] + params["wpe"][:T]
     cache = {"idx": idx, "mask": mask, "layers": []}
 
+    if cfg.get("arch") == "k3":
+        return _forward_k3(params, cfg, idx, h, targets, mask)
+
     for i in range(L):
         k = f"l{i}."
         d = {}
@@ -332,6 +387,33 @@ def forward(params, cfg, idx, targets=None, mask=None):
     return loss, logits, cache
 
 
+def _forward_k3(params, cfg, idx, h, targets, mask):
+    from . import k3
+
+    D = cfg["d_model"]
+    B, T = idx.shape
+    layers = []
+    for k in (f"l{i}." for i in range(cfg["n_layer"])):
+        xn, c1 = k3.rmsnorm(h, params[k + "ln1_g"])
+        y, ck = k3.kda_forward(params, k, xn, cfg)
+        h = h + y
+        xn2, c2 = k3.rmsnorm(h, params[k + "ln2_g"])
+        z, cm = k3.moe_forward(params, k, xn2, cfg)
+        h = h + z
+        layers.append(dict(ln1=c1, kda=ck, ln2=c2, moe=cm))
+
+    hf, cf = k3.rmsnorm(h, params["lnf_g"])
+    hf2 = hf.reshape(-1, D)
+    logits = hf2 @ params["wte"].T
+    cache = {"idx": idx, "mask": mask, "layers": layers, "lnf": cf, "hf2": hf2,
+             "arch": "k3"}
+    if targets is None:
+        return None, logits, cache
+    loss, prob, valid, n = cross_entropy(logits, targets.reshape(-1), mask)
+    cache.update(prob=prob, valid=valid, n=n)
+    return loss, logits, cache
+
+
 def backward(params, cfg, cache, targets):
     """Gradients of the mean cross-entropy with respect to every parameter."""
     D, H, L = cfg["d_model"], cfg["n_head"], cfg["n_layer"]
@@ -339,6 +421,9 @@ def backward(params, cfg, cache, targets):
     V = cfg["vocab"]
     idx, wte = cache["idx"], params["wte"]
     B, T = idx.shape
+
+    if cache.get("arch") == "k3":
+        return _backward_k3(params, cfg, cache, targets)
 
     tgt = targets.reshape(-1)
     valid = cache["valid"]
@@ -393,6 +478,50 @@ def backward(params, cfg, cache, targets):
         dh = dh + dxn
 
     dwte = np.zeros((V, D), np.float32)
+    np.add.at(dwte, idx.reshape(-1), dh.reshape(-1, D))
+    g["wte"] += dwte
+    dwpe = np.zeros_like(params["wpe"])
+    dwpe[:T] = dh.sum(0)
+    g["wpe"] = dwpe
+    return g
+
+
+def _backward_k3(params, cfg, cache, targets):
+    from . import k3
+
+    D = cfg["d_model"]
+    idx = cache["idx"]
+    B, T = idx.shape
+    tgt = targets.reshape(-1)
+    valid, n = cache["valid"], cache["n"]
+    dlogits = cache["prob"]
+    rows = np.arange(dlogits.shape[0])[valid]
+    dlogits[rows, tgt[valid]] -= 1.0
+    dlogits *= valid[:, None] / n
+
+    g = {}
+    g["wte"] = dlogits.T @ cache["hf2"]
+    dh, dg = k3.rmsnorm_backward((dlogits @ params["wte"]).reshape(B, T, D), cache["lnf"])
+    g["lnf_g"] = dg
+
+    for i in reversed(range(cfg["n_layer"])):
+        k = f"l{i}."
+        layer = cache["layers"][i]
+
+        # h_attn = h_mid + z
+        dxn2 = k3.moe_backward(params, k, layer["moe"], dh, g)
+        dln2, dg2 = k3.rmsnorm_backward(dxn2, layer["ln2"])
+        g[k + "ln2_g"] = dg2
+        dh = dh + dln2
+
+        # h_mid = h_prev + y
+        dxn, gk = k3.kda_backward(params, k, layer["kda"], dh)
+        g.update(gk)
+        dln1, dg1 = k3.rmsnorm_backward(dxn, layer["ln1"])
+        g[k + "ln1_g"] = dg1
+        dh = dh + dln1
+
+    dwte = np.zeros((cfg["vocab"], D), np.float32)
     np.add.at(dwte, idx.reshape(-1), dh.reshape(-1, D))
     g["wte"] += dwte
     dwpe = np.zeros_like(params["wpe"])

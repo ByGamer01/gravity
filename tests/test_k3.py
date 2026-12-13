@@ -1,0 +1,237 @@
+"""Kimi-K3 block: KDA, SiTU-GLU, latent MoE, and the whole model.
+
+Every analytic gradient here is compared against central differences in
+float64.  The tolerance is relative with an absolute floor, because several
+routed-expert gradients are legitimately near zero.
+"""
+
+import numpy as np
+import pytest
+
+from gravity import io, k3, model
+
+TINY_K3 = dict(
+    model.DEFAULTS,
+    arch="k3",
+    d_model=16,
+    n_layer=1,
+    ctx=8,
+    d_ff=32,
+    kda_heads=2,
+    kda_dim=8,
+    d_latent=8,
+    d_ff_expert=12,
+    d_ff_shared=20,
+    n_experts=4,
+    moe_topk=2,
+    moe=1,
+)
+
+
+def _f64(cfg, seed=0):
+    return {k: v.astype(np.float64) for k, v in model.init_params(cfg, seed).items()}
+
+
+def _rel(num, ana):
+    return abs(num - ana) / max(1e-6, abs(num), abs(ana))
+
+
+def _check(name, arr, grad, loss_of, h=1e-6, per_param=4, seed=7):
+    """Worst relative error over a few coordinates of one parameter."""
+    flat = arr.reshape(-1)
+    rng = np.random.default_rng(seed)
+    worst = 0.0
+    for j in rng.choice(flat.size, size=min(per_param, flat.size), replace=False):
+        old = flat[j]
+        flat[j] = old + h
+        lp = loss_of()
+        flat[j] = old - h
+        lm = loss_of()
+        flat[j] = old
+        worst = max(worst, _rel((lp - lm) / (2 * h), float(np.asarray(grad).reshape(-1)[j])))
+    return worst
+
+
+# --------------------------------------------------------------------------- #
+# pieces
+# --------------------------------------------------------------------------- #
+def test_rmsnorm_matches_finite_differences():
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((3, 5, 8))
+    g = rng.standard_normal(8)
+    dy = rng.standard_normal((3, 5, 8))
+    _, cache = k3.rmsnorm(x, g)
+    dx, dg = k3.rmsnorm_backward(dy, cache)
+    loss_of = lambda: float((k3.rmsnorm(x, g)[0] * dy).sum())  # noqa: E731
+    assert _check("x", x, dx, loss_of) < 1e-6
+    assert _check("g", g, dg, loss_of) < 1e-6
+
+
+def test_situ_glu_is_bounded_where_gelu_would_blow_up():
+    """|act| <= beta1 * beta2 however large the input gets: that is the point."""
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((3, 5)) * 50.0  # far outside tanh's linear zone
+    wg, wu, wo = (rng.standard_normal((5, 4)) * 10.0, rng.standard_normal((5, 4)) * 10.0,
+                  rng.standard_normal((4, 6)))
+    _, cache = k3.situ_glu(x, wg, wu, wo)
+    assert np.abs(cache["act"]).max() <= float(k3.BETA1) * float(k3.BETA2) + 1e-3
+    assert np.abs(cache["gate"]).max() <= float(k3.BETA1) + 1e-3
+    assert np.abs(cache["up"]).max() <= float(k3.BETA2) + 1e-3
+
+
+def test_situ_glu_gradients_match_finite_differences():
+    """Checked in the unsaturated regime: at saturation the slope is zero and
+    central differences of a flat function are pure noise."""
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((3, 5)) * 0.5
+    wg, wu, wo = (rng.standard_normal((5, 4)) * 0.3, rng.standard_normal((5, 4)) * 0.3,
+                  rng.standard_normal((4, 6)) * 0.3)
+    _, cache = k3.situ_glu(x, wg, wu, wo)
+    dy = rng.standard_normal((3, 6))
+    dx, g = k3.situ_glu_backward(dy, cache)
+    loss_of = lambda: float((k3.situ_glu(x, wg, wu, wo)[0] * dy).sum())  # noqa: E731
+    for name, arr, grad in (("x", x, dx), ("gate", wg, g["gate_w"]),
+                            ("up", wu, g["up_w"]), ("out", wo, g["out_w"])):
+        assert _check(name, arr, grad, loss_of) < 1e-6, name
+
+
+def test_kda_is_causal():
+    """Token t cannot see tokens after it: perturb the tail, keep the head."""
+    cfg = TINY_K3
+    params = _f64(cfg)
+    rng = np.random.default_rng(1)
+    x = rng.standard_normal((1, cfg["ctx"], cfg["d_model"]))
+    o1, _ = k3.kda_forward(params, "l0.", x, cfg)
+    x2 = x.copy()
+    x2[:, 4:] += 1.0
+    o2, _ = k3.kda_forward(params, "l0.", x2, cfg)
+    assert np.allclose(o1[:, :4], o2[:, :4])
+    assert not np.allclose(o1[:, 4:], o2[:, 4:])
+
+
+def test_kda_constant_state_keeps_memory_of_the_past():
+    """The state does not grow with context: it is a fixed dk x dk matrix."""
+    cfg = TINY_K3
+    params = _f64(cfg)
+    rng = np.random.default_rng(2)
+    x = rng.standard_normal((1, 6, cfg["d_model"]))
+    _, cache = k3.kda_forward(params, "l0.", x, cfg)
+    assert cache["states"][0].shape == (1, cfg["kda_heads"], cfg["kda_dim"], cfg["kda_dim"])
+
+
+def test_kda_gradients_match_finite_differences():
+    cfg = TINY_K3
+    params = _f64(cfg)
+    rng = np.random.default_rng(3)
+    x = rng.standard_normal((2, 6, cfg["d_model"])) * 0.5
+    for name in ("qkv_w", "qkv_b", "a_w", "a_b", "b_w", "b_b", "o_w", "o_b"):
+        params["l0." + name] += rng.standard_normal(params["l0." + name].shape) * 0.1
+    dy = rng.standard_normal((2, 6, cfg["d_model"])) * 0.1
+    _, cache = k3.kda_forward(params, "l0.", x, cfg)
+    dx, g = k3.kda_backward(params, "l0.", cache, dy)
+    loss_of = lambda: float((k3.kda_forward(params, "l0.", x, cfg)[0] * dy).sum())  # noqa: E731
+    assert _check("dx", x, dx, loss_of) < 1e-6
+    for name in ("qkv_w", "qkv_b", "a_w", "a_b", "b_w", "b_b", "o_w", "o_b"):
+        err = _check(name, params["l0." + name], g["l0." + name], loss_of)
+        assert err < 1e-5, (name, err)
+
+
+def test_moe_shared_and_routed_gradients_match_finite_differences():
+    cfg = TINY_K3
+    params = _f64(cfg)
+    rng = np.random.default_rng(4)
+    x = rng.standard_normal((2, 5, cfg["d_model"])) * 0.5
+    for name in list(params):
+        if name.startswith("l0.") and any(t in name for t in ("e0", "e1", "e2", "e3", "sh_", "down", "up_", "router")):
+            params[name] += rng.standard_normal(params[name].shape) * 0.1
+    dy = rng.standard_normal((2, 5, cfg["d_model"])) * 0.1
+    _, cache = k3.moe_forward(params, "l0.", x, cfg)
+    grads = {}
+    dx = k3.moe_backward(params, "l0.", cache, dy, grads)
+    loss_of = lambda: float((k3.moe_forward(params, "l0.", x, cfg)[0] * dy).sum())  # noqa: E731
+    assert _check("dx", x, dx, loss_of) < 1e-6
+    for name in ("l0.sh_gate_w", "l0.sh_out_w", "l0.down_w", "l0.up_w",
+                 "l0.router_w", "l0.e0.gate_w", "l0.e0.up_w", "l0.e0.out_w"):
+        err = _check(name, params[name], grads[name], loss_of)
+        assert err < 1e-4, (name, err)
+
+
+# --------------------------------------------------------------------------- #
+# whole model
+# --------------------------------------------------------------------------- #
+def test_k3_full_model_gradients_match_finite_differences():
+    cfg = TINY_K3
+    params = _f64(cfg)
+    rng = np.random.default_rng(5)
+    for k in params:
+        params[k] += rng.standard_normal(params[k].shape) * 0.05
+    idx = rng.integers(0, 256, size=(2, cfg["ctx"]))
+    tgt = rng.integers(0, 256, size=(2, cfg["ctx"]))
+    loss, grads = model.loss_and_grads(params, cfg, idx, tgt)
+    assert 3.0 < float(loss) < 8.0
+    assert set(grads) == set(params)
+    loss_of = lambda: float(model.forward(params, cfg, idx, tgt)[0])  # noqa: E731
+    worst = 0.0
+    for name, arr in params.items():
+        worst = max(worst, _check(name, arr, grads[name], loss_of, seed=11))
+    assert worst < 2e-4, worst
+
+
+def test_k3_extra_parameters_over_gpt_block():
+    """K3 pays for KDA (a_w/b_w, no kv cache) and the router; count it, do not guess."""
+    gpt = dict(model.DEFAULTS, d_model=64, n_layer=2, ctx=64, d_ff=256, n_head=4)
+    k3cfg = dict(gpt, arch="k3", kda_heads=2, kda_dim=32, moe=1, n_experts=8,
+                 moe_topk=2, d_latent=24, d_ff_expert=48, d_ff_shared=128)
+    assert model.n_params(k3cfg) > model.n_params(gpt)
+
+
+def test_k3_parameters_cover_all_blocks():
+    """Every block allocates the KDA and MoE tensors; no silent shared weights."""
+    cfg = dict(TINY_K3, n_layer=2)
+    params = model.init_params(cfg, 0)
+    for i in range(2):
+        for suffix in ("qkv_w", "a_w", "b_w", "o_w", "router_w", "down_w", "up_w", "ln1_g", "ln2_g"):
+            assert f"l{i}.{suffix}" in params, suffix
+        assert "ln1_b" not in params  # RMSNorm has a gain only
+    assert "lnf_b" not in params
+
+
+def test_k3_save_load_roundtrip(tmp_path):
+    cfg = dict(TINY_K3, n_layer=2)
+    params = model.init_params(cfg, 3)
+    path = io.save(tmp_path / "k3.npz", params, cfg, meta={"name": "test"})
+    back, cfg2, meta = io.load(path)
+    assert cfg2["arch"] == "k3"
+    assert set(back) == set(params)
+    idx = np.array([[65, 66, 67, 68]])
+    a = model.forward(params, cfg, idx)[1]
+    b = model.forward(back, cfg2, idx)[1]
+    assert np.allclose(np.asarray(a), np.asarray(b), atol=0.2)
+
+
+def test_k3_forward_is_deterministic():
+    cfg = TINY_K3
+    params = model.init_params(cfg, 0)
+    idx = np.array([[1, 2, 3, 4]])
+    assert np.allclose(model.forward(params, cfg, idx)[1],
+                       model.forward(params, cfg, idx)[1])
+
+
+@pytest.mark.parametrize("steps", [3])
+def test_k3_trains_without_nan(steps):
+    """A few AdamW steps in float32: the loss must not explode or go NaN."""
+    cfg = dict(TINY_K3, ctx=16)
+    params = model.init_params(cfg, 0)
+    from gravity.optim import AdamW
+
+    opt = AdamW(params, lr=1e-3, weight_decay=0.01)
+    rng = np.random.default_rng(6)
+    losses = []
+    for _ in range(steps):
+        idx = rng.integers(0, 256, size=(2, cfg["ctx"]))
+        tgt = rng.integers(0, 256, size=(2, cfg["ctx"]))
+        loss, grads = model.loss_and_grads(params, cfg, idx, tgt)
+        losses.append(float(loss))
+        opt.step(params, grads)
+    assert all(np.isfinite(l) for l in losses)
+    assert losses[-1] < 9.0

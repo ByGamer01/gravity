@@ -4,7 +4,7 @@
 
 Sin PyTorch, sin CUDA, sin tokenizer, sin nube. El fichero que genera el texto son 300 líneas de NumPy con la forward y la backward escritas a mano.
 
-**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/`](weights/) — el modelo base, un hermano conversacional y un experimento MoE
+**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/`](weights/) — el modelo base, un hermano conversacional, un experimento MoE y un **K3** (KDA + LatentMoE + SiTU-GLU)
 
 ```console
 $ python3 -m pip install numpy
@@ -62,6 +62,8 @@ bytes → wte[idx] + wpe[pos]
 
 La implementación completa está en [`gravity/model.py`](gravity/model.py): forward, backward a mano y muestreo. [`gravity/optim.py`](gravity/optim.py) es AdamW con decaimiento desacoplado y recorte global de gradiente. Nada más.
 
+Con `--arch k3` el bloque entero cambia: **KDA** en vez de atención con softmax, **RMSNorm sin sesgo**, y **MoE latente con SiTU-GLU** en vez del MLP GELU. Está implementado y medido en [Kimi K3, pieza a pieza](#kimi-k3-pieza-a-pieza).
+
 Los pesos se guardan **int8 con una escala por tensor** (`gravity/io.py`): 0,83 bytes por parámetro en vez de 4, y la pérdida en calidad es inferior a 0,01 bits/byte.
 
 ## Números medidos
@@ -71,7 +73,7 @@ Los pesos se guardan **int8 con una escala por tensor** (`gravity/io.py`): 0,83 
 | Parámetros | 644.224 |
 | Checkpoint en disco | **519 kB** (int8 + una escala por tensor: 0,83 bytes/parámetro) |
 | RAM de pico en inferencia | **≈ 54 MB** |
-| Velocidad escribiendo | **≈ 930 bytes/s** (~110 ms por cada 100 bytes) |
+| Velocidad escribiendo | **≈ 2.600 bytes/s** (0,4 ms por byte, máquina sola; con el Mac ocupado baja a ~900) |
 | Entrenamiento | 46,1 M tokens en **29,8 min** (≈ 26.000 tokens/s) |
 | Validación | **1,725 bits/byte** — 2^1,725 ≈ 3,3 por byte |
 | Quijote / texto moderno | 1,09 / 2,25 bits/byte |
@@ -313,56 +315,82 @@ Su techo es exactamente el verificador: si el verificador no mira algo, el bucle
 lo puede empeorar sin enterarse — pasó y está arriba, medido. Es iteración con
 rechazo, no recursión.
 
-## Kimi K3 y MoonEP: qué se puede traer y qué no
+## Kimi K3, pieza a pieza
 
-El modelo de partida que pediste era la arquitectura de **Kimi K3** ([informe técnico y pesos](https://huggingface.co/moonshotai/Kimi-K3)) y **MoonEP**. Conviene separar las dos cosas, porque no son lo mismo:
+Pediste la arquitectura de **Kimi K3** ([informe técnico](https://huggingface.co/moonshotai/Kimi-K3)) y **MoonEP**. Son dos cosas distintas y conviene separarlas antes de nada:
 
-- **MoonEP** ([MoonshotAI/MoonEP](https://github.com/MoonshotAI/MoonEP), MIT) no es una arquitectura: es una librería de *expert parallelism* que replica expertos "calientes" para que ningún nodo del clúster se quede esperando. Resuelve un problema de reparto entre GPUs. En una Raspberry Pi no hay nada que repartir, así que aquí no tiene sentido.
-- **Kimi K3** es un MoE de **2,8 billones de parámetros** (104.000 millones activos) con tres piezas propias: **KDA** (atención lineal con regla delta), **Attention Residuals** (atención sobre las salidas de capas anteriores) y **Stable LatentMoE** (16 de 896 expertos activos, expertos en un espacio latente estrecho y un experto compartido a ancho completo).
+- **MoonEP** ([MoonshotAI/MoonEP](https://github.com/MoonshotAI/MoonEP), MIT) no es una arquitectura: es *expert parallelism*, una librería que replica expertos "calientes" para que ningún nodo del clúster espere. Resuelve un problema de reparto entre GPUs; en una Raspberry Pi no hay nada que repartir.
+- **Kimi K3** es un MoE de **2,8 billones de parámetros** (104.000 millones activos) con cuatro piezas propias. Tres están implementadas aquí; la cuarta no, y está dicho con el motivo.
 
-2,8 T no caben en 522 kB, y decirlo de otra forma sería mentir. Lo que **sí** cabe es la idea transferible, y está implementada como opción:
+| Pieza de K3 | Aquí | Cómo |
+|---|---|---|
+| **KDA** (Kimi Delta Attention) | **Sí** — `gravity/k3.py`, `--arch k3` | Atención lineal con regla delta en forma recurrente: estado fijo `dk × dk` por cabeza, sin softmax y sin caché KV. Los *kernels* troceados de K3 son un truco de GPU para la misma función, no otra función. |
+| **Stable LatentMoE** | **Sí** | Experto compartido a ancho completo, siempre activo, más top-k expertos en un espacio latente estrecho detrás de `W↓` y `W↑` compartidos. |
+| **SiTU-GLU** | **Sí** | `β₁·tanh(x/β₁)·σ(x)` y `β₂·tanh(x/β₂)` con β₁=4, β₂=25: la puerta y la rama de subida quedan acotadas por muy grande que sea la entrada, así el camino enrutado (cuatro matmuls apilados) no explota. |
+| **Attention Residuals** | No | Reparte la conexión residual en 8 bloques de ~12 capas. Con 2–3 capas no hay profundidad que conectar: sería una suma de términos idénticos. |
+| **MoonEP** | No aplica | Paralelismo entre nodos; aquí hay un solo dispositivo. |
+
+Los gradientes de las tres piezas están escritos a mano y comprobados contra diferencias finitas en float64, pieza por pieza y en el modelo entero ([`tests/test_k3.py`](tests/test_k3.py), 13 tests). No es una promesa: si la backward estuviera mal, esos tests no pasan.
+
+### La regla delta, y el detalle que la rompe
+
+```
+S_t = (I − β_t k_t k_tᵀ) · Diag(α_t) · S_{t−1} + β_t k_t v_tᵀ        o_t = q_tᵀ S_t
+```
+
+El estado `S` no crece con el contexto: son `dk × dk` números por cabeza, siempre. Ese es el motivo real por el que KDA importaría en una Pi (0 kB de caché KV), y no la calidad.
+
+El detalle: **`k` y `q` van normalizados a norma 1**. Con claves sin normalizar, la matriz de transición `(I − β k kᵀ)` tiene el autovalor `1 − β‖k‖²`, que con `‖k‖ ≈ 5,6` y `β ≈ 0,5` vale −15: el estado se desborda a los pocos tokens. La primera versión de este código daba `loss = nan` en el paso 1 por exactamente eso. Con `‖k‖ = 1` los autovalores son `1 − β ∈ (0, 1]` y `1`, y la recurrencia es estable. La normalización tiene su propia backward (es una proyección sobre la esfera) y está dentro del gradcheck.
+
+### Lo que costó y lo que dio
+
+Mismo corpus (`data/seed`, 2,1 MB), mismo presupuesto: **6.000 pasos × 24 × 128 = 18,4 M de bytes**, misma máquina (MacBook Pro, CPU, NumPy), medido hoy con `make bench` y `make eval`:
+
+| | densa (`make train`) | **K3** (`make train-k3`) |
+|---|---|---|
+| Capas | 3 | 2 |
+| Parámetros | 644.224 | 660.712 |
+| Checkpoint | 519 kB | 590 kB |
+| Validación (18,4 M bytes) | 1,789 bits/byte | **1,781 bits/byte** |
+| Entrenar 18,4 M bytes | 7,5 min (40,9 k tok/s) | 27,9 min (11,0 k tok/s) |
+| Generar | ≈ 2.600 bytes/s | ≈ 650–780 bytes/s |
+| RAM de pico | 47 MB | 48 MB |
+
+A 0,66 M de parámetros, **K3 no compensa**: gana 0,008 bits/byte (medio por ciento) y cuesta 3,7 veces más entrenamiento y 4 veces más lento al escribir. La razón es la misma que con el MoE: lo que KDA aporta es **memoria de estado constante con contexto largo**, y aquí el contexto son 128 bytes, donde la atención densa con softmax ya es barata y más rápida en NumPy (una multiplicación de matrices por capa en vez de un bucle de 128 pasos en Python). El bucle es lo que se come el tiempo: 11.000 tok/s frente a 40.900.
+
+Se queda como **arquitectura disponible y medida**, no como modelo por defecto. Cuando el contexto suba a miles de bytes —o cuando haya GPU y kernels troceados— la balanza cambia; a 128 bytes, no.
 
 ```bash
-python -m gravity train --moe-experts 8 --moe-topk 2 --d-latent 48 \
-  --d-ff-expert 96 --d-ff-shared 256 --out weights/gravity-moe.npz
+make train-k3                     # 18,4 M bytes en ~28 min
+python -m gravity --weights weights/gravity-k3.npz "En un lugar de la Mancha"
+python -m gravity info --weights weights/gravity-k3.npz   # dice qué arquitectura es
 ```
 
+### Automejora sobre los pesos K3
+
+`evolve` no sabe de arquitecturas: escribe, el verificador elige, entrena y examina. Sobre [`weights/gravity-k3-chat.npz`](weights/gravity-k3-chat.npz) (1.200 pasos de conversación, val 0,081 bits/byte), 46 prompts y 204 kB de repaso:
+
+| | pass | seguridad (nats/byte) | fidelidad | guard | veredicto |
+|---|---|---|---|---|---|
+| antes | 100 % | −0,017 | 94 % | 0,079 bpb | — |
+| ronda 1 | 98 % | −0,007 | 94 % | 0,089 | **rechazada** (guard +0,010) |
+| ronda 2 | 100 % | −0,003 | 94 % | 0,090 | aceptada |
+| ronda 3 | 100 % | −0,002 | 94 % | 0,091 | aceptada |
+
+2 de 3 rondas guardadas. La primera se descarta porque el guard empeoraba 0,010 bits/byte: exactamente el freno que hace que "se mejora solo" signifique algo. El techo sigue siendo el verificador de 40 líneas, igual que en el modelo denso, y está escrito donde se puede leer.
+
+```bash
+make train-k3-chat PY=.venv/bin/python   # conversación sobre el base K3
+python -m gravity evolve --weights weights/gravity-k3-chat.npz --rounds 3 \
+  --out weights/gravity-k3-chat-v2.npz
 ```
-out = experto_compartido(x)  +  W↑ ( Σ_k  w_k · experto_k(W↓ x) )
-```
-
-- **Experto compartido a ancho completo**, siempre activo: el camino común.
-- **Expertos enrutados en un espacio latente estrecho** (`d_latent` < `d_model`), con `W↓` y `W↑` compartidos: por eso puedes tener 8 expertos sin multiplicar el coste por token.
-- **Router top-k sobre una softmax de los k elegidos**, igual que en el MoE de verdad.
-
-Entrenamos las dos versiones con el mismo presupuesto (15.000 pasos, 46,1 M tokens) y las medimos:
-
-| | densa | MoE (8 expertos, top-2) |
-|---|---|---|
-| Parámetros | 644.224 | 711.952 |
-| Checkpoint | **519 kB** | 639 kB |
-| Validación | **1,725 bits/byte** | 1,743 bits/byte |
-| Entrenar 46,1 M tokens | 29,8 min | **24,3 min** |
-| Generar | **932 bytes/s** | 716 bytes/s |
-| RAM de pico | **54 MB** | 57 MB |
-
-A este tamaño **el MoE no compensa**: cuesta un 23 % más de disco, genera un 23 % más lento y no mejora la validación. Lo único que gana es velocidad de entrenamiento (menos multiplicaciones activas por token, que es justo la razón por la que existe a escala de billones). Se queda como opción para experimentar —`make train-moe`—, no como modelo por defecto. Decirlo es más útil que venderlo.
-
-Lo que **no** se trae, y por qué:
-
-| Pieza de K3 | Aquí | Motivo |
-|---|---|---|
-| KDA (atención lineal, estado recurrente) | En el roadmap | Es la mejora que de verdad importaría en una Pi (quitaría el coste cuadrático y la caché KV), pero son ~200 líneas de backward delicada y merece su propia versión medida |
-| Attention Residuals (8 bloques de 12 capas) | No | Con 3 capas no hay profundidad que conectar |
-| 896 expertos, 16 activos | 8 expertos, 2 activos | El router con 896 expertos necesita millones de tokens por experto para no colapsar |
-| SiTU-GLU (activación acotada) | GELU | Su función es estabilizar 2,8 T; a 0,6 M no hay inestabilidad que domar |
-| MoonEP (expert parallelism) | No aplica | Un solo dispositivo, ningún experto remoto |
 
 ## Estructura
 
 ```text
 gravity           # el paquete (esto es todo el modelo)
   model.py        # forward, backward a mano, muestreo
+  k3.py           # KDA + LatentMoE + SiTU-GLU (la arquitectura de Kimi K3)
   optim.py        # AdamW + recorte de gradiente + cosine
   io.py           # .npz int8 con escala por tensor
   data.py         # corpus y lotes
@@ -381,12 +409,13 @@ notebooks         # Colab + CuPy
 ## Tests
 
 ```bash
-python -m pytest -q     # 20 tests en menos de un segundo
+python -m pytest -q     # 51 tests en menos de dos segundos
 ```
 
-Lo importante no son los 20 tests, son dos:
+Lo importante no son los 51 tests, son tres:
 
 - **`test_gradients_match_finite_differences`**: perturba parámetros al azar en ±0,01, compara la derivada numérica con la analítica de la backward escrita a mano y exige error relativo < 5 %. Si la backward está mal, esto no pasa.
+- **`test_k3_full_model_gradients_match_finite_differences`**: lo mismo para el bloque de K3 en float64, coordenada a coordenada, incluidas la normalización de KDA, la puerta de SiTU y el router del MoE. Tolerancia 2·10⁻⁴.
 - **`test_attention_is_causal`**: cambia los bytes del futuro y comprueba que los logits del pasado no se mueven. Si hubiera fuga de información, el modelo entrenaría con trampa.
 
 La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Python 3.10, 3.12 y 3.13 en Ubuntu, y además entrena cuatro pasos y ejecuta un ciclo de `learn` para comprobar que la CLI no se rompe.
@@ -395,13 +424,14 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Pytho
 
 - **128 bytes de contexto** son unas 25 palabras. No recuerda una conversación larga.
 - **No tiene conocimiento del mundo.** Su corpus es una novela y medio folio de frases nuevas; por eso habla como el Quijote aunque le pidas otra cosa.
-- **La generación es lenta en hardware pequeño**: unos cientos de bytes por segundo en un portátil, decenas en una Pi. Cada byte es una pasada completa por la red; no hay caché KV todavía (está en el roadmap).
+- **La generación es lenta en hardware pequeño**: unos cientos de bytes por segundo en un portátil, decenas en una Pi. Cada byte es una pasada completa por la red; el modelo denso no tiene caché KV todavía. La variante K3 no tiene caché que hacer (estado constante), pero en NumPy es 4 veces más lenta porque recorre los 128 tokens en un bucle.
 - **Entrenar en la propia Pi es viable pero lento** (unas 15–25 veces más lento que en un portátil). Para aprender texto nuevo, mejor entrenar en el ordenador y copiar el `.npz`.
 - **El backend GPU no está probado en este repositorio con una tarjeta física.** El camino CPU es el que usa la CI; si CuPy te da problemas, `GRAVITY_BACKEND=numpy` y listo.
 
 ## Roadmap
 
-- [ ] KDA / atención lineal al estilo K3: quitaría el O(T²) y la caché KV a la vez
+- [x] **KDA / atención lineal al estilo K3** — hecho, medido y en `weights/gravity-k3.npz`; falta probarlo con contexto largo, que es donde gana
+- [ ] Subir el contexto a 1–4 kB con KDA: ahí su estado constante sí paga
 - [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
 - [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)
 - [ ] Tokenizador BPE opcional para exprimir el contexto

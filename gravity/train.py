@@ -51,6 +51,21 @@ def build_cfg(args) -> dict:
             d_ff_expert=args.d_ff_expert,
             d_ff_shared=args.d_ff_shared,
         )
+    if args.arch == "k3":
+        # K3 always routes: the latent MoE is half of the block.
+        cfg.update(
+            arch="k3",
+            kda_heads=args.kda_heads,
+            kda_dim=args.kda_dim,
+            moe=1,
+            n_experts=args.moe_experts or 8,
+            moe_topk=args.moe_topk,
+            d_latent=args.d_latent,
+            d_ff_expert=args.d_ff_expert,
+            d_ff_shared=args.d_ff_shared,
+        )
+        if cfg["kda_heads"] * cfg["kda_dim"] != cfg["d_model"]:
+            raise SystemExit("--kda-heads * --kda-dim must equal --d-model")
     if cfg["d_model"] % cfg["n_head"]:
         raise SystemExit("--d-model must be divisible by --n-head")
     return cfg
@@ -185,6 +200,11 @@ def main(argv=None):
     moe.add_argument("--d-latent", dest="d_latent", type=int, default=48)
     moe.add_argument("--d-ff-expert", dest="d_ff_expert", type=int, default=96)
     moe.add_argument("--d-ff-shared", dest="d_ff_shared", type=int, default=256)
+    ap.add_argument("--arch", choices=["gpt", "k3"], default="gpt",
+                    help="k3 = Kimi-K3 block: KDA attention + latent MoE with SiTU-GLU")
+    kda = ap.add_argument_group("Kimi-K3 attention (KDA)")
+    kda.add_argument("--kda-heads", dest="kda_heads", type=int, default=2)
+    kda.add_argument("--kda-dim", dest="kda_dim", type=int, default=32)
     args = ap.parse_args(argv)
     train(args)
 

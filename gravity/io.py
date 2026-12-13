@@ -95,7 +95,9 @@ def load(path, quantized: bool | None = None):
         arrays = {k: z[k] for k in z.files}
     meta = json.loads(str(arrays.pop(META_KEY, "{}")) or "{}")
     cfg = meta.get("cfg") or dict(DEFAULTS_FALLBACK)
-    cfg = {**{k: int(v) for k, v in cfg.items()}}
+    # ints stay ints; "arch" is a string and must survive the roundtrip.
+    cfg = {k: (int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v)
+           for k, v in cfg.items()}
     params = dequantize(arrays)
     missing = set(init_params(cfg).keys()) - set(params.keys())
     if missing:
@@ -122,9 +124,18 @@ DEFAULTS_FALLBACK = {
 }
 
 
+def _as_int_or_value(v):
+    """Config values are ints except "arch", which is a string ("gpt" / "k3")."""
+    if isinstance(v, bool):
+        return int(v)
+    if isinstance(v, (int, float)):
+        return int(v)
+    return v
+
+
 def make_defaults(cfg):
     base = dict(DEFAULTS_FALLBACK)
-    base.update({k: int(v) for k, v in cfg.items()})
+    base.update({k: _as_int_or_value(v) for k, v in cfg.items()})
     return base
 
 
@@ -138,5 +149,10 @@ def describe(cfg) -> str:
         text += (
             f" | moe {cfg['n_experts']} experts, top-{cfg['moe_topk']}, "
             f"latent {cfg['d_latent']}, shared {cfg['d_ff_shared']}"
+        )
+    if cfg.get("arch") == "k3":
+        text += (
+            f" | k3 KDA {cfg['kda_heads']}x{cfg['kda_dim']} + SiTU-GLU"
+            " (sin Attention Residuals: ver README)"
         )
     return text
