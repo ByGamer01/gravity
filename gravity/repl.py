@@ -158,14 +158,10 @@ class Sesion:
     def banner(self) -> str:
         if self.plano:
             return ""
-        kb = Path(self.weights).stat().st_size / 1024
-        lineas = [
-            f"Gravity — {describe(self.cfg)}",
-            self._tenue(f"  pesos: {self.weights} ({kb:.0f} kB)"),
-            self._tenue(f"  modo {self.modo.nombre}: {self.modo.resumen}"),
-            self._tenue("  /ayuda para todo lo demás · /salir o Ctrl-D para terminar"),
-        ]
-        return "\n".join(lineas)
+        from .logo import banner as logo
+
+        return logo(self.weights, self.cfg, self.meta, self.modo.nombre,
+                    self.modo.resumen, color=self.color)
 
     def _tenue(self, texto: str) -> str:
         return f"\x1b[2m{texto}\x1b[0m" if self.color else texto
@@ -529,7 +525,7 @@ def run(argv=None) -> int:
     elif sesion.plano:
         indicador = "> "
     else:
-        indicador = _color("1;36", "» ", color) if color else "» "
+        indicador = _color("1;36", "> ", color) if color else "> "
     try:
         while True:
             try:

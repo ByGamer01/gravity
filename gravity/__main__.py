@@ -9,9 +9,9 @@ import sys
 
 USAGE = """gravity — una IA local muy pequeña
 
-  gravity                               abrir la ventana (interfaz gráfica)
+  gravity                               abrir la CLI (hablar, aprender, corregir)
   gravity -p                            sin pantalla: solo texto (Raspberry, SSH)
-  gravity cli                           la sesión de terminal, con colores y comandos
+  gravity ui                            la ventana, en el navegador
   gravity "Hola"                        una respuesta y salir
   python -m gravity "Hola"              una respuesta y salir (weights/gravity.npz)
   python -m gravity train --help         entrenar desde cero
@@ -69,14 +69,12 @@ def main(argv=None):
         from .repl import main as run
 
         return run(argv[1:]) or 0
-    # `gravity` a secas: si hay pantalla, la ventana; si no, texto pelado.
+    # `gravity` a secas abre la CLI (como `agy` abre la suya): el logo, el
+    # modelo y el `>` para escribir. La ventana es `gravity ui`.
     if not argv and sys.stdin.isatty() and sys.stdout.isatty():
-        from .ui import hay_pantalla, main as run_ui
-        from .repl import main as run_repl
+        from .repl import main as run
 
-        if hay_pantalla():
-            return run_ui([]) or 0
-        return run_repl(["-p"]) or 0
+        return run([]) or 0
     cmd = argv[0] if argv and argv[0] in COMMANDS else "sample"
     rest = argv[1:] if argv and argv[0] in COMMANDS else argv
     if cmd == "cli":

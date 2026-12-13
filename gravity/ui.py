@@ -305,7 +305,7 @@ def main(argv=None) -> int:
     url = f"http://{args.host}:{servidor.server_address[1]}/"
     print(f"Gravity en {url} | {describe_backend()} | modo {interfaz.sesion.modo.nombre}", flush=True)
     print("Ctrl-C para cerrar.", flush=True)
-    if args.navegador:
+    if args.navegador and hay_pantalla():
         try:
             webbrowser.open(url)
         except Exception:  # noqa: BLE001 — sin navegador se queda el servidor

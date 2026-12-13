@@ -21,12 +21,12 @@ def make_session(tmp_path, **kwargs):
     return sesion, out
 
 
-def test_banner_names_the_model_and_points_at_help(tmp_path):
+def test_banner_names_the_model_and_points_at_the_commands(tmp_path):
     sesion, _ = make_session(tmp_path)
     texto = sesion.banner()
-    assert "Gravity" in texto
-    assert "params=" in texto
-    assert "/ayuda" in texto
+    assert "Gravity CLI" in texto
+    assert "parámetros" in texto
+    assert "/modo" in texto
 
 
 def test_help_lists_the_commands(tmp_path):
@@ -152,4 +152,4 @@ def test_banner_with_colour_does_not_crash(tmp_path):
     base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
     sesion = repl.Sesion(base, out=io.StringIO(), color=True)
     texto = sesion.banner()
-    assert "Gravity" in texto and "\x1b[2m" in texto
+    assert "Gravity" in texto and "\x1b[" in texto

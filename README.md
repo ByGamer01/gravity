@@ -246,8 +246,8 @@ también funciona desde fuera, porque el paquete real gana a la carpeta.
 ## Uso
 
 ```bash
-python -m gravity                             # abrir la ventana (interfaz gráfica)
-python -m gravity cli                         # la sesión de terminal
+python -m gravity                             # abrir la CLI (logo, modelo y `>`)
+python -m gravity ui                          # la ventana, en el navegador
 python -m gravity -p                          # sin pantalla: solo texto (Raspberry)
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
 python -m gravity --chat "hola"              # una respuesta en formato conversación y salir
@@ -331,20 +331,31 @@ Cada intento, aceptado o rechazado, queda en `weights/learn-log.jsonl` con las m
 
 Esto **no** es un modelo que se mejora a sí mismo sin ti. Es aprendizaje supervisado con una red de seguridad, que es lo único que se puede prometer sin mentir.
 
-## El terminal: `gravity cli` y `gravity -p`
+## La CLI: `gravity`
 
-Escribir `gravity` abre la ventana; `gravity cli` abre la sesión de terminal que hay debajo (la misma que `claude` abre en su sitio), y `gravity -p` la abre sin pantalla. Si no hay terminal delante —una tubería, un script—, hace una sola respuesta y se cierra, así que nada de lo que ya funcionaba cambia.
+Escribir `gravity` abre la CLI directamente, sin subcomandos: el logo, los datos del modelo y un `>` para escribir. `gravity -p` la abre sin pantalla (Raspberry, SSH), y `gravity ui` abre la ventana. Si no hay terminal delante —una tubería, un script—, hace una sola respuesta y se cierra, así que nada de lo que ya funcionaba cambia.
+
+El logo es una luna en mitad del espacio, dibujada con bloques de color en la propia terminal (sin imágenes ni fuentes raras), y a su lado lo que de verdad importa: quién eres, cuántos parámetros tiene el modelo, qué pesos ha cargado y en qué backend corre. Con `-p`, o cuando la salida no es una terminal, el dibujo no se pinta: queda el texto y ya.
 
 ```console
-$ gravity cli
-Gravity — d_model=128 layers=2 heads=4 ctx=128 params=660,712 | moe 8 experts, top-2, latent 48, shared 256 | k3 KDA 4x32 + SiTU-GLU
-  pesos: weights/gravity.npz (589 kB)
-  aprendo de lo que me cuentas y de tus correcciones
-  /ayuda para todo lo demás · /salir o Ctrl-D para terminar
-» Toma mis notas: /tmp/notas-demo.txt
+$ gravity
+··    ··                  Gravity CLI 0.1.0
+      ██████▓▓      ··    david@Davids-MacBook-Pro
+    ██████████▓▓  ··      660.712 parámetros · 2 capas · ctx 128 · KDA + LatentMoE
+  ████████████▓▓          gravity.npz · 589 kB · backend=numpy (CPU) · 1.832 bpb
+████████████▓▓    ··
+  ██████████▓▓
+    ██████████▓▓    ··
+      ██████▓▓    ··
+··
+
+│ Modo auto: aprende, guarda lo que pasa el examen y se mejora al salir
+│ Cambia con /modo, o arranca con --modo plan · gravity ui abre la ventana
+│ Ctrl+C limpia la línea · Ctrl+D sale
+> Toma mis notas: /tmp/notas-demo.txt
 · me quedo con /tmp/notas-demo.txt
 vale, lo dejamos.
-» /salir
+> /salir
 · aprendido: 2.888 → 1.499 bpb (repaso +0.029)
 ```
 
@@ -425,10 +436,10 @@ Dos detalles de comportamiento:
 
 ## La ventana: `gravity`
 
-Para un ordenador normal. `gravity` (o `gravity ui`) sirve la interfaz en `127.0.0.1:8765` y abre el navegador; en pantalla queda una ventana de chat con el modelo dentro, sin Electron, sin npm y sin nada que instalar más allá de NumPy.
+Para un ordenador normal. `gravity ui` sirve la interfaz en `127.0.0.1:8765` y abre el navegador; en pantalla queda una ventana de chat con el modelo dentro, sin Electron, sin npm y sin nada que instalar más allá de NumPy.
 
 ```console
-$ gravity
+$ gravity ui
 Gravity en http://127.0.0.1:8765/ | backend=numpy (CPU) | modo auto
 Ctrl-C para cerrar.
 ```

@@ -102,30 +102,25 @@ def test_run_con_p_no_imprime_adornos(tmp_path, capsys):
     assert "Gravity —" not in salida      # ni el banner
     assert "/aprender" in salida          # pero el contenido sí
 
-def test_gravity_a_secas_abre_la_ventana_si_hay_pantalla(monkeypatch):
-    from gravity import __main__ as entrada
-    from gravity import ui as modulo_ui
-
-    llamado = {}
-    monkeypatch.setattr(modulo_ui, "hay_pantalla", lambda: True)
-    monkeypatch.setattr(modulo_ui, "main", lambda argv: (llamado.setdefault("ui", argv), 0)[1])
-    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
-    assert entrada.main([]) == 0
-    assert llamado["ui"] == []
-
-
-def test_sin_pantalla_abre_la_sesion_de_texto(monkeypatch):
+def test_gravity_a_secas_abre_la_cli(monkeypatch):
     from gravity import __main__ as entrada
     from gravity import repl as modulo_repl
-    from gravity import ui as modulo_ui
 
     llamado = {}
-    monkeypatch.setattr(modulo_ui, "hay_pantalla", lambda: False)
     monkeypatch.setattr(modulo_repl, "main", lambda argv: (llamado.setdefault("repl", argv), 0)[1])
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("sys.stdout.isatty", lambda: True)
     assert entrada.main([]) == 0
+    assert llamado["repl"] == []
+
+
+def test_la_p_abre_la_sesion_sin_pantalla(monkeypatch):
+    from gravity import __main__ as entrada
+    from gravity import repl as modulo_repl
+
+    llamado = {}
+    monkeypatch.setattr(modulo_repl, "main", lambda argv: (llamado.setdefault("repl", argv), 0)[1])
+    assert entrada.main(["-p"]) == 0
     assert llamado["repl"] == ["-p"]
 
 
