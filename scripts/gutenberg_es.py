@@ -44,6 +44,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--paginas", type=int, default=30, help="páginas de 32 libros de Gutendex")
     ap.add_argument("--out", default=str(RAIZ / "data" / "gutenberg-es"))
+    ap.add_argument("--idioma", default="es", help="es o en")
     args = ap.parse_args(argv)
 
     out = Path(args.out)
@@ -53,7 +54,7 @@ def main(argv=None) -> int:
 
     libros = []
     for pagina in range(1, args.paginas + 1):
-        url = f"https://gutendex.com/books/?languages=es&copyright=false&page={pagina}"
+        url = f"https://gutendex.com/books/?languages={args.idioma}&copyright=false&page={pagina}"
         try:
             with urllib.request.urlopen(url, timeout=60) as r:
                 datos = json.load(r)
