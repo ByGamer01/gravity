@@ -345,3 +345,23 @@ def test_los_pesos_viejos_sin_sesgo_enrutan_igual():
     a, _ = k3.moe_forward(params, "l0.", x, BAL)  # γ en cfg pero sin sesgo: nada cambia
     b, _ = k3.moe_forward(params, "l0.", x, TINY_K3)
     np.testing.assert_array_equal(a, b)
+
+
+def test_reanudar_un_checkpoint_viejo_le_anade_el_equilibrado(tmp_path):
+    from gravity import train
+
+    (tmp_path / "datos").mkdir()
+    (tmp_path / "datos" / "t.txt").write_text("En un lugar de la Mancha. " * 400, "utf-8")
+    viejo = tmp_path / "viejo.npz"
+    comun = ["--data", str(tmp_path / "datos"), "--steps", "3", "--batch", "2", "--ctx", "16",
+             "--d-model", "16", "--n-layer", "1", "--n-head", "2", "--kda-heads", "2",
+             "--kda-dim", "8", "--log-every", "1", "--eval-every", "3", "--val-bytes", "512"]
+    train.main(comun + ["--out", str(viejo), "--moe-balance", "0"])
+    params, cfg, _ = io.load(viejo)
+    assert "l0.route_bias" not in params and not cfg.get("moe_balance")
+
+    nuevo = tmp_path / "nuevo.npz"
+    train.main(comun + ["--out", str(nuevo), "--resume", str(viejo), "--moe-balance", "0.01"])
+    params, cfg, _ = io.load(nuevo)
+    assert cfg["moe_balance"] == 0.01
+    assert params["l0.route_bias"].any()  # nació a cero y ya se ha movido
