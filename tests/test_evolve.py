@@ -61,3 +61,14 @@ def test_cli_rejects_a_round_that_keeps_nothing(tmp_path):
     ])
     assert code == 2
     assert not (tmp_path / "out.npz").exists()
+
+def test_one_round_never_mutates_the_weights_it_was_given():
+    """Una ronda rechazada no debe tocar los pesos con los que empezó."""
+    params = model.init_params(TINY, 0)
+    cfg = dict(TINY)
+    antes = {k: v.copy() for k, v in params.items()}
+    evolve.one_round(
+        params, cfg, ["hola", "que tal"], b"<usuario> hola\n<gravity> hola.\n" * 20,
+        keep_from=-1e9, steps=4, lr=1e-2, batch=2, k=1, seed=0, verbose=False,
+    )
+    assert all(np.array_equal(antes[k], params[k]) for k in antes)

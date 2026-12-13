@@ -360,14 +360,15 @@ tira las malas, las buenas vuelven a ser texto de entrenamiento, y al final el
 modelo tiene que aprobar un examen para que sus pesos nuevos se guarden.
 
 ```console
-$ gravity evolve --weights weights/gravity.npz --rounds 3 --steps 120 --lr 3e-4
-before | guard 0.080 bpb | pass 100% | sure -0.025 nats/byte | fidelity 94%
+$ gravity evolve --weights weights/gravity.npz --rounds 2 --steps 40 --lr 1e-4 --candidates 3 --keep-from -1.8
+before | guard 0.284 bpb | pass 78% | sure -0.331 nats/byte | retention -0.099 | fidelity 76%
 round 1: the model writes, the verifier chooses
-  kept 46/46 replies | pass 100% (100%) | sure -0.012 (-0.025) | guard 0.092 bpb (+0.012) | fidelity 94% (94%) | ACCEPTED
+  kept 35/46 replies | pass 87% (78%) | sure -0.297 (-0.331) | guard 0.280 bpb (-0.004) | retention -0.099 (-0.099) | fidelity 59% (76%) | ACCEPTED
   saved weights/gravity-v2.npz (589 kB)
-round 2: … sure -0.004 (-0.012) | fidelity 94% (94%) | ACCEPTED
-round 3: … sure -0.003 (-0.004) | fidelity 94% (94%) | ACCEPTED
-done: 3/3 rounds kept
+round 2: the model writes, the verifier chooses
+  kept 43/46 replies | pass 80% (87%) | sure -0.234 (-0.297) | guard 0.270 bpb (-0.010) | retention -0.110 (-0.099) | fidelity 53% (59%) | REJECTED
+  weights of this round are discarded
+done: 1/2 rounds kept
 ```
 
 **El verificador** (`gravity/evolve.py`, 40 líneas) rechaza una respuesta si:
@@ -382,26 +383,14 @@ candidatas por pregunta se queda la de mayor log-probabilidad propia.
 |---|---|
 | `pass` | que deje de dar respuestas que pasan el verificador |
 | `sure` | que pierda confianza en lo que escribe |
-| `fidelity` | que olvide los pares que ya sabía, medidos con 15 % reservado |
+| `retention` | que olvide los pares que ya sabía: log-probabilidad media de sus respuestas conocidas, en nats/byte |
 | `guard` bpb | que se estropee su texto de siempre (tolerancia 0,05) |
 
-**Lo que se midió, incluido el fallo.** La primera versión del examen no miraba
-la fidelidad. Con ella, tres rondas agresivas (250 pasos, lr 6e-4) se aceptaron
-una detrás de otra, la confianza subió (-0,025 → -0,001 nats/byte) y la
-fidelidad en sus 118 pares **bajó del 95 % al 93 %**: se auto-confirmaba
-mientras olvidaba un poco. Con la fidelidad dentro del examen, ese mismo bucle
-se rechaza:
+`fidelity` (el tanto por ciento de respuestas conocidas que acierta con el argmax, primeros 20 caracteres) se sigue midiendo y sale en el registro, pero **no decide**: con 17 pares reservados, un par que cambia una letra son 6 puntos, así que rondas inofensivas salían rechazadas. Medido: 20 pasos a `lr 5·10⁻⁵` dejaban la retención idéntica (−0,099 → −0,099) mientras el exacto caía del 76 % al 53 %. La retención no depende de una letra.
 
-```text
-kept 46/46 | sure -0,002 (-0,025) | guard 0,090 bpb (+0,010) | fidelity 88% (94%) | REJECTED
-```
+**Dos fallos que salieron de aquí, y las dos correcciones.** El primero: la primera versión del examen no miraba la fidelidad, y tres rondas agresivas (250 pasos, lr 6e-4) se aceptaron mientras olvidaba un poco (95 % → 93 %). Por eso hay una medida de olvido dentro del examen. El segundo: `one_round` entrena **en el sitio** con AdamW, así que una ronda rechazada seguía contaminando la siguiente —el «weights of this round are discarded» era mentira—; ahora copia antes de entrenar, con test que lo fija.
 
-Las dos rondas agresivas: **0/2 aceptadas**. Con ajustes conservadores (120
-pasos, lr 3e-4): **3/3 aceptadas y la fidelidad se queda en 94 %**. El bucle no
-es magia: es un dial entre cuánto aprende y cuánto olvida, y el examen lo mide.
-
-Cada ronda, aceptada o no, queda en `weights/evolve-log.jsonl` con las cuatro
-medidas y los segundos que tardó.
+Cada ronda, aceptada o no, queda en `weights/evolve-log.jsonl` con las cinco medidas y los segundos que tardó.
 
 **Lo que esto no es.** El modelo no reescribe su propio código ni crece solo.
 Su techo es exactamente el verificador: si el verificador no mira algo, el bucle

@@ -101,6 +101,23 @@ def fidelity(params, cfg, pairs, prefix=20):
     return ok / len(pairs)
 
 
+def retention(params, cfg, pairs):
+    """Mean log-prob (nats/byte) of the known answers: the smooth forgetting check.
+
+    El examen exacto de arriba compara 20 caracteres del argmax: con 17 pares,
+    un par que cambia una letra son 6 puntos y una ronda inofensiva se rechaza.
+    Esto mide lo mismo sin depender de una letra (medido: 20 pasos a 5e-5 dejan
+    la retención igual mientras el exacto salta de 76 % a 53 %).
+    """
+    if not pairs:
+        return float("nan")
+    scores = []
+    for q, a in pairs:
+        prompt = [int(i) for i in encode(CHAT_PROMPT.format(message=q))]
+        scores.append(score_reply(params, cfg, prompt, [int(i) for i in encode(a)]))
+    return float(np.mean(scores))
+
+
 def evaluate_prompts(params, cfg, prompts, k=3, seed=0, temperature=1.0):
     """Fraction of prompts with at least one viable reply, and how sure it is."""
     passes, best = 0, []
@@ -166,6 +183,10 @@ def synthetic_corpus(pairs) -> bytes:
 # one round
 # --------------------------------------------------------------------------- #
 def one_round(params, cfg, prompts, replay, keep_from, steps, lr, batch, k, seed, verbose=True):
+    # Copia defensiva: AdamW actualiza en el sitio, así que sin esto una ronda
+    # rechazada seguía contaminando la siguiente («weights of this round are
+    # discarded» era mentira). Mismo invariante que `learn.aprender`.
+    params = {key: np.array(val, copy=True) for key, val in params.items()}
     rng = np.random.default_rng(seed)
     kept, pass_count = [], 0
     t0 = time.time()
@@ -228,7 +249,7 @@ def main(argv=None):
     ap.add_argument("--keep-from", dest="keep_from", type=float, default=-2.5,
                     help="minimum mean log-prob for a reply to be kept (nats/byte)")
     ap.add_argument("--tolerance", type=float, default=0.05)
-    ap.add_argument("--out", default="weights/gravity-chat-v2.npz")
+    ap.add_argument("--out", default="weights/gravity-v2.npz")
     ap.add_argument("--log", default="weights/evolve-log.jsonl")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args(argv)
@@ -254,8 +275,10 @@ def main(argv=None):
     base_guard = bpb(params, cfg, to_array(replay), n_windows=6)
     base_pass, base_score = evaluate_prompts(params, cfg, prompts, seed=args.seed)
     base_fid = fidelity(params, cfg, exam) if reference else float("nan")
+    base_ret = retention(params, cfg, exam) if reference else float("nan")
     print(f"before | guard {base_guard:.3f} bpb | pass {base_pass:.0%} | "
-          f"sure {base_score:+.3f} nats/byte" + (f" | fidelity {base_fid:.0%}" if reference else ""))
+          f"sure {base_score:+.3f} nats/byte"
+          + (f" | retention {base_ret:+.3f} | fidelity {base_fid:.0%}" if reference else ""))
     log = Path(args.log)
     log.parent.mkdir(parents=True, exist_ok=True)
     out = Path(args.out)
@@ -269,13 +292,14 @@ def main(argv=None):
         guard = bpb(params, cfg, to_array(replay), n_windows=6)
         guard_pass, guard_score = evaluate_prompts(params, cfg, prompts, seed=args.seed)
         guard_fid = fidelity(params, cfg, exam) if reference else float("nan")
+        guard_ret = retention(params, cfg, exam) if reference else float("nan")
         delta = guard - base_guard
         ok = (
             info["kept"] > 0
             and delta <= args.tolerance
             and guard_pass >= base_pass - 0.02
             and guard_score > base_score
-            and (not reference or guard_fid >= base_fid - 0.02)
+            and (not reference or guard_ret >= base_ret - 0.02)
         )
         record = {
             "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -291,13 +315,16 @@ def main(argv=None):
             "sure_after": guard_score,
             "fidelity_before": base_fid,
             "fidelity_after": guard_fid,
+            "retention_before": base_ret,
+            "retention_after": guard_ret,
             "accepted": ok,
             **info,
         }
         history.append(record)
         print(f"  kept {info['kept']}/{len(prompts)} replies | pass {guard_pass:.0%} ({base_pass:.0%}) | "
               f"sure {guard_score:+.3f} ({base_score:+.3f}) | guard {guard:.3f} bpb ({delta:+.3f})"
-              + (f" | fidelity {guard_fid:.0%} ({base_fid:.0%})" if reference else "")
+              + (f" | retention {guard_ret:+.3f} ({base_ret:+.3f})"
+                 f" | fidelity {guard_fid:.0%} ({base_fid:.0%})" if reference else "")
               + f" | {'ACCEPTED' if ok else 'REJECTED'}")
         with log.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -311,7 +338,7 @@ def main(argv=None):
                 **{k: v for k, v in meta.items() if k in ("val_bpb",)},
             })
             base_guard, base_pass, base_score = guard, guard_pass, guard_score
-            base_fid = guard_fid
+            base_fid, base_ret = guard_fid, guard_ret
             args.weights = str(out)
             print(f"  saved {out} ({out.stat().st_size/1024:.0f} kB)")
         else:
