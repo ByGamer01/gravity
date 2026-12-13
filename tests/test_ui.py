@@ -101,3 +101,78 @@ def test_run_con_p_no_imprime_adornos(tmp_path, capsys):
     assert "\x1b[" not in salida          # ni un color
     assert "Gravity —" not in salida      # ni el banner
     assert "/aprender" in salida          # pero el contenido sí
+
+def test_gravity_a_secas_abre_la_ventana_si_hay_pantalla(monkeypatch):
+    from gravity import __main__ as entrada
+    from gravity import ui as modulo_ui
+
+    llamado = {}
+    monkeypatch.setattr(modulo_ui, "hay_pantalla", lambda: True)
+    monkeypatch.setattr(modulo_ui, "main", lambda argv: (llamado.setdefault("ui", argv), 0)[1])
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    assert entrada.main([]) == 0
+    assert llamado["ui"] == []
+
+
+def test_sin_pantalla_abre_la_sesion_de_texto(monkeypatch):
+    from gravity import __main__ as entrada
+    from gravity import repl as modulo_repl
+    from gravity import ui as modulo_ui
+
+    llamado = {}
+    monkeypatch.setattr(modulo_ui, "hay_pantalla", lambda: False)
+    monkeypatch.setattr(modulo_repl, "main", lambda argv: (llamado.setdefault("repl", argv), 0)[1])
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    assert entrada.main([]) == 0
+    assert llamado["repl"] == ["-p"]
+
+
+def test_hay_pantalla_segun_el_sistema(monkeypatch):
+    import sys as sistema
+
+    monkeypatch.setattr(sistema, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    assert ui.hay_pantalla() is False
+    monkeypatch.setenv("DISPLAY", ":0")
+    assert ui.hay_pantalla() is True
+    monkeypatch.setattr(sistema, "platform", "darwin")
+    assert ui.hay_pantalla() is True
+
+def test_si_el_puerto_esta_ocupado_busca_uno_libre(monkeypatch, capsys):
+    llamadas = []
+
+    class ServidorFalso:
+        server_address = ("127.0.0.1", 4242)
+
+        def serve_forever(self):
+            raise KeyboardInterrupt
+
+        def shutdown(self):
+            pass
+
+        def server_close(self):
+            pass
+
+    class SesionFalsa:
+        modo = type("M", (), {"nombre": "auto"})()
+
+    class InterfazFalsa:
+        sesion = SesionFalsa()
+
+        def cerrar(self):
+            pass
+
+    def crear(host, puerto, **kwargs):
+        llamadas.append(puerto)
+        if len(llamadas) == 1:
+            raise OSError(48, "Address already in use")
+        return ServidorFalso(), InterfazFalsa()
+
+    monkeypatch.setattr(ui, "crear_servidor", crear)
+    monkeypatch.setattr(ui.webbrowser, "open", lambda url: True)
+    assert ui.main(["--puerto", "8765"]) == 0
+    assert llamadas == [8765, 0]
+    assert "ocupado" in capsys.readouterr().out

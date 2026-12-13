@@ -29,7 +29,16 @@ from .io import describe
 from .modos import MODOS, Modo, resolver
 from .repl import Sesion
 
-PUERTO = 8777
+PUERTO = 8765
+
+
+def hay_pantalla() -> bool:
+    """¿Hay una pantalla donde abrir el navegador? En una Raspberry por SSH, no."""
+    import os
+
+    if sys.platform == "darwin" or sys.platform.startswith("win"):
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 INDICE = """<!doctype html>
 <html lang="es">
@@ -282,7 +291,17 @@ def main(argv=None) -> int:
             print(f"no conozco el modo «{args.modo}»")
             return 2
 
-    servidor, interfaz = crear_servidor(args.host, args.puerto, weights=args.weights, modo=modo)
+    try:
+        servidor, interfaz = crear_servidor(args.host, args.puerto, weights=args.weights,
+                                            modo=modo)
+    except OSError as exc:
+        # Otro programa en esa máquina puede tener el puerto: se busca uno libre
+        # en vez de morir con un traceback delante de quien solo quería hablar.
+        if args.puerto and getattr(exc, "errno", None) in (48, 98):
+            print(f"el puerto {args.puerto} está ocupado; uso uno libre", flush=True)
+            servidor, interfaz = crear_servidor(args.host, 0, weights=args.weights, modo=modo)
+        else:
+            raise
     url = f"http://{args.host}:{servidor.server_address[1]}/"
     print(f"Gravity en {url} | {describe_backend()} | modo {interfaz.sesion.modo.nombre}", flush=True)
     print("Ctrl-C para cerrar.", flush=True)

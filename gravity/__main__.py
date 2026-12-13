@@ -9,9 +9,10 @@ import sys
 
 USAGE = """gravity — una IA local muy pequeña
 
-  python -m gravity                     abrir la CLI: hablar, aprender, corregir
-  python -m gravity -p                  lo mismo sin pantalla (Raspberry, SSH, sin TTY)
-  python -m gravity ui                  abrir la interfaz gráfica en el navegador
+  gravity                               abrir la ventana (interfaz gráfica)
+  gravity -p                            sin pantalla: solo texto (Raspberry, SSH)
+  gravity cli                           la sesión de terminal, con colores y comandos
+  gravity "Hola"                        una respuesta y salir
   python -m gravity "Hola"              una respuesta y salir (weights/gravity.npz)
   python -m gravity train --help         entrenar desde cero
   python -m gravity eval --help          medir bits por byte
@@ -63,12 +64,19 @@ def main(argv=None):
         from .repl import main as run
 
         return run(argv) or 0
-    # `gravity` a secas, con una terminal delante, abre la CLI; si la entrada
-    # viene de una tubería se sigue comportando como antes (una pasada y fuera).
-    if not argv and sys.stdin.isatty() and sys.stdout.isatty():
+    # `-t` / `--texto`: la sesión de terminal aunque haya pantalla.
+    if argv and argv[0] in ("-t", "--texto"):
         from .repl import main as run
 
-        return run([]) or 0
+        return run(argv[1:]) or 0
+    # `gravity` a secas: si hay pantalla, la ventana; si no, texto pelado.
+    if not argv and sys.stdin.isatty() and sys.stdout.isatty():
+        from .ui import hay_pantalla, main as run_ui
+        from .repl import main as run_repl
+
+        if hay_pantalla():
+            return run_ui([]) or 0
+        return run_repl(["-p"]) or 0
     cmd = argv[0] if argv and argv[0] in COMMANDS else "sample"
     rest = argv[1:] if argv and argv[0] in COMMANDS else argv
     if cmd == "cli":

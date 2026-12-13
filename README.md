@@ -246,7 +246,9 @@ también funciona desde fuera, porque el paquete real gana a la carpeta.
 ## Uso
 
 ```bash
-python -m gravity                             # abrir la CLI: hablar, /aprender, /corregir
+python -m gravity                             # abrir la ventana (interfaz gráfica)
+python -m gravity cli                         # la sesión de terminal
+python -m gravity -p                          # sin pantalla: solo texto (Raspberry)
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
 python -m gravity --chat "hola"              # una respuesta en formato conversación y salir
 python -m gravity info                       # qué hay dentro del checkpoint
@@ -329,12 +331,12 @@ Cada intento, aceptado o rechazado, queda en `weights/learn-log.jsonl` con las m
 
 Esto **no** es un modelo que se mejora a sí mismo sin ti. Es aprendizaje supervisado con una red de seguridad, que es lo único que se puede prometer sin mentir.
 
-## La CLI: `gravity` a secas
+## El terminal: `gravity cli` y `gravity -p`
 
-Con el paquete instalado, escribir `gravity` abre una sesión (igual que `claude` abre la suya). Si no hay terminal delante —una tubería, un script—, hace una sola respuesta y se cierra, así que nada de lo que ya funcionaba cambia.
+Escribir `gravity` abre la ventana; `gravity cli` abre la sesión de terminal que hay debajo (la misma que `claude` abre en su sitio), y `gravity -p` la abre sin pantalla. Si no hay terminal delante —una tubería, un script—, hace una sola respuesta y se cierra, así que nada de lo que ya funcionaba cambia.
 
 ```console
-$ gravity
+$ gravity cli
 Gravity — d_model=128 layers=2 heads=4 ctx=128 params=660,712 | moe 8 experts, top-2, latent 48, shared 256 | k3 KDA 4x32 + SiTU-GLU
   pesos: weights/gravity.npz (589 kB)
   aprendo de lo que me cuentas y de tus correcciones
@@ -421,13 +423,13 @@ Dos detalles de comportamiento:
 - **Ctrl-C vacía la línea, no cierra la sesión**; Ctrl-D o `/salir` sí. El historial se guarda en `~/.gravity/historial` (`$GRAVITY_HOME` para moverlo).
 - **La sesión no recarga sola.** Si entrenas desde otra terminal, `/modelo` seguirá enseñando los pesos viejos hasta que vuelvas a abrir.
 
-## La ventana: `gravity ui`
+## La ventana: `gravity`
 
-Para un ordenador normal. `gravity ui` sirve la interfaz en `127.0.0.1:8777` y abre el navegador; en pantalla queda una ventana de chat con el modelo dentro, sin Electron, sin npm y sin nada que instalar más allá de NumPy.
+Para un ordenador normal. `gravity` (o `gravity ui`) sirve la interfaz en `127.0.0.1:8765` y abre el navegador; en pantalla queda una ventana de chat con el modelo dentro, sin Electron, sin npm y sin nada que instalar más allá de NumPy.
 
 ```console
-$ gravity ui
-Gravity en http://127.0.0.1:8777/ | backend=numpy (CPU) | modo auto
+$ gravity
+Gravity en http://127.0.0.1:8765/ | backend=numpy (CPU) | modo auto
 Ctrl-C para cerrar.
 ```
 
