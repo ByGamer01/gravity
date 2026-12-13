@@ -420,6 +420,32 @@ El modelo sigue llamándose **Gravity**, aquí y en todas partes: lo que cambia 
 
 Los gradientes de las tres piezas están escritos a mano y comprobados contra diferencias finitas en float64, pieza por pieza y en el modelo entero ([`tests/test_k3.py`](tests/test_k3.py), 13 tests). No es una promesa: si la backward estuviera mal, esos tests no pasan.
 
+### ¿En qué está escrito Kimi K3?
+
+El modelo en sí **no está escrito en ningún lenguaje**: los pesos son números. Lo que se escribe es el código que lo entrena y el que lo sirve, y ahí Moonshot no esconde las cartas: sus repositorios públicos dicen bastante.
+
+| Repositorio | Qué es | Lenguajes (bytes) |
+|---|---|---|
+| [`MoonshotAI/MoonEP`](https://github.com/MoonshotAI/MoonEP) | *expert parallelism* con expertos redundantes (MIT) | **Python 513 kB**, CUDA 25 kB |
+| [`kvcache-ai/Mooncake`](https://github.com/kvcache-ai/Mooncake) | su plataforma de servicio centrada en la caché KV | **C++ 29 MB**, Rust 8 MB, Python 5,4 MB, CUDA 0,75 MB, Go, C, Shell |
+| [`MoonshotAI/Kimi-Dev`](https://github.com/MoonshotAI/Kimi-Dev) | su modelo de código | **Python 296 kB** |
+| [`MoonshotAI/MoBA`](https://github.com/MoonshotAI/MoBA) | atención por bloques para contexto largo | **Python 29 kB** |
+| [`MoonshotAI/Kimi-K3`](https://github.com/MoonshotAI/Kimi-K3) | la ficha de K3 | **sin código**: 1,4 MB de documentación |
+
+La foto es la de casi todo el mundo que entrena modelos grandes: **Python** para la investigación y el bucle de entrenamiento, **CUDA/C++** para los *kernels* que de verdad hacen la multiplicación (en MoonEP es un 5 % del código y el 90 % del trabajo), **Rust y C++** para el motor de inferencia que sirve a millones de usuarios, y Shell, CMake o Go como pegamento de compilación y herramientas. Nada de "Kimi está hecho en Shell": Shell aparece en los scripts de compilación de Mooncake y poco más.
+
+La consecuencia para Gravity: el código de K3 **no está publicado** (su repo es documentación), así que lo que hay aquí está escrito desde el informe técnico, no copiado — y está comprobado con diferencias finitas, que es la única forma honesta de decir "esto hace lo mismo".
+
+### Qué pesos usan qué bloque
+
+| Checkpoint | Bloque | Cuándo usarlo |
+|---|---|---|
+| `gravity.npz` | denso (atención con softmax, GELU) | por defecto: el más rápido y el que gasta menos |
+| `gravity-chat.npz` | denso, continuado en diálogo | `--chat` |
+| `gravity-kda.npz` | **KDA + LatentMoE + SiTU-GLU** (la arquitectura de K3) | para experimentar con contexto largo |
+| `gravity-kda-chat.npz` | KDA, continuado en diálogo | conversación con la arquitectura de K3 |
+| `gravity-moe.npz` | denso con MoE latente (experimento) | comparar |
+
 ### La regla delta, y el detalle que la rompe
 
 ```
