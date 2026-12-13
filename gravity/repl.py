@@ -21,6 +21,7 @@ from .modos import MODOS
 from .data import read_bytes
 from .io import describe, load, resolve_weights, save
 from .sample import BOT_MARK, USER_MARK
+from .tareas import interpretar
 from .tokenizer import decode, encode
 
 AYUDA = """comandos
@@ -37,7 +38,10 @@ AYUDA = """comandos
   /limpiar                   borrar la pantalla
   /salir                     terminar (o Ctrl-D)
 
-Lo que no empieza por "/" se le manda al modelo."""
+Recordatorios, sin comandos: «recuérdame en 10 minutos que…», «temporizador de
+5 minutos», «avísame a las 18:30 de…», «qué tengo pendiente», «borra los recordatorios».
+
+Lo demás que no empieza por "/" se le manda al modelo."""
 
 SALIR = {"salir", "quit", "q", "exit"}
 INTERACTIVO = "interactivo"
@@ -65,7 +69,7 @@ class Sesion:
     def __init__(self, weights=None, out=None, err=None, temperature=0.7, top_k=40,
                  max_tokens=200, seed=None, stats=True, color=None,
                  auto=True, hilo=True, umbral=None, pasos=None, evolve_al_salir=True,
-                 modo=None, preguntable=False, plano=False):
+                 modo=None, preguntable=False, plano=False, alarmas_en_cola=False):
         self.weights = str(resolve_weights(weights))
         self.params, self.cfg, self.meta = load(self.weights)
         self.out = out if out is not None else sys.stdout
@@ -99,9 +103,24 @@ class Sesion:
                 modo=self.modo, confirmar=self._confirmar,
             )
 
+        # Recordatorios y temporizadores: reglas fijas, no el modelo (ver tareas.py).
+        from .tareas import Agenda, Reloj
+
+        self.alarmas_en_cola = alarmas_en_cola
+        self.alarmas: list[str] = []
+        self.agenda = Agenda()
+        self.reloj = Reloj(self.agenda, self._alarma)
+
     # ------------------------------------------------------------------ #
     # lo que hace solo
     # ------------------------------------------------------------------ #
+    def _alarma(self, texto: str) -> None:
+        """Un recordatorio que vence: en la terminal sale ya; en la ventana, en cola."""
+        if self.alarmas_en_cola:
+            self.alarmas.append(texto)
+        else:
+            self.echo(("\a" if self.color else "") + f"\n{texto}")
+
     def _aviso(self, texto: str) -> None:
         """Los avisos del piloto automático salen al principio del turno siguiente."""
         self._avisos.append(texto)
@@ -178,6 +197,10 @@ class Sesion:
     # ------------------------------------------------------------------ #
     def preguntar(self, mensaje: str) -> str:
         self._volcar_avisos()
+        hecho = self.agenda.atender(mensaje)
+        if hecho is not None:
+            self.echo(hecho)
+            return hecho
         self._ultima_pregunta = mensaje.strip()
         prompt = f"{USER_MARK} {mensaje.strip()}\n{BOT_MARK} "
         ids = [int(i) for i in encode(prompt)]
@@ -217,6 +240,7 @@ class Sesion:
 
     def cerrar(self) -> None:
         """Cierra la sesión: termina la pasada en curso y deja la automejora lanzada."""
+        self.reloj.parar()
         if self.auto is not None:
             self.auto.cerrar()
             self._volcar_avisos()
@@ -236,6 +260,10 @@ class Sesion:
             # Una palabra suelta que es un modo cambia de modo; el resto, al modelo.
             if texto.lower() in MODOS:
                 self.cambiar_modo(texto.lower())
+                return "seguir"
+            if interpretar(texto) is not None:
+                # Una orden para la agenda no es texto para aprender ni una corrección.
+                self.preguntar(texto)
                 return "seguir"
             if self.auto is not None:
                 # Corregirle es la señal más limpia que hay: se apunta sola.

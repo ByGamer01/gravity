@@ -248,6 +248,7 @@ también funciona desde fuera, porque el paquete real gana a la carpeta.
 ```bash
 python -m gravity                             # abrir la CLI (logo, modelo y `>`)
 python -m gravity ui                          # la ventana, en el navegador
+python -m gravity ui --movil                  # la misma ventana, para el móvil (con clave)
 python -m gravity -p                          # sin pantalla: solo texto (Raspberry)
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
 python -m gravity --chat "hola"              # una respuesta en formato conversación y salir
@@ -451,11 +452,45 @@ La ventana es una sola página (`gravity/ui.py`, HTML, CSS y JS embebidos, ~350 
 - **cabecera técnica**: parámetros del modelo, `val_bpb` y el backend que está trabajando, para que se vea si va por CPU o por GPU;
 - **avisos** de lo que hace sola (`· aprendido: …`) entre turnos.
 
-La API que usa la página son tres rutas: `GET /api/estado`, `POST /api/chat` y `POST /api/modo`, sobre `http.server`. Nada de red hacia fuera: escucha en `127.0.0.1` y solo responde a tu máquina.
+La API que usa la página son cuatro rutas: `GET /api/estado`, `GET /api/avisos` (los recordatorios vencidos), `POST /api/chat` y `POST /api/modo`, sobre `http.server`. Nada de red hacia fuera: por defecto escucha en `127.0.0.1` y solo responde a tu máquina.
 
 **Sobre la inferencia gráfica**, sin adornos: el motor es NumPy y hay un backend CuPy que usa la GPU NVIDIA si está (`GRAVITY_BACKEND=cupy`, con CUDA instalado); en ese caso la cabecera dice `backend=cupy (NVIDIA GPU)`. En un Mac con Apple Silicon no hay camino de GPU en este proyecto — NumPy corre en CPU y así se queda: 42 MB y ~1.600 B/s medidos. Prometer Metal o Vulkan aquí sería vender lo que no está.
 
-Si la máquina no tiene pantalla —una Raspberry sirviendo a otra— `gravity ui -p` levanta el servidor sin abrir el navegador y deja la URL impresa para que la abras desde otro sitio.
+`gravity ui -p` levanta el servidor sin abrir el navegador. Ojo: sigue escuchando solo en `127.0.0.1`, así que desde otro aparato no se ve. Para eso está `--movil`.
+
+### Desde el móvil: `gravity ui --movil`
+
+La Raspberry (o el portátil) se queda en casa y tú hablas con Gravity desde el teléfono, en la misma wifi:
+
+```console
+$ gravity ui --movil -p
+Gravity en http://127.0.0.1:8765/?k=EA-hHTEHQ5j0 | backend=numpy (CPU) | modo auto
+Desde el móvil (misma wifi): http://192.168.1.235:8765/?k=EA-hHTEHQ5j0
+```
+
+Abres la segunda URL en el navegador del móvil y es la misma ventana, adaptada a pantalla pequeña. La clave (`?k=…`) se inventa en cada arranque, o la fijas con `--clave`, y la página la manda en cada llamada (`X-Gravity-Clave`). **Sin clave no hay respuesta**: la API devuelve 401. Y no hay forma de abrirla a la red sin clave, porque en `auto` Gravity aprende de lo que le escriben y guarda los pesos: cualquiera en tu wifi podría reentrenarlo. `crear_servidor` se niega a escuchar fuera de `127.0.0.1` si no hay clave, y `--host 0.0.0.0` a secas también se inventa una.
+
+Cuánto pesa abierto: **52 MB de RAM de pico** el servidor de la ventana con el móvil conversando y un temporizador puesto, y **47 MB** la CLI con el autopiloto y el reloj de recordatorios (`/usr/bin/time -l` en el MacBook, ARM64 como una Pi 4/5). Es el mismo orden que el modelo solo: en una Raspberry de 1 GB sobra casi todo. No está medido en una Pi física.
+
+Lo que no hace, a propósito: no sale de tu red (nada de túneles ni servidores ajenos) y no va cifrado: es HTTP en la wifi de casa. Para usarlo desde fuera, ponlo detrás de tu VPN (WireGuard o Tailscale) en vez de abrir el puerto en el router.
+
+### Recordatorios y temporizadores
+
+Lo útil de un compañero de escritorio, en la CLI, en la ventana y en el móvil, sin comandos:
+
+```console
+> recuérdame en 10 minutos que saque la ropa
+hecho: te aviso a las 19:13 (en 10 min): saque la ropa
+> pon un temporizador de 30 segundos
+hecho: te aviso a las 19:03 (en 30 s): temporizador de 30 segundos
+> qué tengo pendiente
+- en 30 s: temporizador de 30 segundos
+- en 10 min: saque la ropa
+```
+
+También vale «avísame a las 18:30 de llamar a Ana» (si la hora ya pasó, es mañana), «en media hora», «en un minuto» y «borra los recordatorios». Cuando vence, en la terminal sale `⏰ saque la ropa` al momento, y la ventana (o el móvil) lo enseña como un mensaje y hace vibrar el teléfono si el navegador lo permite.
+
+**Esto no lo decide el modelo.** 660 k parámetros no entienden órdenes de forma fiable, así que son reglas fijas en español ([`gravity/tareas.py`](gravity/tareas.py)) que se miran antes de llamar a la red; si la frase no encaja, va al modelo como siempre. Tampoco se aprenden como texto ni cuentan como corrección. Se guardan en `~/.gravity/tareas.json`: sobreviven a cerrar la sesión, y lo que venció con todo apagado salta al volver a abrir.
 
 ## Conversar: `--chat`
 
@@ -567,6 +602,26 @@ Lo que **no** está medido es que mejore: la restricción de Birkhoff sirve para
 python -m gravity train --hyper 4 --data data/seed   # corrientes de V4
 python -m gravity info                              # dice si el checkpoint las tiene
 ```
+
+### Y de DeepSeek V3: repartir el trabajo entre expertos sin pérdida auxiliar
+
+Un MoE tiende a enamorarse de unos pocos expertos: el router manda casi todo a dos o tres y el resto se queda sin aprender. Lo habitual es sumar una pérdida auxiliar que castigue el desequilibrio, pero esa pérdida tira del modelo en otra dirección que la de predecir bien. DeepSeek V3 lo hace sin ella, y es lo que usa ahora el MoE latente de Gravity:
+
+- cada experto tiene un **sesgo** que se suma a los logits del router **solo para elegir** el top-k; el peso con que entra cada experto sale de los logits sin sesgo;
+- tras cada paso de entrenamiento, el sesgo se mueve `γ·sign(carga media − carga del experto)`: el que trabaja poco sube un poco, el que va sobrecargado baja.
+
+No hay término nuevo en la pérdida, el gradiente no cambia (el sesgo tiene gradiente cero y es 1-D, así que AdamW no lo toca) y los tests de gradientes en float64 siguen pasando con él encendido. Está en `moe_forward`/`moe_backward` de [`gravity/k3.py`](gravity/k3.py); `gravity train` lo enciende por defecto con `--moe-balance 0.01` (`0` para apagarlo).
+
+Medido con [`scripts/medir_equilibrio.py`](scripts/medir_equilibrio.py): dos Gravity iguales (d_model 64, 2 capas, 8 expertos top-2), 1.500 pasos de Quijote, evaluados en el 10 % final que no ven. «Desequilibrio» es la carga del experto más usado entre la media (1,0 = reparto perfecto):
+
+| γ | desequilibrio (semilla 0) | bits/byte | desequilibrio (semilla 1) | bits/byte |
+|---|---|---|---|---|
+| 0 (sin equilibrado) | 2,04 | 2,283 | 1,51 | 2,267 |
+| 0,001 | 1,09 | 2,248 | | |
+| **0,01** | **1,09** | 2,234 | **1,07** | 2,286 |
+| 0,03 | 1,10 | 2,262 | | |
+
+Reparte casi perfecto de forma fiable; la calidad queda igual **dentro del ruido** (mejora con una semilla y empeora con la otra, ±0,02 bits/byte). A este tamaño no hace el modelo más rápido —con top-2 el trabajo total es el mismo—: lo que compra es que ningún experto se quede muerto cuando Gravity crezca. El `weights/gravity.npz` del repo se entrenó antes y no lleva sesgo: enruta exactamente igual que antes.
 
 ### ¿En qué está escrito Kimi K3?
 
@@ -687,6 +742,7 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Pytho
 
 - [x] **KDA / atención lineal al estilo K3** — hecho y es el único bloque del modelo; falta probarlo con contexto largo, que es donde gana
 - [ ] Subir el contexto a 1–4 kB con KDA: ahí su estado constante sí paga
+- [x] Equilibrado de expertos sin pérdida auxiliar (DeepSeek V3): reparte 2,04 → 1,09, calidad igual; falta reentrenar `weights/gravity.npz` con él
 - [ ] mHC (DeepSeek V4) con 8–12 capas: medir si la restricción de Birkhoff cambia algo (hoy son 2 capas, no hay nada que atar)
 - [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
 - [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)

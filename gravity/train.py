@@ -71,6 +71,8 @@ def build_cfg(args) -> dict:
             cfg["hc_iters"] = 6
         if cfg["kda_heads"] * cfg["kda_dim"] != cfg["d_model"]:
             raise SystemExit("--kda-heads * --kda-dim must equal --d-model")
+    if args.moe_balance and cfg.get("moe"):
+        cfg["moe_balance"] = args.moe_balance
     if cfg["d_model"] % cfg["n_head"]:
         raise SystemExit("--d-model must be divisible by --n-head")
     return cfg
@@ -205,6 +207,8 @@ def main(argv=None):
     moe.add_argument("--d-latent", dest="d_latent", type=int, default=48)
     moe.add_argument("--d-ff-expert", dest="d_ff_expert", type=int, default=96)
     moe.add_argument("--d-ff-shared", dest="d_ff_shared", type=int, default=256)
+    moe.add_argument("--moe-balance", dest="moe_balance", type=float, default=0.01,
+                     help="γ del equilibrado sin pérdida auxiliar de DeepSeek V3 (0 = apagado)")
     ap.add_argument("--arch", choices=["k3", "gpt"], default="k3",
                     help="k3 (por defecto) = el bloque de Gravity: KDA + latent MoE + SiTU-GLU; "
                          "gpt = el bloque denso antiguo, se queda por compatibilidad")

@@ -3,6 +3,7 @@
     python -m gravity ui                 # abre http://127.0.0.1:8777
     python -m gravity ui -p              # servidor sin abrir el navegador
     python -m gravity ui --puerto 9000 --modo plan
+    python -m gravity ui --movil         # para el móvil: red de casa + clave en la URL
 
 Todo con la biblioteca estándar (`http.server`): la página es un fichero HTML
 con su CSS y su JS embebidos, así que no hay npm, ni build, ni dependencias.
@@ -120,8 +121,21 @@ function aviso(texto) {
   hilo.appendChild(d);
 }
 
+// La clave llega en la URL (?k=…) desde el móvil; se manda en cada llamada.
+const CLAVE = new URLSearchParams(location.search).get('k') || '';
+function api(ruta, datos) {
+  const op = {headers: {'X-Gravity-Clave': CLAVE}};
+  if (datos !== undefined) {
+    op.method = 'POST';
+    op.headers['Content-Type'] = 'application/json';
+    op.body = JSON.stringify(datos);
+  }
+  return fetch(ruta, op);
+}
+
 async function estado() {
-  const r = await fetch('/api/estado');
+  const r = await api('/api/estado');
+  if (r.status === 401) { pista.textContent = 'falta la clave: abre la URL completa que muestra Gravity'; return {}; }
   const d = await r.json();
   document.getElementById('modelo').textContent = d.modelo;
   document.getElementById('backend').textContent = d.backend + (d.bpb ? ' · ' + d.bpb.toFixed(3) + ' bpb' : '');
@@ -137,8 +151,7 @@ async function estado() {
 }
 
 selector.addEventListener('change', async () => {
-  await fetch('/api/modo', {method:'POST', headers:{'Content-Type':'application/json'},
-                            body: JSON.stringify({modo: selector.value})});
+  await api('/api/modo', {modo: selector.value});
   estado();
 });
 
@@ -151,8 +164,7 @@ document.getElementById('formulario').addEventListener('submit', async (e) => {
   boton.disabled = true;
   const esperando = burbuja('…', 'el');
   try {
-    const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
-                                        body: JSON.stringify({mensaje})});
+    const r = await api('/api/chat', {mensaje});
     const d = await r.json();
     esperando.textContent = d.respuesta || '(no ha dicho nada)';
     for (const a of d.avisos || []) aviso(a);
@@ -168,6 +180,19 @@ caja.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('formulario').requestSubmit(); }
 });
 
+// Recordatorios: la página pregunta cada pocos segundos si ha vencido alguno.
+setInterval(async () => {
+  try {
+    const d = await (await api('/api/avisos')).json();
+    for (const a of d.avisos || []) {
+      burbuja(a, 'el');
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      document.title = '⏰ Gravity';
+      setTimeout(() => { document.title = 'Gravity'; }, 8000);
+    }
+  } catch (err) { /* sin conexión: se reintenta en el siguiente tic */ }
+}, 3000);
+
 estado().then(() => caja.focus());
 </script>
 </html>
@@ -179,7 +204,7 @@ class Interfaz:
 
     def __init__(self, weights=None, modo=None, salida=None):
         self.sesion = Sesion(weights, auto=True, hilo=True, modo=modo, preguntable=False,
-                             plano=True, out=salida or io.StringIO())
+                             plano=True, out=salida or io.StringIO(), alarmas_en_cola=True)
         self.candado = threading.Lock()
 
     # ------------------------------------------------------------------ #
@@ -213,13 +238,51 @@ class Interfaz:
                 self.sesion.out = anterior
         return {"respuesta": respuesta, "avisos": avisos, "modo": self.sesion.modo.nombre}
 
+    def avisos(self) -> dict:
+        """Los recordatorios que han vencido desde la última vez que preguntó la página."""
+        pendientes = []
+        while self.sesion.alarmas:  # pop a pop: el reloj puede añadir mientras tanto
+            pendientes.append(self.sesion.alarmas.pop(0))
+        return {"avisos": pendientes}
+
     def cerrar(self) -> None:
         self.sesion.cerrar()
 
 
-def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, **kwargs):
-    """Devuelve (servidor, interfaz). Con `puerto=0` el sistema elige uno libre."""
+LOCALES = ("127.0.0.1", "localhost", "::1")
+
+
+def ip_local() -> str:
+    """La IP de este equipo en la red de casa, la que el móvil puede abrir."""
+    import socket
+
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))  # UDP sin enviar nada: solo elige la interfaz
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | None = None,
+                   **kwargs):
+    """Devuelve (servidor, interfaz). Con `puerto=0` el sistema elige uno libre.
+
+    Fuera de 127.0.0.1 la clave es obligatoria: en `auto` la sesión aprende de lo
+    que le escriben y guarda el checkpoint, y eso no se le abre a toda la red.
+    """
+    import hmac
+
+    if host not in LOCALES and not clave:
+        raise ValueError("escuchar fuera de este equipo exige una clave")
     interfaz = Interfaz(**kwargs)
+
+    def autorizado(cabeceras) -> bool:
+        if not clave:
+            return True
+        return hmac.compare_digest(cabeceras.get("X-Gravity-Clave", ""), clave)
 
     class Manejador(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -247,14 +310,21 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, **kwargs):
             ruta = self.path.split("?")[0]
             if ruta in ("/", "/index.html"):
                 return self._html()
+            if not autorizado(self.headers):
+                return self._json({"error": "falta la clave"}, 401)
             if ruta == "/api/estado":
                 return self._json(interfaz.estado())
+            if ruta == "/api/avisos":
+                return self._json(interfaz.avisos())
             return self._json({"error": "no existe"}, 404)
 
         def do_POST(self):  # noqa: N802
             ruta = self.path.split("?")[0]
             largo = int(self.headers.get("Content-Length") or 0)
             crudo = self.rfile.read(largo) if largo else b"{}"
+            # Después de leer el cuerpo: si no, se quedaría en la conexión keep-alive.
+            if not autorizado(self.headers):
+                return self._json({"error": "falta la clave"}, 401)
             try:
                 datos = json.loads(crudo or b"{}")
             except ValueError:
@@ -279,9 +349,19 @@ def main(argv=None) -> int:
     ap.add_argument("--modo", default=None)
     ap.add_argument("--puerto", type=int, default=PUERTO)
     ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--movil", action="store_true",
+                    help="abrir a la red de casa para usarlo desde el móvil (con clave)")
+    ap.add_argument("--clave", default=None,
+                    help="clave de acceso; fuera de 127.0.0.1 se inventa una si no la das")
     ap.add_argument("-p", "--sin-navegador", dest="navegador", action="store_false",
                     help="no abrir el navegador (servidor a secas)")
     args = ap.parse_args(argv)
+    if args.movil and args.host in LOCALES:
+        args.host = "0.0.0.0"
+    if args.host not in LOCALES and not args.clave:
+        import secrets
+
+        args.clave = secrets.token_urlsafe(9)
 
     modo = None
     if args.modo:
@@ -292,18 +372,24 @@ def main(argv=None) -> int:
             return 2
 
     try:
-        servidor, interfaz = crear_servidor(args.host, args.puerto, weights=args.weights,
-                                            modo=modo)
+        servidor, interfaz = crear_servidor(args.host, args.puerto, clave=args.clave,
+                                            weights=args.weights, modo=modo)
     except OSError as exc:
         # Otro programa en esa máquina puede tener el puerto: se busca uno libre
         # en vez de morir con un traceback delante de quien solo quería hablar.
         if args.puerto and getattr(exc, "errno", None) in (48, 98):
             print(f"el puerto {args.puerto} está ocupado; uso uno libre", flush=True)
-            servidor, interfaz = crear_servidor(args.host, 0, weights=args.weights, modo=modo)
+            servidor, interfaz = crear_servidor(args.host, 0, clave=args.clave,
+                                                weights=args.weights, modo=modo)
         else:
             raise
-    url = f"http://{args.host}:{servidor.server_address[1]}/"
+    puerto = servidor.server_address[1]
+    sufijo = f"?k={args.clave}" if args.clave else ""
+    url = f"http://127.0.0.1:{puerto}/{sufijo}" if args.host == "0.0.0.0" else \
+        f"http://{args.host}:{puerto}/{sufijo}"
     print(f"Gravity en {url} | {describe_backend()} | modo {interfaz.sesion.modo.nombre}", flush=True)
+    if args.host == "0.0.0.0":
+        print(f"Desde el móvil (misma wifi): http://{ip_local()}:{puerto}/{sufijo}", flush=True)
     print("Ctrl-C para cerrar.", flush=True)
     if args.navegador and hay_pantalla():
         try:
