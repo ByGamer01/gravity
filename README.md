@@ -356,6 +356,40 @@ Ese ejemplo es el de verdad, medido: el modelo saca la ruta del mensaje, la lee 
 
 La conversación no se corta: la pasada va en un hilo y sus avisos (`· aprendido: …`) salen al principio del turno siguiente. Para desactivarlo: `--no-auto` (modo de siempre), `--sin-automejora`, `--auto-pasos N`, `--auto-umbral bytes`, o `GRAVITY_AUTO_EVOLVE=0`.
 
+### Modos: cuánto hace sin preguntarte
+
+Igual que un agente con permisos, pero sobre lo único que Gravity puede tocar: sus propios pesos, sus correcciones y su shell.
+
+| Modo | Aprende | Guarda el checkpoint | Automejora al salir | Ejecuta `!comando` |
+|---|---|---|---|---|
+| `auto` (por defecto) | sí, al pasar ~1,5 kB | si el examen acepta | con 4+ turnos | sí |
+| `preguntar` | sí | pregunta antes | pregunta antes | pregunta antes |
+| `plan` | no; dice qué aprendería | no | no | no |
+| `lectura` | no | no | no | no |
+| `bypass` | sí, con cada mensaje | en cuanto el examen acepta | siempre | sí, sin preguntar |
+
+```console
+» /modo
+modo auto: aprende, guarda lo que pasa el examen y se mejora al salir
+ → auto       aprende, guarda lo que pasa el examen y se mejora al salir
+   preguntar  igual que auto, pero pregunta antes de escribir o ejecutar
+   plan       no toca nada: dice lo que haría
+   lectura    solo hablar: ni escribe ni ejecuta
+   bypass     sin preguntas y sin umbral: aplica todo lo que calcula
+» /modo plan
+modo plan: no toca nada: dice lo que haría
+» !echo no debería salir
+el modo plan no ejecuta comandos; /modo auto para permitirlo
+» no, es soy Gravity
+· apuntaría: «quien eres» → «soy Gravity» (en plan no se escribe)
+```
+
+El modo se recuerda entre sesiones en `~/.gravity/ajustes.json`; `--modo plan` (o `preguntar`, `lectura`, `bypass`) arranca con otro sin tocar lo guardado, y los atajos `/plan`, `/auto`, `/bypass`, `/lectura` y `/preguntar` cambian sobre la marcha.
+
+**`!comando`** ejecuta una orden en tu shell (`!ls`, `!pytest -q`) y pega la salida; el modelo no la escribe nunca, la escribes tú. En `plan` y `lectura` está cerrado, en `preguntar` pregunta y en `auto`/`bypass` pasa. Ojo con `bypass`: ahí no hay red.
+
+Ningún modo salta el examen de olvido: `bypass` decide **cuándo** se intenta aprender, no **si** lo aprendido vale. Si el repaso empeora más de 0,05 bits/byte, no se guarda ni en `bypass`.
+
 ### Los comandos siguen ahí
 
 Para cuando quieras decidir tú, no para lo del día a día:

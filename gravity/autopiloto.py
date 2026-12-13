@@ -50,7 +50,7 @@ def limpiar_correccion(texto: str) -> str:
         "", texto or "", flags=re.IGNORECASE,
     )
     # «no, es que soy Gravity» → «soy Gravity»: también se cae el «es que».
-    limpio = re.sub(r"^\s*(se dice|es que|sería|seria|quiero decir)\b[ ,:;\-–—]*",
+    limpio = re.sub(r"^\s*(se dice|es que|es|sería|seria|quiero decir)\b[ ,:;\-–—]*",
                     "", limpio, flags=re.IGNORECASE)
     return limpio.strip() or (texto or "").strip()
 
@@ -73,8 +73,16 @@ class Autopiloto:
     """El que aprende entre turno y turno. Nunca bloquea la conversación."""
 
     def __init__(self, sesion, umbral: int = UMBRAL_BYTES, pasos: int = PASOS_AUTO,
-                 hilo: bool = True, evolve_al_salir: bool = True, avisar=None):
+                 hilo: bool = True, evolve_al_salir: bool = True, avisar=None,
+                 modo=None, confirmar=None):
+        from .modos import AUTO
+
         self.sesion = sesion
+        self.modo = modo or AUTO
+        self.confirmar = confirmar or (lambda texto: False)
+        # En bypass el modo manda: aprende con casi cualquier cosa.
+        if self.modo.umbral is not None:
+            umbral = self.modo.umbral
         self.umbral = umbral
         self.pasos = pasos
         self.hilo = hilo
@@ -96,6 +104,10 @@ class Autopiloto:
         limpio = (texto or "").strip()
         if len(limpio) < 12:  # «hola», «ok», «sí»: no hay nada que aprender
             return
+        if not self.modo.aprende:
+            if self.modo.nombre == "plan":
+                self.avisar(f"en plan no aprendo; lo apuntaría ({len(limpio)} B)")
+            return
         with self._candado:
             self.material.extend(limpio.encode("utf-8") + b"\n\n")
             lleno = len(self.material) >= self.umbral
@@ -104,7 +116,7 @@ class Autopiloto:
 
     def apuntar_material(self, raw: bytes) -> None:
         """Material que no viene del teclado (un fichero que has soltado en el chat)."""
-        if not raw:
+        if not raw or not self.modo.aprende:
             return
         with self._candado:
             self.material.extend(raw + b"\n\n")
@@ -114,6 +126,12 @@ class Autopiloto:
 
     def corregir(self, pregunta: str, mala: str, buena: str) -> None:
         """Un fallo apuntado en la sesión: la respuesta buena es lo que se aprende."""
+        if not self.modo.corrige:
+            self.avisar("en modo lectura no apunto correcciones")
+            return
+        if self.modo.nombre == "plan":
+            self.avisar(f"apuntaría: «{pregunta}» → «{buena}» (en plan no se escribe)")
+            return
         try:
             from .corregir import apuntar as apuntar_error
 
@@ -170,6 +188,14 @@ class Autopiloto:
             self.avisar(f"aprendido y descartado: el repaso empeoraba ({repaso:+.3f} bpb)")
             return
         sesion.params, sesion.cfg = params, cfg
+        if not self.modo.guarda:
+            self.avisar(f"aprendido en memoria ({antes:.3f} → {despues:.3f} bpb); "
+                        f"en modo {self.modo.nombre} no se escribe el checkpoint")
+            return
+        if self.modo.pregunta and not self.confirmar(
+                f"aprendido ({antes:.3f} → {despues:.3f} bpb). ¿Lo guardo?"):
+            self.avisar("no guardado: sigue solo en esta sesión")
+            return
         try:
             save(sesion.weights, params, cfg, meta=sesion.meta)
         except OSError as exc:
@@ -183,7 +209,12 @@ class Autopiloto:
     def cerrar(self) -> None:
         if self._hilo is not None:
             self._hilo.join(timeout=120)
-        if not (self.evolve_al_salir and self.hilo and self.turnos >= 4):
+        if not (self.evolve_al_salir and self.hilo and self.modo.evoluciona):
+            return
+        if self.turnos < max(1, self.modo.turnos_evolve):
+            return
+        if self.modo.pregunta and not self.confirmar(
+                f"¿Dejo una ronda de automejora lanzada en segundo plano? ({self.turnos} turnos)"):
             return
         if os.environ.get("GRAVITY_AUTO_EVOLVE", "1") == "0":
             return

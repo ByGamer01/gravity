@@ -51,7 +51,8 @@ class Sesion:
 
     def __init__(self, weights=None, out=None, err=None, temperature=0.7, top_k=40,
                  max_tokens=200, seed=None, stats=True, color=None,
-                 auto=True, hilo=True, umbral=None, pasos=None, evolve_al_salir=True):
+                 auto=True, hilo=True, umbral=None, pasos=None, evolve_al_salir=True,
+                 modo=None, preguntable=False):
         self.weights = str(resolve_weights(weights))
         self.params, self.cfg, self.meta = load(self.weights)
         self.out = out if out is not None else sys.stdout
@@ -63,6 +64,10 @@ class Sesion:
         self.stats = stats
         self.pendiente = False
         self.color = (bool(sys.stdout.isatty()) and not os.environ.get("NO_COLOR")) if color is None else color
+        from .modos import AUTO, resolver
+
+        self.modo = resolver(modo) if isinstance(modo, str) else (modo or AUTO)
+        self.preguntable = preguntable
         self._ultima_pregunta = ""
         self._ultima_respuesta = ""
         self._avisos: list[str] = []
@@ -75,6 +80,7 @@ class Sesion:
                 umbral=UMBRAL_BYTES if umbral is None else umbral,
                 pasos=PASOS_AUTO if pasos is None else pasos,
                 hilo=hilo, evolve_al_salir=evolve_al_salir, avisar=self._aviso,
+                modo=self.modo, confirmar=self._confirmar,
             )
 
     # ------------------------------------------------------------------ #
@@ -93,6 +99,45 @@ class Sesion:
         for texto in pendientes:
             self.echo(self._tenue(f"· {texto}"))
 
+    def _confirmar(self, texto: str) -> bool:
+        # Sin terminal delante no se pregunta nada: la respuesta segura es «no».
+        if not self.preguntable:
+            return False
+        try:
+            respuesta = input(f"{texto} [s/N] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            self.echo()
+            return False
+        return respuesta in ("s", "si", "sí", "y", "yes")
+
+    def cambiar_modo(self, nombre: str) -> str:
+        from .modos import MODOS, recordar, resolver
+
+        if not nombre:
+            actual = self.modo
+            lineas = [f"modo {actual.nombre}: {actual.resumen}", ""]
+            for clave, modo in MODOS.items():
+                marca = "→" if clave == actual.nombre else " "
+                lineas.append(f" {marca} {clave:<10} {modo.resumen}")
+            self.echo("\n".join(lineas))
+            return actual.nombre
+        try:
+            nuevo = resolver(nombre)
+        except KeyError:
+            self.echo(f"no conozco el modo «{nombre}»: están {', '.join(MODOS)}")
+            return self.modo.nombre
+        self.modo = nuevo
+        if self.auto is not None:
+            self.auto.modo = nuevo
+            if nuevo.umbral is not None:
+                self.auto.umbral = nuevo.umbral
+        try:
+            recordar(nuevo)
+        except OSError:
+            pass
+        self.echo(f"modo {nuevo.nombre}: {nuevo.resumen}")
+        return nuevo.nombre
+
     # ------------------------------------------------------------------ #
     # pintar
     # ------------------------------------------------------------------ #
@@ -106,8 +151,7 @@ class Sesion:
         lineas = [
             f"Gravity — {describe(self.cfg)}",
             self._tenue(f"  pesos: {self.weights} ({kb:.0f} kB)"),
-            self._tenue("  aprendo de lo que me cuentas y de tus correcciones" if self.auto
-                        else "  modo manual: /aprender y /corregir cuando tú quieras"),
+            self._tenue(f"  modo {self.modo.nombre}: {self.modo.resumen}"),
             self._tenue("  /ayuda para todo lo demás · /salir o Ctrl-D para terminar"),
         ]
         return "\n".join(lineas)
@@ -171,6 +215,9 @@ class Sesion:
         texto = texto.strip()
         if not texto:
             return "seguir"
+        if texto.startswith("!"):
+            self._shell(texto[1:].strip())
+            return "seguir"
         if not texto.startswith("/"):
             if self.auto is not None:
                 # Corregirle es la señal más limpia que hay: se apunta sola.
@@ -214,6 +261,12 @@ class Sesion:
             return self._corregir(resto)
         if orden in ("/mejorar", "/evolve"):
             return self._mejorar(resto)
+        if orden in ("/modo", "/mode"):
+            self.cambiar_modo(resto.split()[0] if resto else "")
+            return "seguir"
+        if orden.lstrip("/") in ("auto", "plan", "bypass", "lectura", "preguntar"):
+            self.cambiar_modo(orden.lstrip("/"))
+            return "seguir"
         if orden in ("/stats",):
             self.stats = not self.stats
             self.echo(f"stats: {'sí' if self.stats else 'no'}")
@@ -224,6 +277,37 @@ class Sesion:
             return "seguir"
 
         self.echo(f"no conozco «{orden}»; /ayuda para la lista")
+        return "seguir"
+
+    def _shell(self, comando: str) -> str:
+        if not comando:
+            self.echo("uso: !comando (lo ejecuta tu shell; el modelo no lo toca)")
+            return "seguir"
+        if not self.modo.shell:
+            self.echo(f"el modo {self.modo.nombre} no ejecuta comandos; /modo auto para permitirlo")
+            return "seguir"
+        if self.modo.pregunta and not self._confirmar(f"¿Ejecuto «{comando}»?"):
+            self.echo("no ejecutado")
+            return "seguir"
+        import subprocess
+
+        try:
+            hecho = subprocess.run(comando, shell=True, capture_output=True, text=True,
+                                   timeout=120)
+        except subprocess.TimeoutExpired:
+            self.echo("se ha pasado de 120 s y lo he cortado")
+            return "seguir"
+        except OSError as exc:
+            self.echo(f"no he podido ejecutarlo: {exc}")
+            return "seguir"
+        salida = ((hecho.stdout or "") + (hecho.stderr or "")).rstrip()
+        lineas = salida.splitlines()
+        for linea in lineas[:40]:
+            self.echo(linea)
+        if len(lineas) > 40:
+            self.echo(self._tenue(f"… {len(lineas) - 40} líneas más"))
+        if hecho.returncode:
+            self.echo(self._tenue(f"[código {hecho.returncode}]"))
         return "seguir"
 
     def _parametros(self, resto: str) -> str:
@@ -393,6 +477,8 @@ def run(argv=None) -> int:
                     help="bytes de lo que escribes antes de intentar aprender")
     ap.add_argument("--sin-automejora", dest="evolve_al_salir", action="store_false",
                     help="no dejar una ronda de evolve lanzada al salir")
+    ap.add_argument("--modo", default=None,
+                    help="auto (por defecto), preguntar, plan, lectura o bypass")
     args = ap.parse_args(argv)
 
     entrada = None
@@ -401,10 +487,22 @@ def run(argv=None) -> int:
     elif not sys.stdin.isatty():
         entrada = sys.stdin
 
+    from .modos import modo_guardado, resolver
+
+    if args.modo:
+        try:
+            modo = resolver(args.modo)
+        except KeyError:
+            print(f"no conozco el modo «{args.modo}»", flush=True)
+            return 2
+    else:
+        modo = modo_guardado()
+
     sesion = Sesion(args.weights, temperature=args.temperature, top_k=args.top_k,
                     max_tokens=args.max_tokens, seed=args.seed, stats=args.stats,
                     auto=args.auto, pasos=args.auto_pasos, umbral=args.auto_umbral,
-                    evolve_al_salir=args.evolve_al_salir)
+                    evolve_al_salir=args.evolve_al_salir, modo=modo,
+                    preguntable=entrada is None)
     print(sesion.banner(), flush=True)
 
     readline = _historial() if entrada is None else None

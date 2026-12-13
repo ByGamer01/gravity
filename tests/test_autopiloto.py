@@ -39,6 +39,7 @@ def test_parece_correccion_reconoce_la_queja():
 
 def test_limpiar_correccion_quita_la_queja():
     assert autopiloto.limpiar_correccion("no, es que soy Gravity") == "soy Gravity"
+    assert autopiloto.limpiar_correccion("no, es soy Gravity") == "soy Gravity"
     assert autopiloto.limpiar_correccion("te equivocaste: soy Gravity") == "soy Gravity"
     assert autopiloto.limpiar_correccion("soy Gravity") == "soy Gravity"
 
