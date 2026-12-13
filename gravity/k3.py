@@ -137,6 +137,35 @@ def kda_forward(params, p, x, cfg):
     return out, cache
 
 
+def kda_step(params, p, x_t, S, cfg):
+    """Un solo token con el estado que ya había: o_t = q_tᵀ S_t.
+
+    Es la misma función que `kda_forward`, sin el bucle: la atención recurrente
+    guarda `S` y no necesita mirar atrás. Sin esto, generar obliga a repetir el
+    prefijo entero en cada byte (O(T²)); con esto, cada byte cuesta O(1) y la
+    memoria del estado no crece con el contexto.
+    """
+    B, T, D = x_t.shape
+    H, dk = cfg["kda_heads"], cfg["kda_dim"]
+    qkv = (x_t @ params[p + "qkv_w"] + params[p + "qkv_b"]).reshape(B, T, 3, H, dk)
+    q, k, v = qkv[:, :, 0], qkv[:, :, 1], qkv[:, :, 2]
+    alpha = 1.0 / (1.0 + np.exp(-(x_t @ params[p + "a_w"] + params[p + "a_b"]))).reshape(B, T, H, dk)
+    beta = 1.0 / (1.0 + np.exp(-(x_t @ params[p + "b_w"] + params[p + "b_b"]))).reshape(B, T, H, 1)
+    q, _ = _l2norm(q)
+    k, _ = _l2norm(k)
+
+    S = S * alpha[:, -1, :, :, None]
+    kn = k[:, -1]
+    s_ = (S * kn[:, :, :, None]).sum(-2)
+    bt = beta[:, -1, :, None]
+    # Ojo: es k_i·(v_j − s_j), NO (v_i − s_j); por eso van los dos términos separados.
+    S = S - bt * kn[:, :, :, None] * s_[:, :, None, :] \
+        + bt * kn[:, :, :, None] * v[:, -1][:, :, None, :]
+    o = (S * q[:, -1][:, :, :, None]).sum(-2).reshape(B, T, H * dk)
+    out = o @ params[p + "o_w"] + params[p + "o_b"]
+    return out, S
+
+
 def kda_backward(params, p, c, dout):
     B, T, D = c["x"].shape
     H, dk = c["H"], c["dk"]

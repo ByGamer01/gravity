@@ -235,3 +235,59 @@ def test_k3_trains_without_nan(steps):
         opt.step(params, grads)
     assert all(np.isfinite(l) for l in losses)
     assert losses[-1] < 9.0
+
+
+def test_kda_step_matches_the_loop_exactly():
+    """El camino O(1) por token tiene que dar lo mismo que recorrer el prefijo."""
+    from gravity import k3
+
+    cfg = dict(TINY_K3, n_layer=2)
+    params = _f64(cfg)
+    rng = np.random.default_rng(9)
+    x = rng.standard_normal((1, 6, cfg["d_model"]))
+    out, cache = k3.kda_forward(params, "l0.", x, cfg)
+    S = np.zeros_like(cache["states"][0])
+    o = None
+    for t in range(x.shape[1]):
+        o, S = k3.kda_step(params, "l0.", x[:, t : t + 1], S, cfg)
+    assert np.allclose(S, cache["states"][-1], atol=0)
+    assert np.allclose(o, out[:, -1:], atol=0)
+
+
+def test_forward_step_matches_the_full_prefix():
+    cfg = dict(TINY_K3, n_layer=2)
+    params = model.init_params(cfg, 0)
+    ids = np.array([[65, 66, 67, 68, 69]])
+    completo = model.logits_last(params, cfg, ids)
+    state = model.init_state(cfg, batch=1)
+    last = None
+    for i in ids[0]:
+        last = model.forward_step(params, cfg, np.array([i]), state)
+    assert np.allclose(completo, last, atol=1e-6)
+    # el estado no crece con el contexto: es siempre dk x dk por cabeza
+    assert state["S"][0].shape == (1, cfg["kda_heads"], cfg["kda_dim"], cfg["kda_dim"])
+
+
+def test_stateful_generation_is_faster_than_repeating_the_prefix():
+    """No mide el reloj de la máquina: mide que el camino barato no rehace el prefijo."""
+    import time
+
+    cfg = dict(TINY_K3, n_layer=2, ctx=32)
+    params = model.init_params(cfg, 0)
+    prompt = list(b"En un lugar de la Mancha")
+
+    t0 = time.time()
+    list(model.sample_stream(params, cfg, np.array([prompt]), max_new_tokens=24, seed=1))
+    rapido = time.time() - t0
+
+    def lento():
+        ids = list(prompt)
+        for _ in range(24):
+            last = model.logits_last(params, cfg, np.array([ids[-cfg["ctx"]:]]))
+            ids.append(int(model.next_token(last, 0.8, None, np.random.default_rng(1))[0]))
+        return ids
+
+    t0 = time.time()
+    lento()
+    lento_s = time.time() - t0
+    assert rapido < lento_s

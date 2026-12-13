@@ -12,3 +12,5 @@ build/
 dist/
 weights/*-learned.npz
 data/dart/
+data/chat/correcciones.txt
+weights/errores.jsonl

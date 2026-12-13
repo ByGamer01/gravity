@@ -666,10 +666,64 @@ def next_token(last, temperature=0.8, top_k=None, rng=None):
     return onp.minimum((cdf < u).sum(-1), z.shape[-1] - 1)
 
 
+def init_state(cfg, batch=1):
+    """Estado recurrente de KDA por capa. No crece con el contexto: dk x dk."""
+    from . import k3  # noqa: F401  (deja claro de dónde sale la forma)
+
+    H, dk = cfg["kda_heads"], cfg["kda_dim"]
+    return {
+        "S": [np.zeros((batch, H, dk, dk), np.float32) for _ in range(cfg["n_layer"])],
+        "pos": 0,
+    }
+
+
+def forward_step(params, cfg, tokens, state):
+    """Un byte más con el estado que ya había: O(1) por token, no O(T).
+
+    `tokens` es (B,) con la posición actual. Devuelve logits (B, vocab) y
+    actualiza `state` en el sitio. Solo existe para el bloque de K3: es el que
+    tiene memoria recurrente que arrastrar.
+    """
+    from . import k3
+
+    D = cfg["d_model"]
+    B = int(np.asarray(tokens).shape[0])
+    pos = min(state["pos"], cfg["ctx"] - 1)
+    h = params["wte"][tokens] + params["wpe"][pos]
+    h = h.reshape(B, 1, D)
+    for i in range(cfg["n_layer"]):
+        k = f"l{i}."
+        xn, _ = k3.rmsnorm(h, params[k + "ln1_g"])
+        y, S = k3.kda_step(params, k, xn, state["S"][i], cfg)
+        state["S"][i] = S
+        h = h + y
+        xn2, _ = k3.rmsnorm(h, params[k + "ln2_g"])
+        z, _ = k3.moe_forward(params, k, xn2, cfg)
+        h = h + z
+    hf, _ = k3.rmsnorm(h, params["lnf_g"])
+    logits = hf.reshape(B, D) @ params["wte"].T
+    state["pos"] = state["pos"] + 1
+    return logits
+
+
 def sample_stream(params, cfg, idx, max_new_tokens=64, temperature=0.8, top_k=None, seed=None):
     """Yield one byte id at a time; context is trimmed to cfg['ctx']."""
     rng = onp.random.default_rng(seed)
     ids = [int(i) for i in onp.asarray(to_numpy(idx)).reshape(-1)]
+
+    if cfg.get("arch") == "k3":
+        # Camino barato: el prefijo se pasa una vez y luego cada byte cuesta O(1).
+        state = init_state(cfg, batch=1)
+        last = None
+        for i in ids:
+            last = forward_step(params, cfg, np.asarray([i], dtype=np.int64), state)
+        for _ in range(max_new_tokens):
+            nxt = int(next_token(last, temperature, top_k, rng)[0])
+            ids.append(nxt)
+            yield nxt
+            last = forward_step(params, cfg, np.asarray([nxt], dtype=np.int64), state)
+        return
+
     for _ in range(max_new_tokens):
         window = np.asarray([ids[-cfg["ctx"] :]], dtype=np.int64)
         last = logits_last(params, cfg, window)

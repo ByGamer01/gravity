@@ -1,6 +1,6 @@
 # Gravity
 
-**Una IA local diminuta.** 660.712 parámetros, **590 kB** de pesos, **47 MB de RAM**, cero dependencias más allá de NumPy, corriendo en un portátil, un Linux viejo o una Raspberry Pi. **Un solo modelo**: la atención es KDA y el MLP es un MoE latente con SiTU-GLU, el bloque de Kimi K3.
+**Una IA local diminuta.** 660.712 parámetros, **590 kB** de pesos, **41 MB de RAM**, cero dependencias más allá de NumPy, corriendo en un portátil, un Linux viejo o una Raspberry Pi. **Un solo modelo**: la atención es KDA y el MLP es un MoE latente con SiTU-GLU, el bloque de Kimi K3.
 
 Sin PyTorch, sin CUDA, sin tokenizer, sin nube. El fichero que genera el texto son 300 líneas de NumPy con la forward y la backward escritas a mano.
 
@@ -71,8 +71,8 @@ Los pesos se guardan **int8 con una escala por tensor** (`gravity/io.py`): 0,83 
 |---|---|
 | Parámetros | **660.712** |
 | Checkpoint en disco | **590 kB** (int8 + una escala por tensor) |
-| RAM de pico en inferencia | **47 MB** |
-| Velocidad escribiendo | **≈ 700 bytes/s** con la máquina tranquila (`make bench` da 228–700 según la carga del Mac) |
+| RAM de pico en inferencia | **41 MB** |
+| Velocidad escribiendo | **≈ 1.190 bytes/s** con el estado recurrente (antes 106–700: ver abajo) |
 | Validación, corpus + diálogo | **1,832 bits/byte** en el conjunto mezclado |
 | Validación, solo Quijote | **1,860 bits/byte** |
 | Validación, solo diálogo | **0,213 bits/byte** |
@@ -109,6 +109,22 @@ Qué significa para una Raspberry con 1–2 GB, partiendo de que el modelo de ho
 - **Menos de 27 MB de RAM no es posible con esta implementación**: ese es el suelo de Python + NumPy, no de Gravity. Para bajar de ahí habría que reescribir la inferencia en C, y entonces el modelo de 644 k sí cabría en unos pocos MB.
 
 La conclusión práctica: con 1–2 GB de Raspberry la RAM sobra; el presupuesto lo pone la **velocidad**, y el sitio donde está el salto de calidad es el corpus, no las capas. Por eso el plan es 3–12 M de parámetros con decenas de MB de texto, y el 0,6 M de hoy se queda como la versión que corre en cualquier sitio.
+## Aprender de sus errores, uno por uno
+
+```bash
+python -m gravity corregir "¿quién eres?" \
+    --mal "soy un caballero andante" --bien "soy Gravity, un modelo local"
+```
+
+Eso apunta el fallo en `weights/errores.jsonl` (pregunta, respuesta mala, respuesta buena) y escribe la corrección como un par de conversación en `data/chat/correcciones.txt`, que es texto de entrenamiento como cualquier otro. Con `--aplicar` la entrena en el momento, con el mismo examen de siempre.
+
+Dos decisiones que no son de estilo:
+
+- **No se entrena con la respuesta mala.** Entrenar con lo que estuvo mal enseña a repetirlo; lo que se aprende es la corrección. El error se guarda para poder leerlo y contarlo, no para el gradiente.
+- **Una corrección sola casi nunca pasa el examen** a este tamaño. Medido en el modelo de 660 k: con paso suave (`lr 3·10⁻⁴`, 150 pasos) la corrección baja de 2,58 a 0,21 bits/byte en lo nuevo, y aun así el repaso empeora (0,897 → 1,009) y el veredicto es **rechazado**. El camino que sí funciona es por tandas: las correcciones se acumulan en ese fichero y entran en la siguiente pasada de `learn`, mezcladas con el corpus, que es como se entrenó el modelo único.
+
+Y un fallo de verdad que salió de aquí y ya está arreglado: `learn`/`aprender` entrenaba **en el sitio**, así que una ronda rechazada dejaba los pesos tocados en memoria —y el servicio seguía sirviéndolos— aunque no se guardaran. Ahora copia antes de entrenar, y hay un test que lo fija (`test_learning_never_mutates_the_weights_it_was_given`).
+
 ## Que aprenda de lo que le des, y que sirva a otras IAs
 
 Esto es lo que hace a Gravity un modelo **tuyo** y no un fichero de pesos: aprende en tu máquina, con tu texto y tu código, y se deja usar por otros programas.
@@ -447,7 +463,7 @@ Los experimentos que se midieron y **no** se quedaron (el bloque denso antiguo, 
 S_t = (I − β_t k_t k_tᵀ) · Diag(α_t) · S_{t−1} + β_t k_t v_tᵀ        o_t = q_tᵀ S_t
 ```
 
-El estado `S` no crece con el contexto: son `dk × dk` números por cabeza, siempre. Ese es el motivo real por el que KDA importaría en una Pi (0 kB de caché KV), y no la calidad.
+El estado `S` no crece con el contexto: son `dk × dk` números por cabeza, siempre. Ese es el motivo real por el que KDA importaría en una Pi (0 kB de caché KV), y no la calidad. Y no es teoría: generar usa ese estado (`kda_step`), así que cada byte cuesta O(1) en vez de repetir el prefijo entero. Medido con el modelo real: **7,7× más rápido** (817 frente a 106 bytes/s) y el pico de RAM baja de 47 a **41 MB**, porque ya no se reconstruye el contexto en cada paso.
 
 El detalle: **`k` y `q` van normalizados a norma 1**. Con claves sin normalizar, la matriz de transición `(I − β k kᵀ)` tiene el autovalor `1 − β‖k‖²`, que con `‖k‖ ≈ 5,6` y `β ≈ 0,5` vale −15: el estado se desborda a los pocos tokens. La primera versión de este código daba `loss = nan` en el paso 1 por exactamente eso. Con `‖k‖ = 1` los autovalores son `1 − β ∈ (0, 1]` y `1`, y la recurrencia es estable. La normalización tiene su propia backward (es una proyección sobre la esfera) y está dentro del gradcheck.
 
@@ -480,22 +496,6 @@ El modelo en sí **no está escrito en ningún lenguaje**: los pesos son número
 La foto es la de casi todo el mundo que entrena modelos grandes: **Python** para la investigación y el bucle de entrenamiento, **CUDA/C++** para los *kernels* que de verdad hacen la multiplicación (en MoonEP es un 5 % del código y el 90 % del trabajo), **Rust y C++** para el motor de inferencia que sirve a millones de usuarios, y Shell, CMake o Go como pegamento de compilación y herramientas. Nada de "Kimi está hecho en Shell": Shell aparece en los scripts de compilación de Mooncake y poco más.
 
 La consecuencia para Gravity: el código de K3 **no está publicado** (su repo es documentación), así que lo que hay aquí está escrito desde el informe técnico, no copiado — y está comprobado con diferencias finitas, que es la única forma honesta de decir "esto hace lo mismo".
-
-### Un solo fichero
-
-`weights/gravity.npz` es **el** modelo: 660.712 parámetros, 590 kB, KDA en la atención y MoE latente con SiTU-GLU en el MLP. No hay variantes que elegir ni ficheros que combinar; `--chat` solo cambia el formato del mensaje, y `learn`/`evolve`/`serve` trabajan sobre el mismo fichero.
-
-Los experimentos que se midieron y **no** se quedaron (el bloque denso antiguo, el MoE suelto, el continuado solo de diálogo) siguen explicados abajo con sus números, porque son la razón de las decisiones; lo que ya no existe es un segundo `.npz` en `weights/`.
-
-### La regla delta, y el detalle que la rompe
-
-```
-S_t = (I − β_t k_t k_tᵀ) · Diag(α_t) · S_{t−1} + β_t k_t v_tᵀ        o_t = q_tᵀ S_t
-```
-
-El estado `S` no crece con el contexto: son `dk × dk` números por cabeza, siempre. Ese es el motivo real por el que KDA importaría en una Pi (0 kB de caché KV), y no la calidad.
-
-El detalle: **`k` y `q` van normalizados a norma 1**. Con claves sin normalizar, la matriz de transición `(I − β k kᵀ)` tiene el autovalor `1 − β‖k‖²`, que con `‖k‖ ≈ 5,6` y `β ≈ 0,5` vale −15: el estado se desborda a los pocos tokens. La primera versión de este código daba `loss = nan` en el paso 1 por exactamente eso. Con `‖k‖ = 1` los autovalores son `1 − β ∈ (0, 1]` y `1`, y la recurrencia es estable. La normalización tiene su propia backward (es una proyección sobre la esfera) y está dentro del gradcheck.
 
 ### Automejora, y su freno
 

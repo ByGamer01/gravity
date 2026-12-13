@@ -89,6 +89,9 @@ def aprender(params, cfg, raw: bytes, replay: bytes, steps=300, lr=8e-4, batch=8
     entrenamiento y examen, entrena, y solo da el visto bueno si sabe más del
     material nuevo sin empeorar el viejo más de `tolerance`.
     """
+    # Copia defensiva: AdamW actualiza en el sitio, así que sin esto un intento
+    # rechazado dejaría los pesos (y el servicio) tocados aunque no se guarden.
+    params = {k: np.array(v, copy=True) for k, v in params.items()}
     material_train, material_holdout = split_material(raw)
     antes_nuevo = bpb(params, cfg, to_array(material_holdout), n_windows=4)
     antes_viejo = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")

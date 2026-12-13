@@ -26,7 +26,8 @@ def test_viable_rejects_a_copy_of_the_prompt():
 
 def test_load_pairs_parses_the_dialogue_corpus():
     pairs = evolve.load_pairs("data/chat")
-    assert len(pairs) == 118
+    # 118 de base más las que el usuario añada con `gravity corregir`
+    assert len(pairs) >= 118
     assert pairs[0][0] == "hola"
     assert all(a and q for q, a in pairs)
 

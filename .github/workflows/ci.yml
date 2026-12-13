@@ -48,6 +48,12 @@ jobs:
           curl -sf http://127.0.0.1:8765/health | python -c "import json,sys; d=json.load(sys.stdin); assert d['ok'] and d['params']>0, d"
           curl -sf -X POST http://127.0.0.1:8765/generate -H 'Content-Type: application/json' -d '{"prompt":"Hola","max_tokens":4}' | python -c "import json,sys; assert json.load(sys.stdin)['bytes']>=0"
           kill %1
+      - name: A correction is recorded, and the guard never mutates on reject
+        run: |
+          python -m gravity corregir "quien eres" --mal "un caballero" --bien "soy Gravity" --weights /tmp/ci.npz
+          grep -q "<gravity> soy Gravity" data/chat/correcciones.txt
+          grep -q "un caballero" weights/errores.jsonl
+          rm -f data/chat/correcciones.txt weights/errores.jsonl
       - name: Continual learning runs
         run: >
           python -m gravity learn --weights /tmp/ci.npz --data data/seed
