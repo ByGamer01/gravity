@@ -288,6 +288,8 @@ def _init_k3_layer(cfg, rng, k):
     q[k + "down_w"] = mat(D, lat, 1.0 / np.sqrt(D))
     q[k + "down_b"] = np.zeros(lat, np.float32)
     q[k + "router_w"] = mat(D, N, 1.0 / np.sqrt(D))
+    if cfg.get("moe_balance"):
+        q[k + "route_bias"] = np.zeros(N, np.float32)
     q[k + "sh_gate_w"] = mat(D, Fs, 1.0 / np.sqrt(D))
     q[k + "sh_up_w"] = mat(D, Fs, 1.0 / np.sqrt(D))
     q[k + "sh_out_w"] = mat(Fs, D, 1.0 / np.sqrt(Fs) / np.sqrt(2))
