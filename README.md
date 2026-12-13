@@ -110,6 +110,46 @@ Qué significa para una Raspberry con 1–2 GB, partiendo de que el modelo de ho
 - **Menos de 27 MB de RAM no es posible con esta implementación**: ese es el suelo de Python + NumPy, no de Gravity. Para bajar de ahí habría que reescribir la inferencia en C, y entonces el modelo de 644 k sí cabría en unos pocos MB.
 
 La conclusión práctica: con 1–2 GB de Raspberry la RAM sobra; el presupuesto lo pone la **velocidad**, y el sitio donde está el salto de calidad es el corpus, no las capas. Por eso el plan es 3–12 M de parámetros con decenas de MB de texto, y el 0,6 M de hoy se queda como la versión que corre en cualquier sitio.
+## Que aprenda de lo que le des, y que sirva a otras IAs
+
+Esto es lo que hace a Gravity un modelo **tuyo** y no un fichero de pesos: aprende en tu máquina, con tu texto y tu código, y se deja usar por otros programas.
+
+### Aprende solo, de una carpeta
+
+```bash
+python -m gravity serve --aprender --vigilar ~/mis-notas --out weights/gravity.npz
+```
+
+Cada `--cada` segundos mira esa carpeta y aprende los ficheros nuevos (`.txt`, `.md`, `.dart`, `.py`, `.ts`, `.js`, `.json`, `.csv`, de más de 2 kB). Lo que escribe y lo que aprende va al mismo registro que el resto: `weights/learn-log.jsonl`.
+
+Y aquí está el detalle que importa: **aprende con freno, no a lo loco**. Cada fichero se parte en material y examen; si tras entrenar no sabe más del material nuevo, o si el texto viejo empeora más de 0,05 bits/byte, **los pesos no se tocan** y queda escrito el motivo. Un fichero raro no puede estropear el modelo. Medido en la prueba de arriba: 2,330 → 2,089 bits/byte en lo nuevo, y el repaso de lo viejo también mejoró.
+
+Ojo con la RAM al aprender: generar el modelo de 0,6 M son **45 MB**, pero aprender sube a **~200 MB** de pico (AdamW guarda dos copias del gradiente). Sigue siendo poco, pero no es lo mismo que inferir, y en una Pi conviene aprender de noche o en tandas cortas.
+
+### Que otra IA lo use
+
+`python -m gravity serve` levanta un HTTP en `127.0.0.1:8000` con la biblioteca estándar, sin Flask ni nada que instalar:
+
+```console
+$ curl -s localhost:8000/health
+{"ok": true, "model": "gravity", "arch": "gpt", "params": 644224, "ram_mb": 45.9, "can_learn": true}
+
+$ curl -s localhost:8000/generate -H 'Content-Type: application/json' \
+       -d '{"prompt": "En un lugar de la Mancha", "max_tokens": 40}'
+{"text": ", de hierro se\npuede ser en el aire; y a", "bytes": 40, "seconds": 0.089}
+
+$ curl -s localhost:8000/learn -H 'Content-Type: application/json' \
+       -d '{"text": "...tus apuntes o tu código..."}'
+{"before": {"new_bpb": 2.330}, "after": {"new_bpb": 2.089}, "accepted": true}
+```
+
+- `GET /health` — qué modelo, arquitectura, parámetros y RAM.
+- `POST /generate` — texto; con `?chat=1` usa las marcas de conversación y las recorta.
+- `POST /learn` — solo si arrancas con `--aprender`, y pasa por el mismo examen.
+- `--token secreto` exige `Authorization: Bearer secreto`; por defecto escucha solo en localhost.
+
+Con eso, un agente como [`crew`](https://github.com/ByGamer01/crew) o cualquier script puede usar a Gravity como una herramienta local más: preguntarle, pedirle una clasificación o dejarle material para que lo aprenda.
+
 ## ¿Puede escribir código?
 
 Sí puede aprender **un idioma**, no puede ser un asistente que programa. La diferencia no es de opinión, es de cuentas.

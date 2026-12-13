@@ -81,6 +81,41 @@ def learn(params, cfg, material: bytes, replay: bytes, steps=300, lr=8e-4, batch
     return params, cfg, float(np.mean(losses[-min(50, len(losses)):]))
 
 
+def aprender(params, cfg, raw: bytes, replay: bytes, steps=300, lr=8e-4, batch=8,
+             ratio=0.5, tolerance=0.05, seed=0):
+    """Entrena con `raw` mezclado con `replay` y devuelve (params, veredicto).
+
+    El mismo camino para el CLI y para el servicio HTTP: parte el material en
+    entrenamiento y examen, entrena, y solo da el visto bueno si sabe más del
+    material nuevo sin empeorar el viejo más de `tolerance`.
+    """
+    material_train, material_holdout = split_material(raw)
+    antes_nuevo = bpb(params, cfg, to_array(material_holdout), n_windows=4)
+    antes_viejo = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")
+
+    params, cfg, train_loss = learn(
+        params, cfg, material_train, replay, steps=steps, lr=lr, batch=batch,
+        ratio=ratio, rng=np.random.default_rng(seed),
+    )
+
+    despues_nuevo = bpb(params, cfg, to_array(material_holdout), n_windows=4)
+    despues_viejo = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")
+    delta_nuevo = despues_nuevo - antes_nuevo
+    delta_viejo = despues_viejo - antes_viejo if replay else 0.0
+    aceptado = bool(despues_nuevo < antes_nuevo and (not replay or delta_viejo <= tolerance))
+    veredicto = {
+        "before": {"new_bpb": antes_nuevo, "replay_bpb": antes_viejo},
+        "after": {"new_bpb": despues_nuevo, "replay_bpb": despues_viejo},
+        "delta_new": delta_nuevo,
+        "delta_replay": delta_viejo,
+        "train_loss": train_loss,
+        "accepted": aceptado,
+        "tolerance": tolerance,
+        "material_bytes": len(raw),
+    }
+    return params, cfg, veredicto
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="gravity.learn", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -106,27 +141,26 @@ def main(argv=None):
     raw = read_bytes(args.data)
     if not raw:
         raise SystemExit(f"no .txt/.md files under {args.data}")
-    material_train, material_holdout = split_material(raw)
     replay = read_bytes(args.replay) if args.replay else b""
 
     params, cfg, meta = load(args.weights)
     print(f"base: {describe(cfg)} | {args.weights} | {len(raw)/1024:.1f} kB of new material")
 
-    before_new = bpb(params, cfg, to_array(material_holdout), n_windows=4)
-    before_old = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")
-    print(f"before | new {before_new:.3f} bpb | replay {before_old:.3f} bpb")
-
     t0 = time.time()
-    params, cfg, train_loss = learn(
-        params, cfg, material_train, replay, steps=args.steps, lr=args.lr, batch=args.batch,
-        ratio=args.ratio, rng=np.random.default_rng(args.seed),
+    params, cfg, verdict = aprender(
+        params, cfg, raw, replay,
+        steps=args.steps, lr=args.lr, batch=args.batch, ratio=args.ratio,
+        tolerance=args.tolerance, seed=args.seed,
     )
-
-    after_new = bpb(params, cfg, to_array(material_holdout), n_windows=4)
-    after_old = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")
-    delta_new = after_new - before_new
-    delta_old = after_old - before_old if replay else 0.0
-    accepted = bool(after_new < before_new and (not replay or delta_old <= args.tolerance))
+    before_new = verdict["before"]["new_bpb"]
+    before_old = verdict["before"]["replay_bpb"]
+    after_new = verdict["after"]["new_bpb"]
+    after_old = verdict["after"]["replay_bpb"]
+    delta_new = verdict["delta_new"]
+    delta_old = verdict["delta_replay"]
+    train_loss = verdict["train_loss"]
+    accepted = verdict["accepted"]
+    print(f"before | new {before_new:.3f} bpb | replay {before_old:.3f} bpb")
 
     out = Path(args.out or (args.weights if args.replace else args.weights.replace(".npz", "-learned.npz")))
     print(f"after  | new {after_new:.3f} bpb ({delta_new:+.3f}) | "
