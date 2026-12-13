@@ -9,7 +9,7 @@ import sys
 
 USAGE = """gravity — una IA local muy pequeña
 
-  python -m gravity "Hola"              hablar con el modelo (weights/gravity-0.6m.npz)
+  python -m gravity "Hola"              hablar con el modelo (weights/gravity.npz)
   python -m gravity train --help         entrenar desde cero
   python -m gravity eval --help          medir bits por byte
   python -m gravity learn --help         aprender texto nuevo (con freno de olvido)

@@ -33,7 +33,7 @@ Cualquier carpeta con `.txt` o `.md` vale:
 
 ```bash
 python -m gravity train --data mis-libros/ --steps 8000
-python -m gravity learn --data mis-notas/ --weights weights/gravity-0.6m.npz
+python -m gravity learn --data mis-notas/ --weights weights/gravity.npz
 ```
 
 Consejos para un modelo de 0,6 M de parámetros:

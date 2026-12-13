@@ -1,5 +1,5 @@
 PY ?= python3
-WEIGHTS ?= weights/gravity-0.6m.npz
+WEIGHTS ?= weights/gravity.npz
 
 .PHONY: help install test train train-moe train-k3 train-k3-chat train-chat sample chat eval learn evolve bench info clean
 
@@ -27,7 +27,7 @@ train:
 	$(PY) -m gravity train --data data/seed --steps 15000 --batch 24 \
 		--d-model 128 --d-ff 512 --n-layer 3 --n-head 4 --ctx 128 \
 		--lr 6e-3 --warmup 150 --eval-every 500 --log-every 250 \
-		--out $(WEIGHTS) --name gravity-0.6m
+		--out $(WEIGHTS) --name gravity
 
 train-moe:
 	$(PY) -m gravity train --data data/seed --steps 15000 --batch 24 \
@@ -43,13 +43,13 @@ train-k3:
 		--kda-heads 4 --kda-dim 32 --moe-experts 8 --moe-topk 2 --d-latent 48 \
 		--d-ff-expert 96 --d-ff-shared 256 \
 		--lr 6e-3 --warmup 150 --eval-every 500 --log-every 250 \
-		--out weights/gravity-k3.npz --name gravity-k3
+		--out weights/gravity-kda.npz --name gravity-kda
 
 train-k3-chat:
-	$(PY) -m gravity train --resume weights/gravity-k3.npz --data data/chat \
+	$(PY) -m gravity train --resume weights/gravity-kda.npz --data data/chat \
 		--steps 1200 --batch 24 --ctx 128 --lr 3e-3 --warmup 50 \
 		--eval-every 200 --log-every 200 --val-bytes 8192 \
-		--out weights/gravity-k3-chat.npz --name gravity-k3-chat
+		--out weights/gravity-kda-chat.npz --name gravity-kda-chat
 
 train-chat:
 	$(PY) -m gravity train --resume $(WEIGHTS) --data data/chat \

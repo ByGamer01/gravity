@@ -1,6 +1,6 @@
 """Measure what a checkpoint costs and how fast it writes.
 
-    python -m gravity.bench --weights weights/gravity-0.6m.npz
+    python -m gravity.bench --weights weights/gravity.npz
 """
 
 from __future__ import annotations

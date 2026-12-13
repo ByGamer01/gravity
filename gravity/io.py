@@ -16,7 +16,7 @@ from .backend import to_numpy
 from .model import init_params, n_params
 
 META_KEY = "__meta__"
-CANDIDATE_NAME = "weights/gravity-0.6m.npz"
+CANDIDATE_NAME = "weights/gravity.npz"
 QUANT_MIN_SIZE = 512
 
 

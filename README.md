@@ -4,7 +4,7 @@
 
 Sin PyTorch, sin CUDA, sin tokenizer, sin nube. El fichero que genera el texto son 300 líneas de NumPy con la forward y la backward escritas a mano.
 
-**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/`](weights/) — el modelo base, un hermano conversacional, un experimento MoE y un **K3** (KDA + LatentMoE + SiTU-GLU)
+**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/`](weights/) — **un solo modelo, Gravity**, en varias versiones: la base, la conversacional, el experimento MoE y la de arquitectura KDA (KDA + LatentMoE + SiTU-GLU)
 
 ```console
 $ python3 -m pip install numpy
@@ -62,7 +62,7 @@ bytes → wte[idx] + wpe[pos]
 
 La implementación completa está en [`gravity/model.py`](gravity/model.py): forward, backward a mano y muestreo. [`gravity/optim.py`](gravity/optim.py) es AdamW con decaimiento desacoplado y recorte global de gradiente. Nada más.
 
-Con `--arch k3` el bloque entero cambia: **KDA** en vez de atención con softmax, **RMSNorm sin sesgo**, y **MoE latente con SiTU-GLU** en vez del MLP GELU. Está implementado y medido en [Kimi K3, pieza a pieza](#kimi-k3-pieza-a-pieza).
+Con `--arch k3` el bloque entero cambia: **KDA** en vez de atención con softmax, **RMSNorm sin sesgo**, y **MoE latente con SiTU-GLU** en vez del MLP GELU. Está implementado y medido en [Gravity con la arquitectura de Kimi K3](#gravity-con-la-arquitectura-de-kimi-k3-pieza-a-pieza).
 
 Los pesos se guardan **int8 con una escala por tensor** (`gravity/io.py`): 0,83 bytes por parámetro en vez de 4, y la pérdida en calidad es inferior a 0,01 bits/byte.
 
@@ -79,7 +79,7 @@ Los pesos se guardan **int8 con una escala por tensor** (`gravity/io.py`): 0,83 
 | Quijote / texto moderno | 1,09 / 2,25 bits/byte |
 | Carga del checkpoint | 0,02 s |
 
-Cifras reales de `make bench` y `make eval` sobre `weights/gravity-0.6m.npz`, no estimaciones. En una Raspberry Pi el mismo `make bench` te dará las tuyas: espera entre 10 y 30 veces menos velocidad que aquí y la misma RAM, porque el modelo no cambia, solo el procesador.
+Cifras reales de `make bench` y `make eval` sobre `weights/gravity.npz`, no estimaciones. En una Raspberry Pi el mismo `make bench` te dará las tuyas: espera entre 10 y 30 veces menos velocidad que aquí y la misma RAM, porque el modelo no cambia, solo el procesador.
 
 Todo está en [`gravity/bench.py`](gravity/bench.py) y [`gravity/eval.py`](gravity/eval.py); se reproduce con `make bench` y `make eval`.
 
@@ -186,19 +186,19 @@ El backend se elige con la variable `GRAVITY_BACKEND` **antes de arrancar**, y s
 
 ```console
 $ python -m gravity learn --data data/mis-notas --steps 250 --lr 4e-4
-base: d_model=128 layers=3 heads=4 ctx=128 params=644,224 | weights/gravity-0.6m.npz | 6.5 kB of new material
+base: d_model=128 layers=3 heads=4 ctx=128 params=644,224 | weights/gravity.npz | 6.5 kB of new material
 before | new 2.811 bpb | replay 1.682 bpb
   learn step 50/250 | loss 1.386
   …
 after  | new 2.293 bpb (-0.518) | replay 1.702 bpb (+0.020)
 verdict: ACCEPTED (needs new<before and replay delta <= +0.050)
-saved weights/gravity-0.6m-learned.npz (520 kB)
+saved weights/gravity-learned.npz (520 kB)
 ```
 
 El modelo ha aprendido el estilo de esas notas (ha bajado 0,52 bits por byte en el trozo que no había visto, un 18 %) perdiendo solo 0,02 en el texto viejo. Cuando el examen sale mal, lo dice:
 
 ```console
-$ python -m gravity learn --weights weights/gravity-0.6m.npz --data una-nota-de-2-kB.txt --steps 300
+$ python -m gravity learn --weights weights/gravity.npz --data una-nota-de-2-kB.txt --steps 300
 before | new 2.848 bpb | replay 2.266 bpb
 after  | new 3.571 bpb (+0.723) | replay 0.205 bpb (-2.060)
 verdict: REJECTED (needs new<before and replay delta <= +0.050)
@@ -315,14 +315,14 @@ Su techo es exactamente el verificador: si el verificador no mira algo, el bucle
 lo puede empeorar sin enterarse — pasó y está arriba, medido. Es iteración con
 rechazo, no recursión.
 
-## Kimi K3, pieza a pieza
+## Gravity con la arquitectura de Kimi K3, pieza a pieza
 
 Pediste la arquitectura de **Kimi K3** ([informe técnico](https://huggingface.co/moonshotai/Kimi-K3)) y **MoonEP**. Son dos cosas distintas y conviene separarlas antes de nada:
 
 - **MoonEP** ([MoonshotAI/MoonEP](https://github.com/MoonshotAI/MoonEP), MIT) no es una arquitectura: es *expert parallelism*, una librería que replica expertos "calientes" para que ningún nodo del clúster espere. Resuelve un problema de reparto entre GPUs; en una Raspberry Pi no hay nada que repartir.
-- **Kimi K3** es un MoE de **2,8 billones de parámetros** (104.000 millones activos) con cuatro piezas propias. Tres están implementadas aquí; la cuarta no, y está dicho con el motivo.
+El modelo sigue llamándose **Gravity**, aquí y en todas partes: lo que cambia con `--arch k3` es el bloque, no el nombre. **Kimi K3** es un MoE de **2,8 billones de parámetros** (104.000 millones activos) con cuatro piezas propias; tres están implementadas en Gravity y la cuarta no, con el motivo escrito.
 
-| Pieza de K3 | Aquí | Cómo |
+| Pieza de la arquitectura | En Gravity | Cómo |
 |---|---|---|
 | **KDA** (Kimi Delta Attention) | **Sí** — `gravity/k3.py`, `--arch k3` | Atención lineal con regla delta en forma recurrente: estado fijo `dk × dk` por cabeza, sin softmax y sin caché KV. Los *kernels* troceados de K3 son un truco de GPU para la misma función, no otra función. |
 | **Stable LatentMoE** | **Sí** | Experto compartido a ancho completo, siempre activo, más top-k expertos en un espacio latente estrecho detrás de `W↓` y `W↑` compartidos. |
@@ -346,7 +346,7 @@ El detalle: **`k` y `q` van normalizados a norma 1**. Con claves sin normalizar,
 
 Mismo corpus (`data/seed`, 2,1 MB), mismo presupuesto: **6.000 pasos × 24 × 128 = 18,4 M de bytes**, misma máquina (MacBook Pro, CPU, NumPy), medido hoy con `make bench` y `make eval`:
 
-| | densa (`make train`) | **K3** (`make train-k3`) |
+| | densa (`make train`) | **KDA** (`make train-k3`) |
 |---|---|---|
 | Capas | 3 | 2 |
 | Parámetros | 644.224 | 660.712 |
@@ -356,19 +356,19 @@ Mismo corpus (`data/seed`, 2,1 MB), mismo presupuesto: **6.000 pasos × 24 × 12
 | Generar | ≈ 2.600 bytes/s | ≈ 650–780 bytes/s |
 | RAM de pico | 47 MB | 48 MB |
 
-A 0,66 M de parámetros, **K3 no compensa**: gana 0,008 bits/byte (medio por ciento) y cuesta 3,7 veces más entrenamiento y 4 veces más lento al escribir. La razón es la misma que con el MoE: lo que KDA aporta es **memoria de estado constante con contexto largo**, y aquí el contexto son 128 bytes, donde la atención densa con softmax ya es barata y más rápida en NumPy (una multiplicación de matrices por capa en vez de un bucle de 128 pasos en Python). El bucle es lo que se come el tiempo: 11.000 tok/s frente a 40.900.
+A 0,66 M de parámetros, **la variante KDA no compensa**: gana 0,008 bits/byte (medio por ciento) y cuesta 3,7 veces más entrenamiento y 4 veces más lento al escribir. La razón es la misma que con el MoE: lo que KDA aporta es **memoria de estado constante con contexto largo**, y aquí el contexto son 128 bytes, donde la atención densa con softmax ya es barata y más rápida en NumPy (una multiplicación de matrices por capa en vez de un bucle de 128 pasos en Python). El bucle es lo que se come el tiempo: 11.000 tok/s frente a 40.900.
 
 Se queda como **arquitectura disponible y medida**, no como modelo por defecto. Cuando el contexto suba a miles de bytes —o cuando haya GPU y kernels troceados— la balanza cambia; a 128 bytes, no.
 
 ```bash
 make train-k3                     # 18,4 M bytes en ~28 min
-python -m gravity --weights weights/gravity-k3.npz "En un lugar de la Mancha"
-python -m gravity info --weights weights/gravity-k3.npz   # dice qué arquitectura es
+python -m gravity --weights weights/gravity-kda.npz "En un lugar de la Mancha"
+python -m gravity info --weights weights/gravity-kda.npz   # dice qué arquitectura es
 ```
 
-### Automejora sobre los pesos K3
+### Automejora con la arquitectura KDA
 
-`evolve` no sabe de arquitecturas: escribe, el verificador elige, entrena y examina. Sobre [`weights/gravity-k3-chat.npz`](weights/gravity-k3-chat.npz) (1.200 pasos de conversación, val 0,081 bits/byte), 46 prompts y 204 kB de repaso:
+`evolve` no sabe de arquitecturas: escribe, el verificador elige, entrena y examina. Sobre [`weights/gravity-kda-chat.npz`](weights/gravity-k3-chat.npz) (1.200 pasos de conversación, val 0,081 bits/byte), 46 prompts y 204 kB de repaso:
 
 | | pass | seguridad (nats/byte) | fidelidad | guard | veredicto |
 |---|---|---|---|---|---|
@@ -380,9 +380,9 @@ python -m gravity info --weights weights/gravity-k3.npz   # dice qué arquitectu
 2 de 3 rondas guardadas. La primera se descarta porque el guard empeoraba 0,010 bits/byte: exactamente el freno que hace que "se mejora solo" signifique algo. El techo sigue siendo el verificador de 40 líneas, igual que en el modelo denso, y está escrito donde se puede leer.
 
 ```bash
-make train-k3-chat PY=.venv/bin/python   # conversación sobre el base K3
-python -m gravity evolve --weights weights/gravity-k3-chat.npz --rounds 3 \
-  --out weights/gravity-k3-chat-v2.npz
+make train-k3-chat PY=.venv/bin/python   # conversación sobre la base KDA
+python -m gravity evolve --weights weights/gravity-kda-chat.npz --rounds 3 \
+  --out weights/gravity-kda-chat-v2.npz
 ```
 
 ## Estructura
@@ -415,7 +415,7 @@ python -m pytest -q     # 51 tests en menos de dos segundos
 Lo importante no son los 51 tests, son tres:
 
 - **`test_gradients_match_finite_differences`**: perturba parámetros al azar en ±0,01, compara la derivada numérica con la analítica de la backward escrita a mano y exige error relativo < 5 %. Si la backward está mal, esto no pasa.
-- **`test_k3_full_model_gradients_match_finite_differences`**: lo mismo para el bloque de K3 en float64, coordenada a coordenada, incluidas la normalización de KDA, la puerta de SiTU y el router del MoE. Tolerancia 2·10⁻⁴.
+- **`test_k3_full_model_gradients_match_finite_differences`**: lo mismo para el bloque KDA en float64, coordenada a coordenada, incluidas la normalización de KDA, la puerta de SiTU y el router del MoE. Tolerancia 2·10⁻⁴.
 - **`test_attention_is_causal`**: cambia los bytes del futuro y comprueba que los logits del pasado no se mueven. Si hubiera fuga de información, el modelo entrenaría con trampa.
 
 La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Python 3.10, 3.12 y 3.13 en Ubuntu, y además entrena cuatro pasos y ejecuta un ciclo de `learn` para comprobar que la CLI no se rompe.
@@ -430,7 +430,7 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Pytho
 
 ## Roadmap
 
-- [x] **KDA / atención lineal al estilo K3** — hecho, medido y en `weights/gravity-k3.npz`; falta probarlo con contexto largo, que es donde gana
+- [x] **KDA / atención lineal al estilo K3** — hecho, medido y en `weights/gravity-kda.npz`; falta probarlo con contexto largo, que es donde gana
 - [ ] Subir el contexto a 1–4 kB con KDA: ahí su estado constante sí paga
 - [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
 - [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)

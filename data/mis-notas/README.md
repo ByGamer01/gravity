@@ -4,7 +4,7 @@ Deja aquí `.txt` o `.md` con lo que quieras que Gravity aprenda y lanza:
 
 ```bash
 make learn
-# o: python -m gravity learn --data data/mis-notas --weights weights/gravity-0.6m.npz
+# o: python -m gravity learn --data data/mis-notas --weights weights/gravity.npz
 ```
 
 El bucle mezcla tu texto con el corpus original (para no olvidar cómo se

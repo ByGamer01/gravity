@@ -76,7 +76,7 @@ def test_resolve_weights_prefers_an_explicit_path(tmp_path):
 
 def test_resolve_weights_falls_back_to_the_checkout():
     path = resolve_weights()
-    assert path.name == "gravity-0.6m.npz"
+    assert path.name == "gravity.npz"
     assert path.exists()
 
 
