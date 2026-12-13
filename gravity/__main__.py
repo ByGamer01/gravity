@@ -13,13 +13,14 @@ USAGE = """gravity — una IA local muy pequeña
   python -m gravity train --help         entrenar desde cero
   python -m gravity eval --help          medir bits por byte
   python -m gravity learn --help         aprender texto nuevo (con freno de olvido)
+  python -m gravity evolve               mejorarse a sí mismo: escribe, se corrige y se examina
   python -m gravity bench                medir velocidad y memoria
   python -m gravity info                 qué hay en el checkpoint
 
 Backend: GRAVITY_BACKEND=cupy para GPU NVIDIA (Colab), numpy por defecto.
 """
 
-COMMANDS = {"train", "eval", "learn", "bench", "info", "sample"}
+COMMANDS = {"train", "eval", "learn", "evolve", "bench", "info", "sample"}
 
 
 def info(argv):
@@ -62,6 +63,10 @@ def main(argv=None):
         return run(rest) or 0
     if cmd == "learn":
         from .learn import main as run
+
+        return run(rest) or 0
+    if cmd == "evolve":
+        from .evolve import main as run
 
         return run(rest) or 0
     if cmd == "bench":

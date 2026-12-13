@@ -136,6 +136,7 @@ python -m gravity bench                      # velocidad, memoria, tamaño
 python -m gravity eval --data data/seed      # bits por byte
 python -m gravity train --help               # entrenar desde cero
 python -m gravity learn --data mis-notas/    # aprender texto nuevo
+python -m gravity evolve                     # mejorarse solo, con verificador
 ```
 
 Sin argumentos y desde una terminal, entra en modo conversación. Con `make`:
@@ -145,6 +146,7 @@ make sample   # hablar con el modelo
 make test     # tests + gradientes numéricos
 make train    # entrenar desde cero (~30 min)
 make learn    # aprender lo que hayas dejado en data/mis-notas/
+make evolve   # el modelo escribe, se filtra sus respuestas y se examina
 make bench    # números de esta máquina
 ```
 
@@ -255,6 +257,62 @@ nueva hace falta una pasada dedicada, no un poco de todo.
 | Checkpoint | 519 kB | 520 kB |
 | Generación | 932 B/s | 1.574 B/s |
 
+## Automejora: `evolve`
+
+Sí, se mejora solo, y con las reglas escritas donde se pueden leer. Un bucle de
+*expert iteration*: el modelo escribe respuestas, un verificador programático
+tira las malas, las buenas vuelven a ser texto de entrenamiento, y al final el
+modelo tiene que aprobar un examen para que sus pesos nuevos se guarden.
+
+```console
+$ gravity evolve --weights weights/gravity-chat.npz --rounds 3 --steps 120 --lr 3e-4
+before | guard 0.080 bpb | pass 100% | sure -0.025 nats/byte | fidelity 94%
+round 1: the model writes, the verifier chooses
+  kept 46/46 replies | pass 100% (100%) | sure -0.012 (-0.025) | guard 0.092 bpb (+0.012) | fidelity 94% (94%) | ACCEPTED
+  saved weights/gravity-chat-v2.npz (520 kB)
+round 2: … sure -0.004 (-0.012) | fidelity 94% (94%) | ACCEPTED
+round 3: … sure -0.003 (-0.004) | fidelity 94% (94%) | ACCEPTED
+done: 3/3 rounds kept
+```
+
+**El verificador** (`gravity/evolve.py`, 40 líneas) rechaza una respuesta si:
+está vacía o rota de UTF-8, tiene menos de tres palabras, no termina en puntuación,
+ocupa más de 180 bytes, repite un 4-grama (el bucle clásico de un modelo
+pequeño), filtra las marcas de turno o copia el enunciado. De las 4 respuestas
+candidatas por pregunta se queda la de mayor log-probabilidad propia.
+
+**El examen** son cuatro medidas, y las cuatro tienen que salir bien:
+
+| Medida | Qué castiga |
+|---|---|
+| `pass` | que deje de dar respuestas que pasan el verificador |
+| `sure` | que pierda confianza en lo que escribe |
+| `fidelity` | que olvide los pares que ya sabía, medidos con 15 % reservado |
+| `guard` bpb | que se estropee su texto de siempre (tolerancia 0,05) |
+
+**Lo que se midió, incluido el fallo.** La primera versión del examen no miraba
+la fidelidad. Con ella, tres rondas agresivas (250 pasos, lr 6e-4) se aceptaron
+una detrás de otra, la confianza subió (-0,025 → -0,001 nats/byte) y la
+fidelidad en sus 118 pares **bajó del 95 % al 93 %**: se auto-confirmaba
+mientras olvidaba un poco. Con la fidelidad dentro del examen, ese mismo bucle
+se rechaza:
+
+```text
+kept 46/46 | sure -0,002 (-0,025) | guard 0,090 bpb (+0,010) | fidelity 88% (94%) | REJECTED
+```
+
+Las dos rondas agresivas: **0/2 aceptadas**. Con ajustes conservadores (120
+pasos, lr 3e-4): **3/3 aceptadas y la fidelidad se queda en 94 %**. El bucle no
+es magia: es un dial entre cuánto aprende y cuánto olvida, y el examen lo mide.
+
+Cada ronda, aceptada o no, queda en `weights/evolve-log.jsonl` con las cuatro
+medidas y los segundos que tardó.
+
+**Lo que esto no es.** El modelo no reescribe su propio código ni crece solo.
+Su techo es exactamente el verificador: si el verificador no mira algo, el bucle
+lo puede empeorar sin enterarse — pasó y está arriba, medido. Es iteración con
+rechazo, no recursión.
+
 ## Kimi K3 y MoonEP: qué se puede traer y qué no
 
 El modelo de partida que pediste era la arquitectura de **Kimi K3** ([informe técnico y pesos](https://huggingface.co/moonshotai/Kimi-K3)) y **MoonEP**. Conviene separar las dos cosas, porque no son lo mismo:
@@ -347,7 +405,7 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Pytho
 - [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
 - [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)
 - [ ] Tokenizador BPE opcional para exprimir el contexto
-- [ ] `--eval` cruzado entre checkpoints para ver el olvido a lo largo del tiempo
+- [ ] `evolve` con un verificador que mire algo más que la forma (coherencia con la pregunta)
 - [ ] Un `learn` con repetición espaciada del material antiguo
 
 ---

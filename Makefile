@@ -1,7 +1,7 @@
 PY ?= python3
 WEIGHTS ?= weights/gravity-0.6m.npz
 
-.PHONY: help install test train train-moe train-chat sample chat eval learn bench info clean
+.PHONY: help install test train train-moe train-chat sample chat eval learn evolve bench info clean
 
 help:
 	@echo "make install   dependencias (numpy y pytest)"
@@ -12,6 +12,7 @@ help:
 	@echo "make sample    hablar con el modelo"
 	@echo "make eval      bits por byte del checkpoint"
 	@echo "make learn     aprender texto de data/mis-notas/"
+	@echo "make evolve    mejorarse solo: escribe, se filtra y se examina"
 	@echo "make bench     velocidad y memoria"
 	@echo "make info      qué hay dentro del checkpoint"
 
@@ -52,6 +53,10 @@ eval:
 
 learn:
 	$(PY) -m gravity learn --weights $(WEIGHTS) --data data/mis-notas --steps 300
+
+evolve:
+	$(PY) -m gravity evolve --weights weights/gravity-chat.npz --rounds 2 \
+		--out weights/gravity-chat-v2.npz
 
 bench:
 	$(PY) -m gravity bench --weights $(WEIGHTS)
