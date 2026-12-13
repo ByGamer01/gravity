@@ -351,7 +351,7 @@ $ gravity
 
 │ Modo auto: aprende, guarda lo que pasa el examen y se mejora al salir
 │ Cambia con /modo, o arranca con --modo plan · gravity ui abre la ventana
-│ Ctrl+C limpia la línea · Ctrl+D sale
+│ Ctrl+C vacía la línea; dos veces seguidas sale · Ctrl+D también
 > Toma mis notas: /tmp/notas-demo.txt
 · me quedo con /tmp/notas-demo.txt
 vale, lo dejamos.
@@ -431,7 +431,7 @@ Para cuando quieras decidir tú, no para lo del día a día:
 
 Dos detalles de comportamiento:
 
-- **Ctrl-C vacía la línea, no cierra la sesión**; Ctrl-D o `/salir` sí. El historial se guarda en `~/.gravity/historial` (`$GRAVITY_HOME` para moverlo).
+- **Ctrl-C vacía la línea; dos veces seguidas cierra la sesión**, sin esperar un tiempo máximo entre pulsaciones (basta con que la segunda llegue antes de escribir otra línea). Ctrl-D y `/salir` también salen. El historial se guarda en `~/.gravity/historial` (`$GRAVITY_HOME` para moverlo).
 - **La sesión no recarga sola.** Si entrenas desde otra terminal, `/modelo` seguirá enseñando los pesos viejos hasta que vuelvas a abrir.
 
 ## La ventana: `gravity`
@@ -441,7 +441,7 @@ Para un ordenador normal. `gravity ui` sirve la interfaz en `127.0.0.1:8765` y a
 ```console
 $ gravity ui
 Gravity en http://127.0.0.1:8765/ | backend=numpy (CPU) | modo auto
-Ctrl-C para cerrar.
+Ctrl-C para cerrar (dos veces seguidas también).
 ```
 
 La ventana es una sola página (`gravity/ui.py`, HTML, CSS y JS embebidos, ~350 líneas) con:

@@ -110,7 +110,7 @@ def banner(weights: str, cfg: dict, meta: dict | None = None, modo: str = "auto"
     for texto in (
         f"Modo {modo}: {resumen}",
         "Cambia con /modo, o arranca con --modo plan · gravity ui abre la ventana",
-        "Ctrl+C limpia la línea · Ctrl+D sale",
+        "Ctrl+C vacía la línea; dos veces seguidas sale · Ctrl+D también",
     ):
         salida.append(f"{barra} {texto}")
     return "\n".join(salida)

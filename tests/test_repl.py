@@ -153,3 +153,38 @@ def test_banner_with_colour_does_not_crash(tmp_path):
     sesion = repl.Sesion(base, out=io.StringIO(), color=True)
     texto = sesion.banner()
     assert "Gravity" in texto and "\x1b[" in texto
+
+
+def _teclas(monkeypatch, teclas):
+    """Simula lo que llega por el teclado, con Ctrl+C como KeyboardInterrupt."""
+    monkeypatch.setattr(repl, "_historial", lambda *a, **k: None)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    pendientes = list(teclas)
+
+    def falso_input(*args, **kwargs):
+        if not pendientes:
+            raise EOFError
+        siguiente = pendientes.pop(0)
+        if isinstance(siguiente, BaseException):
+            raise siguiente
+        return siguiente
+
+    monkeypatch.setattr("builtins.input", falso_input)
+
+
+def test_dos_ctrl_c_seguidos_cierran_la_sesion(tmp_path, monkeypatch, capsys):
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    _teclas(monkeypatch, [KeyboardInterrupt(), KeyboardInterrupt()])
+    assert repl.run(["--weights", str(base)]) == 0
+    salida = capsys.readouterr().out
+    assert "otra vez para salir" in salida
+
+
+def test_un_ctrl_c_solo_no_cierra_y_una_linea_rompe_la_racha(tmp_path, monkeypatch, capsys):
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    _teclas(monkeypatch, [KeyboardInterrupt(), "hola", KeyboardInterrupt(), EOFError()])
+    assert repl.run(["--weights", str(base)]) == 0
+    salida = capsys.readouterr().out
+    # dos avisos: el segundo Ctrl+C ya no estaba dentro de la ventana
+    assert salida.count("otra vez para salir") == 2

@@ -526,14 +526,21 @@ def run(argv=None) -> int:
         indicador = "> "
     else:
         indicador = _color("1;36", "> ", color) if color else "> "
+    corte_pendiente = False
     try:
         while True:
             try:
                 linea = input(indicador) if entrada is None else entrada.readline()
             except KeyboardInterrupt:
-                # Ctrl-C vacía la línea, como en cualquier REPL; no cierra la sesión.
+                # Dos Ctrl+C seguidos salen; el primero solo vacía la línea.
+                if corte_pendiente:
+                    if entrada is None:
+                        print()
+                    return 0
+                corte_pendiente = True
                 if entrada is None:
                     print()
+                    print("  Ctrl+C otra vez para salir", flush=True)
                 continue
             except EOFError:
                 if entrada is None:
@@ -541,6 +548,7 @@ def run(argv=None) -> int:
                 return 0
             if not linea:
                 return 0
+            corte_pendiente = False  # una línea normal rompe la racha de Ctrl+C
             if entrada is not None and not mudo:
                 print(f"{indicador}{linea.rstrip()}", flush=True)
             if sesion.linea(linea) == "salir":
