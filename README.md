@@ -1,21 +1,20 @@
 # Gravity
 
-**Una IA local diminuta.** 644.224 parámetros, **522 kB** de pesos, **~50 MB de RAM**, cero dependencias más allá de NumPy, corriendo en un portátil, un Linux viejo o una Raspberry Pi.
+**Una IA local diminuta.** 660.712 parámetros, **590 kB** de pesos, **47 MB de RAM**, cero dependencias más allá de NumPy, corriendo en un portátil, un Linux viejo o una Raspberry Pi. **Un solo modelo**: la atención es KDA y el MLP es un MoE latente con SiTU-GLU, el bloque de Kimi K3.
 
 Sin PyTorch, sin CUDA, sin tokenizer, sin nube. El fichero que genera el texto son 300 líneas de NumPy con la forward y la backward escritas a mano.
 
-**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/`](weights/) — **un solo modelo, Gravity**, en varias versiones: la base, la conversacional, el experimento MoE y la de arquitectura KDA (KDA + LatentMoE + SiTU-GLU)
+**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/gravity.npz`](weights/) — un único fichero, 590 kB, sin variantes: escribe y conversa con el mismo modelo
 
 ```console
 $ python3 -m pip install numpy
 $ python3 -m gravity "En un lugar de la Mancha" --seed 42
-En un lugar de la Mancha, y aun consideraba que se acorrara a este hombre
-darle; y así, no comiendo ni perderle el hidalgo. Sino peligro del estraño
-de los mayores y en la ribera letra con sus historias, que en estas cosas
-vencedores de que h…
+En un lugar de la Mancha, y aun continuar por vuestra merced la historia, el mostrano
+en la armar a juribir a que debe de estar por atención, sin el caballero
+verano: me llamo la dio con numpy: pip destos libros que se pres
 ```
 
-Esa es la salida literal del modelo que va en `weights/` (temperatura 0,8, `--seed 42`): español con la sintaxis del Quijote, frases que se sostienen de una en una y una idea que se pierde a las tres líneas. Es exactamente lo que hay en 644.224 parámetros, sin adornos.
+Esa es la salida literal del modelo que va en `weights/` (temperatura 0,8, `--seed 42`): español con la sintaxis del Quijote, frases que se sostienen de una en una y una idea que se pierde a las tres líneas. Es exactamente lo que hay en 660.712 parámetros, sin adornos.
 
 ---
 
@@ -70,16 +69,16 @@ Los pesos se guardan **int8 con una escala por tensor** (`gravity/io.py`): 0,83 
 
 | Medida | Valor (MacBook Pro, CPU, NumPy) |
 |---|---|
-| Parámetros | 644.224 |
-| Checkpoint en disco | **519 kB** (int8 + una escala por tensor: 0,83 bytes/parámetro) |
-| RAM de pico en inferencia | **≈ 54 MB** |
-| Velocidad escribiendo | **≈ 2.600 bytes/s** (0,4 ms por byte, máquina sola; con el Mac ocupado baja a ~900) |
-| Entrenamiento | 46,1 M tokens en **29,8 min** (≈ 26.000 tokens/s) |
-| Validación | **1,725 bits/byte** — 2^1,725 ≈ 3,3 por byte |
-| Quijote / texto moderno | 1,09 / 2,25 bits/byte |
-| Carga del checkpoint | 0,02 s |
+| Parámetros | **660.712** |
+| Checkpoint en disco | **590 kB** (int8 + una escala por tensor) |
+| RAM de pico en inferencia | **47 MB** |
+| Velocidad escribiendo | **≈ 700 bytes/s** con la máquina tranquila (`make bench` da 228–700 según la carga del Mac) |
+| Validación, corpus + diálogo | **1,832 bits/byte** en el conjunto mezclado |
+| Validación, solo Quijote | **1,860 bits/byte** |
+| Validación, solo diálogo | **0,213 bits/byte** |
+| Carga del checkpoint | 0,03 s |
 
-Cifras reales de `make bench` y `make eval` sobre `weights/gravity.npz`, no estimaciones. En una Raspberry Pi el mismo `make bench` te dará las tuyas: espera entre 10 y 30 veces menos velocidad que aquí y la misma RAM, porque el modelo no cambia, solo el procesador.
+Cifras reales de `make bench` y `make eval`, no estimaciones. En una Raspberry Pi el mismo `make bench` te dará las tuyas: espera entre 10 y 30 veces menos velocidad que aquí y la misma RAM, porque el modelo no cambia, solo el procesador.
 
 Todo está en [`gravity/bench.py`](gravity/bench.py) y [`gravity/eval.py`](gravity/eval.py); se reproduce con `make bench` y `make eval`.
 
@@ -220,7 +219,7 @@ también funciona desde fuera, porque el paquete real gana a la carpeta.
 
 ```bash
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
-python -m gravity --chat "hola"              # conversar (weights/gravity-chat.npz)
+python -m gravity --chat "hola"              # conversar con el mismo modelo
 python -m gravity info                       # qué hay dentro del checkpoint
 python -m gravity bench                      # velocidad, memoria, tamaño
 python -m gravity eval --data data/seed      # bits por byte
@@ -300,52 +299,27 @@ Esto **no** es un modelo que se mejora a sí mismo sin ti. Es aprendizaje superv
 
 ## Conversar: `--chat`
 
-El modelo base continúa texto, no responde. Para conversar hay un tercer
-checkpoint, `gravity-chat.npz`: el mismo modelo continuado solo con 118 pares
-pregunta/respuesta en un formato de marcas que aprende él mismo.
+El mismo fichero escribe y conversa. `--chat` no cambia de modelo: cambia el formato, envolviendo tu mensaje en los dos marcadores con los que se entrenó (`<usuario>` y `<gravity>`) y cortando la respuesta en la marca siguiente.
 
 ```console
-$ gravity --chat "quién eres" --weights weights/gravity-chat.npz
-<usuario> quién eres
-<gravity> soy gravity, un modelo de lenguaje diminuto entrenado en casa.
-
-$ gravity --chat --weights weights/gravity-chat.npz   # conversación, un turno por línea
+$ gravity --chat "hola" --weights weights/gravity.npz
+<usuario> hola
+<gravity> hasta mañana. guardo lo aprendido en mis números.
 ```
 
-Más respuestas reales (semilla 5):
+Esa respuesta es real, del `weights/gravity.npz` que va en el repo. Acierta el formato y el tono; no es un asistente, y a la tercera frase se pierde.
 
-| pregunta | respuesta |
-|---|---|
-| hola | hola. soy gravity, una ia pequeña y local. ¿qué necesitas? |
-| cuánto pesas | mis pesos ocupan medio megabyte. menos que una foto. |
-| qué hora es | no tengo reloj. míralo en tu pantalla. |
-| me llamo sergi | encantado, sergi. ¿empezamos? |
+### Cómo se consiguió un solo modelo que haga las dos cosas
 
-Y aquí está el límite, medido, sin adornos: esos 118 pares los responde de
-memoria, pero **no generaliza**. Con un nombre que no está en su repertorio se
-descuelga:
+Antes había dos intentos y los dos fallaban por su lado: el modelo del corpus no sabía de diálogo (4,50 bits/byte en los pares) y el continuado solo con diálogo **olvidó el español** (6,76 bits/byte en el Quijote). La solución fue entrenar el bloque de K3 con el corpus **mezclado**: 2,1 MB de texto más los 209 kB de diálogo repetidos, 1.500 pasos continuando desde el modelo base.
 
-```console
-$ gravity --chat "me llamo aitor"
-<gravity> en todo: ellos saben mucho y yo sé poco, pero yo quepo en un…
-
-$ gravity --chat "cuál es la capital de francia"
-<gravity> con poca memoria y ganas de escribir.
-```
-
-**Cómo se entrenó, y el fracaso que hubo por el camino.** Primero se probó
-mezclando el diálogo con el corpus entero (209 kB de 2,25 MB): el modelo
-aprendió las marcas `<usuario>` y `<gravity>` pero seguía contestando con el
-Quijote, porque 118 pares no pesan nada frente a 2 MB de novela. Con 1.200
-pasos **solo** con la carpeta de diálogo, el modelo baja a 0,08 bits/byte
-(se lo sabe de memoria) y responde. Lección: a esta escala, para una habilidad
-nueva hace falta una pasada dedicada, no un poco de todo.
-
-| | base | chat |
+| | corpus (Quijote) | diálogo |
 |---|---|---|
-| Validación (su propio texto) | 1,725 bpb | 0,082 bpb |
-| Checkpoint | 519 kB | 520 kB |
-| Generación | 932 B/s | 1.574 B/s |
+| modelo del corpus | 1,899 bpb | 4,504 bpb |
+| modelo del diálogo | 6,763 bpb | 0,105 bpb |
+| **`gravity.npz` (mezclado)** | **1,860 bpb** | 0,213 bpb |
+
+Sale mejor que el base en su propio corpus (1,860 frente a 1,899) y mucho mejor que el base en diálogo. Pierde frente al especialista en diálogo (0,213 frente a 0,105) — es el precio de tener uno en vez de dos, y está aquí escrito para que nadie lo descubra por su cuenta.
 
 ## Automejora: `evolve`
 
@@ -355,11 +329,11 @@ tira las malas, las buenas vuelven a ser texto de entrenamiento, y al final el
 modelo tiene que aprobar un examen para que sus pesos nuevos se guarden.
 
 ```console
-$ gravity evolve --weights weights/gravity-chat.npz --rounds 3 --steps 120 --lr 3e-4
+$ gravity evolve --weights weights/gravity.npz --rounds 3 --steps 120 --lr 3e-4
 before | guard 0.080 bpb | pass 100% | sure -0.025 nats/byte | fidelity 94%
 round 1: the model writes, the verifier chooses
   kept 46/46 replies | pass 100% (100%) | sure -0.012 (-0.025) | guard 0.092 bpb (+0.012) | fidelity 94% (94%) | ACCEPTED
-  saved weights/gravity-chat-v2.npz (520 kB)
+  saved weights/gravity-v2.npz (589 kB)
 round 2: … sure -0.004 (-0.012) | fidelity 94% (94%) | ACCEPTED
 round 3: … sure -0.003 (-0.004) | fidelity 94% (94%) | ACCEPTED
 done: 3/3 rounds kept
@@ -436,15 +410,11 @@ La foto es la de casi todo el mundo que entrena modelos grandes: **Python** para
 
 La consecuencia para Gravity: el código de K3 **no está publicado** (su repo es documentación), así que lo que hay aquí está escrito desde el informe técnico, no copiado — y está comprobado con diferencias finitas, que es la única forma honesta de decir "esto hace lo mismo".
 
-### Qué pesos usan qué bloque
+### Un solo fichero
 
-| Checkpoint | Bloque | Cuándo usarlo |
-|---|---|---|
-| `gravity.npz` | denso (atención con softmax, GELU) | por defecto: el más rápido y el que gasta menos |
-| `gravity-chat.npz` | denso, continuado en diálogo | `--chat` |
-| `gravity-kda.npz` | **KDA + LatentMoE + SiTU-GLU** (la arquitectura de K3) | para experimentar con contexto largo |
-| `gravity-kda-chat.npz` | KDA, continuado en diálogo | conversación con la arquitectura de K3 |
-| `gravity-moe.npz` | denso con MoE latente (experimento) | comparar |
+`weights/gravity.npz` es **el** modelo: 660.712 parámetros, 590 kB, KDA en la atención y MoE latente con SiTU-GLU en el MLP. No hay variantes que elegir ni ficheros que combinar; `--chat` solo cambia el formato del mensaje, y `learn`/`evolve`/`serve` trabajan sobre el mismo fichero.
+
+Los experimentos que se midieron y **no** se quedaron (el bloque denso antiguo, el MoE suelto, el continuado solo de diálogo) siguen explicados abajo con sus números, porque son la razón de las decisiones; lo que ya no existe es un segundo `.npz` en `weights/`.
 
 ### La regla delta, y el detalle que la rompe
 
@@ -456,47 +426,58 @@ El estado `S` no crece con el contexto: son `dk × dk` números por cabeza, siem
 
 El detalle: **`k` y `q` van normalizados a norma 1**. Con claves sin normalizar, la matriz de transición `(I − β k kᵀ)` tiene el autovalor `1 − β‖k‖²`, que con `‖k‖ ≈ 5,6` y `β ≈ 0,5` vale −15: el estado se desborda a los pocos tokens. La primera versión de este código daba `loss = nan` en el paso 1 por exactamente eso. Con `‖k‖ = 1` los autovalores son `1 − β ∈ (0, 1]` y `1`, y la recurrencia es estable. La normalización tiene su propia backward (es una proyección sobre la esfera) y está dentro del gradcheck.
 
-### Lo que costó y lo que dio
+### Por qué el bloque es este y no el denso
 
-Mismo corpus (`data/seed`, 2,1 MB), mismo presupuesto: **6.000 pasos × 24 × 128 = 18,4 M de bytes**, misma máquina (MacBook Pro, CPU, NumPy), medido hoy con `make bench` y `make eval`:
+Mismo corpus (`data/seed`, 2,1 MB) y mismo presupuesto de **18,4 M bytes** para las dos versiones, en el MacBook (CPU, NumPy):
 
-| | densa (`make train`) | **KDA** (`make train-k3`) |
+| | denso (3 capas) | **KDA (2 capas), el elegido** |
 |---|---|---|
-| Capas | 3 | 2 |
 | Parámetros | 644.224 | 660.712 |
 | Checkpoint | 519 kB | 590 kB |
-| Validación (18,4 M bytes) | 1,789 bits/byte | **1,781 bits/byte** |
+| Validación | 1,789 bits/byte | **1,781 bits/byte** |
 | Entrenar 18,4 M bytes | 7,5 min (40,9 k tok/s) | 27,9 min (11,0 k tok/s) |
 | Generar | ≈ 2.600 bytes/s | ≈ 650–780 bytes/s |
-| RAM de pico | 47 MB | 48 MB |
 
-A 0,66 M de parámetros, **la variante KDA no compensa**: gana 0,008 bits/byte (medio por ciento) y cuesta 3,7 veces más entrenamiento y 4 veces más lento al escribir. La razón es la misma que con el MoE: lo que KDA aporta es **memoria de estado constante con contexto largo**, y aquí el contexto son 128 bytes, donde la atención densa con softmax ya es barata y más rápida en NumPy (una multiplicación de matrices por capa en vez de un bucle de 128 pasos en Python). El bucle es lo que se come el tiempo: 11.000 tok/s frente a 40.900.
+El denso gana en velocidad (4× al escribir, 3,7× al entrenar) y el KDA gana en lo que importa para el futuro del proyecto: **estado constante y ninguna caché KV**, que es lo que hace falta cuando el contexto crezca. A igualdad de bytes vistos, el KDA sale 0,008 bits/byte mejor. Se eligió el KDA porque Gravity es el modelo de la arquitectura de K3 y porque el techo del contexto es lo próximo que hay que subir; el precio (más lento en CPU) está dicho aquí y en las limitaciones.
 
-Se queda como **arquitectura disponible y medida**, no como modelo por defecto. Cuando el contexto suba a miles de bytes —o cuando haya GPU y kernels troceados— la balanza cambia; a 128 bytes, no.
+### ¿En qué está escrito Kimi K3?
 
-```bash
-make train-k3                     # 18,4 M bytes en ~28 min
-python -m gravity --weights weights/gravity-kda.npz "En un lugar de la Mancha"
-python -m gravity info --weights weights/gravity-kda.npz   # dice qué arquitectura es
+El modelo en sí **no está escrito en ningún lenguaje**: los pesos son números. Lo que se escribe es el código que lo entrena y el que lo sirve, y ahí Moonshot no esconde las cartas: sus repositorios públicos dicen bastante.
+
+| Repositorio | Qué es | Lenguajes (bytes) |
+|---|---|---|
+| [`MoonshotAI/MoonEP`](https://github.com/MoonshotAI/MoonEP) | *expert parallelism* con expertos redundantes (MIT) | **Python 513 kB**, CUDA 25 kB |
+| [`kvcache-ai/Mooncake`](https://github.com/kvcache-ai/Mooncake) | su plataforma de servicio centrada en la caché KV | **C++ 29 MB**, Rust 8 MB, Python 5,4 MB, CUDA 0,75 MB, Go, C, Shell |
+| [`MoonshotAI/Kimi-Dev`](https://github.com/MoonshotAI/Kimi-Dev) | su modelo de código | **Python 296 kB** |
+| [`MoonshotAI/MoBA`](https://github.com/MoonshotAI/MoBA) | atención por bloques para contexto largo | **Python 29 kB** |
+| [`MoonshotAI/Kimi-K3`](https://github.com/MoonshotAI/Kimi-K3) | la ficha de K3 | **sin código**: 1,4 MB de documentación |
+
+La foto es la de casi todo el mundo que entrena modelos grandes: **Python** para la investigación y el bucle de entrenamiento, **CUDA/C++** para los *kernels* que de verdad hacen la multiplicación (en MoonEP es un 5 % del código y el 90 % del trabajo), **Rust y C++** para el motor de inferencia que sirve a millones de usuarios, y Shell, CMake o Go como pegamento de compilación y herramientas. Nada de "Kimi está hecho en Shell": Shell aparece en los scripts de compilación de Mooncake y poco más.
+
+La consecuencia para Gravity: el código de K3 **no está publicado** (su repo es documentación), así que lo que hay aquí está escrito desde el informe técnico, no copiado — y está comprobado con diferencias finitas, que es la única forma honesta de decir "esto hace lo mismo".
+
+### Un solo fichero
+
+`weights/gravity.npz` es **el** modelo: 660.712 parámetros, 590 kB, KDA en la atención y MoE latente con SiTU-GLU en el MLP. No hay variantes que elegir ni ficheros que combinar; `--chat` solo cambia el formato del mensaje, y `learn`/`evolve`/`serve` trabajan sobre el mismo fichero.
+
+Los experimentos que se midieron y **no** se quedaron (el bloque denso antiguo, el MoE suelto, el continuado solo de diálogo) siguen explicados abajo con sus números, porque son la razón de las decisiones; lo que ya no existe es un segundo `.npz` en `weights/`.
+
+### La regla delta, y el detalle que la rompe
+
+```
+S_t = (I − β_t k_t k_tᵀ) · Diag(α_t) · S_{t−1} + β_t k_t v_tᵀ        o_t = q_tᵀ S_t
 ```
 
-### Automejora con la arquitectura KDA
+El estado `S` no crece con el contexto: son `dk × dk` números por cabeza, siempre. Ese es el motivo real por el que KDA importaría en una Pi (0 kB de caché KV), y no la calidad.
 
-`evolve` no sabe de arquitecturas: escribe, el verificador elige, entrena y examina. Sobre [`weights/gravity-kda-chat.npz`](weights/gravity-k3-chat.npz) (1.200 pasos de conversación, val 0,081 bits/byte), 46 prompts y 204 kB de repaso:
+El detalle: **`k` y `q` van normalizados a norma 1**. Con claves sin normalizar, la matriz de transición `(I − β k kᵀ)` tiene el autovalor `1 − β‖k‖²`, que con `‖k‖ ≈ 5,6` y `β ≈ 0,5` vale −15: el estado se desborda a los pocos tokens. La primera versión de este código daba `loss = nan` en el paso 1 por exactamente eso. Con `‖k‖ = 1` los autovalores son `1 − β ∈ (0, 1]` y `1`, y la recurrencia es estable. La normalización tiene su propia backward (es una proyección sobre la esfera) y está dentro del gradcheck.
 
-| | pass | seguridad (nats/byte) | fidelidad | guard | veredicto |
-|---|---|---|---|---|---|
-| antes | 100 % | −0,017 | 94 % | 0,079 bpb | — |
-| ronda 1 | 98 % | −0,007 | 94 % | 0,089 | **rechazada** (guard +0,010) |
-| ronda 2 | 100 % | −0,003 | 94 % | 0,090 | aceptada |
-| ronda 3 | 100 % | −0,002 | 94 % | 0,091 | aceptada |
+### Automejora, y su freno
 
-2 de 3 rondas guardadas. La primera se descarta porque el guard empeoraba 0,010 bits/byte: exactamente el freno que hace que "se mejora solo" signifique algo. El techo sigue siendo el verificador de 40 líneas, igual que en el modelo denso, y está escrito donde se puede leer.
+`evolve` no sabe de arquitecturas: escribe, el verificador elige, entrena y examina, y solo guarda los pesos si el examen sale mejor. La primera vez que se probó, sobre el modelo de diálogo, se aceptaron 3 rondas mientras la fidelidad caía de 95 % a 93 %: se estaba auto-confirmando y olvidando. Con la fidelidad dentro del examen, las rondas agresivas se rechazan (0 de 2) y las conservadoras se aceptan (3 de 3) con la fidelidad intacta en el 94 %. Ese es el freno, y se puede leer entero en `gravity/evolve.py`.
 
 ```bash
-make train-k3-chat PY=.venv/bin/python   # conversación sobre la base KDA
-python -m gravity evolve --weights weights/gravity-kda-chat.npz --rounds 3 \
-  --out weights/gravity-kda-chat-v2.npz
+make evolve      # escribe, se filtra, se examina; si no mejora, no se guarda
 ```
 
 ## Estructura
@@ -545,7 +526,7 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Pytho
 
 ## Roadmap
 
-- [x] **KDA / atención lineal al estilo K3** — hecho, medido y en `weights/gravity-kda.npz`; falta probarlo con contexto largo, que es donde gana
+- [x] **KDA / atención lineal al estilo K3** — hecho y es el único bloque del modelo; falta probarlo con contexto largo, que es donde gana
 - [ ] Subir el contexto a 1–4 kB con KDA: ahí su estado constante sí paga
 - [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
 - [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)

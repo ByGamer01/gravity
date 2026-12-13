@@ -53,10 +53,12 @@ def build_cfg(args) -> dict:
         )
     if args.arch == "k3":
         # K3 always routes: the latent MoE is half of the block.
+        cabezas = args.kda_heads or (4 if cfg["d_model"] % 4 == 0 and cfg["d_model"] >= 32 else 2)
+        dim = args.kda_dim or cfg["d_model"] // cabezas
         cfg.update(
             arch="k3",
-            kda_heads=args.kda_heads,
-            kda_dim=args.kda_dim,
+            kda_heads=cabezas,
+            kda_dim=dim,
             moe=1,
             n_experts=args.moe_experts or 8,
             moe_topk=args.moe_topk,
@@ -200,11 +202,12 @@ def main(argv=None):
     moe.add_argument("--d-latent", dest="d_latent", type=int, default=48)
     moe.add_argument("--d-ff-expert", dest="d_ff_expert", type=int, default=96)
     moe.add_argument("--d-ff-shared", dest="d_ff_shared", type=int, default=256)
-    ap.add_argument("--arch", choices=["gpt", "k3"], default="gpt",
-                    help="k3 = Kimi-K3 block: KDA attention + latent MoE with SiTU-GLU")
-    kda = ap.add_argument_group("Kimi-K3 attention (KDA)")
-    kda.add_argument("--kda-heads", dest="kda_heads", type=int, default=2)
-    kda.add_argument("--kda-dim", dest="kda_dim", type=int, default=32)
+    ap.add_argument("--arch", choices=["k3", "gpt"], default="k3",
+                    help="k3 (por defecto) = el bloque de Gravity: KDA + latent MoE + SiTU-GLU; "
+                         "gpt = el bloque denso antiguo, se queda por compatibilidad")
+    kda = ap.add_argument_group("KDA attention (heads/dim se calculan de d_model si no los das)")
+    kda.add_argument("--kda-heads", dest="kda_heads", type=int, default=0)
+    kda.add_argument("--kda-dim", dest="kda_dim", type=int, default=0)
     args = ap.parse_args(argv)
     train(args)
 

@@ -114,15 +114,11 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--no-stats", dest="stats", action="store_false")
     ap.add_argument("--chat", action="store_true",
-                    help="formato de conversación: <usuario> ... / <gravity> ...")
+                    help="formato de conversación: <usuario> ... / <gravity> ... (mismo modelo)")
     args = ap.parse_args(argv)
 
-    explicit = args.weights is not None
+    # Un solo modelo: --chat cambia el formato del mensaje, no el fichero.
     args.weights = str(resolve_weights(args.weights))
-    if args.chat and not explicit:
-        chat = Path(args.weights).with_name("gravity-chat.npz")
-        if chat.exists():
-            args.weights = str(chat)
     prompt = " ".join(args.prompt)
     if not prompt and sys.stdin.isatty():
         print(f"gravity — {args.weights} (Ctrl-D para salir)", file=sys.stderr)
