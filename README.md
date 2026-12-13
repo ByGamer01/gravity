@@ -580,7 +580,7 @@ gravity voz --escrito                 # sin micrófono: escribes y contesta en v
 
 El modelo de Vosk en español (`vosk-model-small-es-0.42`, unos 40 MB, de [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models)) va descomprimido en `~/.gravity/vosk`. La palabra de activación se busca en lo que Vosk entiende; si solo dices «Gravity», contesta «dime» y escucha la frase siguiente durante 8 segundos. Los recordatorios vencidos también los dice en voz alta. Todo pasa en la propia máquina: ni el audio ni el texto salen de ella.
 
-**Satélites por habitación**: un ESP32-S3 con micrófono, altavoz y OLED (~28 € en piezas) graba, manda el audio al centro (`gravity ui --movil --voz`) y reproduce la respuesta. Firmware, cableado y hoja de costes en [`satelite/`](satelite/).
+**Voz desde otro aparato**: `gravity ui --voz` añade `POST /api/voz`: recibe audio PCM 16 bits mono a 16 kHz (máx. 15 s, con la clave), lo transcribe con Vosk y devuelve la respuesta hablada en WAV; lo oído y lo respondido van en las cabeceras `X-Gravity-Texto` y `X-Gravity-Respuesta`.
 
 ### Por Telegram: `gravity telegram`
 
