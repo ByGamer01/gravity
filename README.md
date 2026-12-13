@@ -109,6 +109,23 @@ Qué significa para una Raspberry con 1–2 GB, partiendo de que el modelo de ho
 - **Menos de 27 MB de RAM no es posible con esta implementación**: ese es el suelo de Python + NumPy, no de Gravity. Para bajar de ahí habría que reescribir la inferencia en C, y entonces el modelo de 644 k sí cabría en unos pocos MB.
 
 La conclusión práctica: con 1–2 GB de Raspberry la RAM sobra; el presupuesto lo pone la **velocidad**, y el sitio donde está el salto de calidad es el corpus, no las capas. Por eso el plan es 3–12 M de parámetros con decenas de MB de texto, y el 0,6 M de hoy se queda como la versión que corre en cualquier sitio.
+## Acordarse de ti al momento
+
+Aprender en los pesos es lento y el examen puede rechazarlo; un asistente personal tiene que acordarse ya. Antes de llamar al modelo, Gravity mira su memoria (`gravity/recuerdos.py`, en `~/.gravity/recuerdos.json`, solo en tu máquina):
+
+```
+> me llamo David                → encantado, David. me acuerdo.
+> mi color favorito es el azul  → apuntado: tu color favorito es el azul.
+> recuerda que Toby es mi perro → apuntado: Toby es mi perro.
+> ¿qué sabes de mí?             → esto sé de ti: …
+> ¿quién escribió el Quijote?   → (lo que diga el modelo)
+> no, fue Cervantes             → entendido: «fue Cervantes». la próxima vez lo diré así.
+> quien escribio el quijote     → fue Cervantes
+> olvida lo que sabes de mí
+```
+
+La corrección también entra en el material del autopiloto, así que con el tiempo pasa a los pesos. Funciona igual en la terminal, en la ventana del móvil y en Telegram.
+
 ## Aprender de sus errores, uno por uno
 
 ```bash
@@ -292,7 +309,17 @@ GRAVITY_BACKEND=cupy python -m gravity train --d-model 256 --n-layer 6 --ctx 256
 
 El backend se elige con la variable `GRAVITY_BACKEND` **antes de arrancar**, y si CuPy falla el programa avisa y sigue en CPU en vez de romperse. Hay un cuaderno listo en [`notebooks/gravity_colab.ipynb`](notebooks/gravity_colab.ipynb) que entrena un modelo de ~3 M de parámetros y te descarga los `.npz`.
 
-**Pero sé honesto contigo mismo:** con 0,6 M de parámetros la GPU no es lo que te falta. Es cómoda para experimentar con modelos de 3–10 M; para este, un portátil va sobrado.
+Con la [CLI de Colab](https://pypi.org/project/google-colab-cli/) no hace falta abrir el navegador; cada paso es una línea:
+
+```bash
+colab new -s gravity --gpu A100
+colab ssh -s gravity -- 'git clone -b main https://github.com/ByGamer01/gravity.git && cd gravity && bash scripts/colab.sh perfil'
+colab ssh -s gravity -- 'cd gravity && bash scripts/colab.sh datos'      # es + en + código, ~1,1 GB
+colab ssh -s gravity -- 'cd gravity && D=384 L=6 E=16 bash scripts/colab.sh entrenar'
+colab stop -s gravity    # la máquina gasta unidades mientras exista
+```
+
+Medido en una A100 de 40 GB (batch 128, ctx 128): 0,66 M → 34k tok/s; 3,9 M → 17k; 15,7 M → 10k; 37 M → 7k. Con 15,8 M, ctx 256 y batch 256 llega a 21k tok/s; batch 512 no cabe. Ese tamaño pesa 13,5 MB en int8 y en `gravity bench` (Mac M) usa 193 MB de RAM y escribe 108 bytes/s, frente a 46 MB y 637 B/s del publicado: cabe de sobra en una Pi de 1 GB, pero escribe más despacio.
 
 ## Autoaprendizaje, con freno
 
