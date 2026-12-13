@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 from . import model as M
+from .autopiloto import extraer_rutas, limpiar_correccion, parece_correccion
 from .data import read_bytes
 from .io import describe, load, resolve_weights, save
 from .sample import BOT_MARK, USER_MARK, _visible
@@ -46,10 +47,11 @@ def _color(codigo: str, texto: str, activo: bool) -> str:
 
 
 class Sesion:
-    """Una conversación con el checkpoint, con comandos. Sin sorpresas de estado."""
+    """Una conversación con el checkpoint: aprende, corrige y se mejora sola."""
 
     def __init__(self, weights=None, out=None, err=None, temperature=0.7, top_k=40,
-                 max_tokens=200, seed=None, stats=True, color=None):
+                 max_tokens=200, seed=None, stats=True, color=None,
+                 auto=True, hilo=True, umbral=None, pasos=None, evolve_al_salir=True):
         self.weights = str(resolve_weights(weights))
         self.params, self.cfg, self.meta = load(self.weights)
         self.out = out if out is not None else sys.stdout
@@ -61,6 +63,35 @@ class Sesion:
         self.stats = stats
         self.pendiente = False
         self.color = (bool(sys.stdout.isatty()) and not os.environ.get("NO_COLOR")) if color is None else color
+        self._ultima_pregunta = ""
+        self._ultima_respuesta = ""
+        self._avisos: list[str] = []
+        self.auto = None
+        if auto:
+            from .autopiloto import PASOS_AUTO, UMBRAL_BYTES, Autopiloto
+
+            self.auto = Autopiloto(
+                self,
+                umbral=UMBRAL_BYTES if umbral is None else umbral,
+                pasos=PASOS_AUTO if pasos is None else pasos,
+                hilo=hilo, evolve_al_salir=evolve_al_salir, avisar=self._aviso,
+            )
+
+    # ------------------------------------------------------------------ #
+    # lo que hace solo
+    # ------------------------------------------------------------------ #
+    def _aviso(self, texto: str) -> None:
+        """Los avisos del piloto automático salen al principio del turno siguiente."""
+        self._avisos.append(texto)
+        if self.auto is not None and not self.auto.hilo:
+            self._volcar_avisos()
+
+    def _volcar_avisos(self) -> None:
+        if not self._avisos:
+            return
+        pendientes, self._avisos = self._avisos, []
+        for texto in pendientes:
+            self.echo(self._tenue(f"· {texto}"))
 
     # ------------------------------------------------------------------ #
     # pintar
@@ -75,7 +106,9 @@ class Sesion:
         lineas = [
             f"Gravity — {describe(self.cfg)}",
             self._tenue(f"  pesos: {self.weights} ({kb:.0f} kB)"),
-            self._tenue("  /ayuda para los comandos · /salir o Ctrl-D para terminar"),
+            self._tenue("  aprendo de lo que me cuentas y de tus correcciones" if self.auto
+                        else "  modo manual: /aprender y /corregir cuando tú quieras"),
+            self._tenue("  /ayuda para todo lo demás · /salir o Ctrl-D para terminar"),
         ]
         return "\n".join(lineas)
 
@@ -86,6 +119,8 @@ class Sesion:
     # hablar
     # ------------------------------------------------------------------ #
     def preguntar(self, mensaje: str) -> str:
+        self._volcar_avisos()
+        self._ultima_pregunta = mensaje.strip()
         prompt = f"{USER_MARK} {mensaje.strip()}\n{BOT_MARK} "
         ids = [int(i) for i in encode(prompt)]
         n = len(ids)
@@ -116,7 +151,17 @@ class Sesion:
             self.echo(tenue if self.color else f"  [{producidos} bytes en {segundos:.1f} s | {por_segundo:.0f} B/s]")
         if not respuesta:
             self.echo("(no ha dicho nada; probad con /parametros temperatura 0.9)")
+        self._ultima_respuesta = respuesta
+        if self.auto is not None:
+            self.auto.turnos += 1
+        self._volcar_avisos()
         return respuesta
+
+    def cerrar(self) -> None:
+        """Cierra la sesión: termina la pasada en curso y deja la automejora lanzada."""
+        if self.auto is not None:
+            self.auto.cerrar()
+            self._volcar_avisos()
 
     # ------------------------------------------------------------------ #
     # comandos
@@ -127,6 +172,18 @@ class Sesion:
         if not texto:
             return "seguir"
         if not texto.startswith("/"):
+            if self.auto is not None:
+                # Corregirle es la señal más limpia que hay: se apunta sola.
+                if self._ultima_pregunta and parece_correccion(texto):
+                    self.auto.corregir(self._ultima_pregunta, self._ultima_respuesta,
+                                       limpiar_correccion(texto))
+                self.auto.apuntar(texto)
+                for ruta in extraer_rutas(texto):
+                    try:
+                        self.auto.apuntar_material(read_bytes([ruta]))
+                        self._aviso(f"me quedo con {ruta}")
+                    except OSError:
+                        pass
             self.preguntar(texto)
             return "seguir"
 
@@ -328,6 +385,14 @@ def run(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--no-stats", dest="stats", action="store_false")
     ap.add_argument("--entrada", default=None, help="leer líneas de aquí en vez del teclado")
+    ap.add_argument("--no-auto", dest="auto", action="store_false",
+                    help="no aprender ni corregir sola (la CLI de siempre)")
+    ap.add_argument("--auto-pasos", type=int, default=120,
+                    help="pasos de cada pasada automática")
+    ap.add_argument("--auto-umbral", type=int, default=1500,
+                    help="bytes de lo que escribes antes de intentar aprender")
+    ap.add_argument("--sin-automejora", dest="evolve_al_salir", action="store_false",
+                    help="no dejar una ronda de evolve lanzada al salir")
     args = ap.parse_args(argv)
 
     entrada = None
@@ -337,7 +402,9 @@ def run(argv=None) -> int:
         entrada = sys.stdin
 
     sesion = Sesion(args.weights, temperature=args.temperature, top_k=args.top_k,
-                    max_tokens=args.max_tokens, seed=args.seed, stats=args.stats)
+                    max_tokens=args.max_tokens, seed=args.seed, stats=args.stats,
+                    auto=args.auto, pasos=args.auto_pasos, umbral=args.auto_umbral,
+                    evolve_al_salir=args.evolve_al_salir)
     print(sesion.banner(), flush=True)
 
     readline = _historial() if entrada is None else None
@@ -364,6 +431,7 @@ def run(argv=None) -> int:
                 return 0
     finally:
         _guardar_historial(readline)
+        sesion.cerrar()
 
 
 def main(argv=None) -> int:

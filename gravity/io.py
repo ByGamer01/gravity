@@ -85,7 +85,11 @@ def save(path, params: dict, cfg: dict, meta: dict | None = None, quantize_weigh
         payload = {k: to_numpy(v).astype(np.float32) for k, v in params.items()}
     info = {"cfg": cfg, "params": int(sum(v.size for v in params.values())), **(meta or {})}
     payload[META_KEY] = np.array(json.dumps(info, ensure_ascii=False))
-    np.savez_compressed(path, **payload)
+    # Escritura atómica: el bucle automático guarda mientras otra sesión puede
+    # estar abriendo el checkpoint, y un .npz a medias se lee como corrupto.
+    temporal = path.with_name(path.name + ".tmp.npz")
+    np.savez_compressed(temporal, **payload)
+    os.replace(temporal, path)
     return path
 
 

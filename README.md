@@ -337,35 +337,42 @@ Con el paquete instalado, escribir `gravity` abre una sesión (igual que `claude
 $ gravity
 Gravity — d_model=128 layers=2 heads=4 ctx=128 params=660,712 | moe 8 experts, top-2, latent 48, shared 256 | k3 KDA 4x32 + SiTU-GLU
   pesos: weights/gravity.npz (589 kB)
-  /ayuda para los comandos · /salir o Ctrl-D para terminar
-» hola
-para un recto y familia. y un poco dio con la punta alguna idea suelta.
-» /modelo
-weights/gravity.npz
-  d_model=128 layers=2 heads=4 ctx=128 params=660,712 | moe 8 experts, top-2, latent 48, shared 256 | k3 KDA 4x32 + SiTU-GLU
-  val_bpb: 1.8321542539804911
-  corpus_bytes: 3845972
-» /aprender data/seed/moderno.txt --pasos 3
-aprendiendo 3.8 kB, 3 pasos…
-  examen: nuevo 2.021 → 2.014 bpb | repaso 0.897 → 0.897 (-0.000)
-  aceptado: está en memoria; /guardar lo escribe en el checkpoint
+  aprendo de lo que me cuentas y de tus correcciones
+  /ayuda para todo lo demás · /salir o Ctrl-D para terminar
+» Toma mis notas: /tmp/notas-demo.txt
+· me quedo con /tmp/notas-demo.txt
+vale, lo dejamos.
 » /salir
+· aprendido: 2.888 → 1.499 bpb (repaso +0.029)
 ```
+
+### Lo que hace sin comandos
+
+Ese ejemplo es el de verdad, medido: el modelo saca la ruta del mensaje, la lee y **aprende solo**. No hay `/aprender` de por medio.
+
+- **Aprende de ti.** Lo que escribes se acumula; al pasar de ~1,5 kB arranca una pasada de `aprender` (200 pasos suaves, con el repaso de siempre). Si el examen la acepta, guarda el checkpoint en ese momento; si la rechaza, lo dice y no toca nada. Una ruta que exista dentro de un mensaje («toma mis notas: /ruta/x.md») entra como material directamente.
+- **Aprende de sus errores.** Si le corriges al vuelo («no, es…», «mal», «te equivocaste»), apunta la pregunta, la respuesta mala y la tuya en `weights/errores.jsonl` y `data/chat/correcciones.txt`, y eso se aprende en la siguiente pasada. La respuesta mala nunca entra en el gradiente.
+- **Se mejora solo.** Al cerrar una sesión con al menos cuatro turnos, deja lanzada una ronda de `evolve` en segundo plano (con su verificador y su examen); la siguiente sesión abre con el checkpoint mejorado, o igual si la ronda se rechazó.
+
+La conversación no se corta: la pasada va en un hilo y sus avisos (`· aprendido: …`) salen al principio del turno siguiente. Para desactivarlo: `--no-auto` (modo de siempre), `--sin-automejora`, `--auto-pasos N`, `--auto-umbral bytes`, o `GRAVITY_AUTO_EVOLVE=0`.
+
+### Los comandos siguen ahí
+
+Para cuando quieras decidir tú, no para lo del día a día:
 
 | Comando | Qué hace |
 |---|---|
 | `/ayuda` | la lista de comandos |
 | `/modelo` | qué hay cargado: pesos, parámetros, `val_bpb` |
 | `/parametros` | ver o cambiar `temperatura`, `top_k`, `tokens`, `seed` |
-| `/aprender <ruta> [--pasos N]` | aprender un fichero o carpeta con el examen de siempre; el resultado se queda **en memoria** hasta `/guardar` |
-| `/guardar` | escribir el checkpoint (solo se llega aquí si el examen aceptó) |
-| `/corregir <pregunta> --bien "…"` | apuntar un fallo y su corrección; entra en el próximo `/aprender` |
-| `/mejorar` | una ronda de `evolve` con su examen, guardada solo si se acepta |
+| `/aprender <ruta> [--pasos N]` | una pasada a mano; el resultado se queda **en memoria** hasta `/guardar` |
+| `/guardar` | escribir el checkpoint a mano |
+| `/corregir <pregunta> --bien "…"` | apuntar un fallo sin esperar a la heurística |
+| `/mejorar` | una ronda de `evolve` ahora, no al salir |
 | `/stats`, `/limpiar`, `/salir` | pie con bytes/s, borrar pantalla, terminar |
 
-Tres detalles de comportamiento, no de estética:
+Dos detalles de comportamiento:
 
-- **Aprender no escribe nada por su cuenta.** `/aprender` entrena en memoria y dice si el examen lo aceptó; el disco solo cambia con `/guardar`. Antes de eso puedes seguir hablando con los pesos nuevos y ver si te convence.
 - **Ctrl-C vacía la línea, no cierra la sesión**; Ctrl-D o `/salir` sí. El historial se guarda en `~/.gravity/historial` (`$GRAVITY_HOME` para moverlo).
 - **La sesión no recarga sola.** Si entrenas desde otra terminal, `/modelo` seguirá enseñando los pesos viejos hasta que vuelvas a abrir.
 

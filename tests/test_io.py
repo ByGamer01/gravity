@@ -95,3 +95,12 @@ def test_resolve_weights_explains_itself_when_nothing_is_found(monkeypatch, tmp_
     monkeypatch.setattr(io, "__file__", str(tmp_path / "nope" / "io.py"))
     with pytest.raises(SystemExit, match="no encuentro los pesos"):
         resolve_weights()
+
+def test_save_is_atomic_and_leaves_no_temporary_file(tmp_path):
+    """El bucle automático guarda mientras otra sesión puede estar abriendo: nada a medias."""
+    ruta = tmp_path / "m.npz"
+    save(ruta, model.init_params(TINY, 1), dict(TINY), meta={"name": "uno"})
+    save(ruta, model.init_params(TINY, 2), dict(TINY), meta={"name": "dos"})
+    _, _, meta = load(ruta)
+    assert meta["name"] == "dos"
+    assert [p.name for p in tmp_path.iterdir()] == ["m.npz"]
