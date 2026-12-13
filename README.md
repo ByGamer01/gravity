@@ -83,6 +83,33 @@ Cifras reales de `make bench` y `make eval` sobre `weights/gravity.npz`, no esti
 
 Todo está en [`gravity/bench.py`](gravity/bench.py) y [`gravity/eval.py`](gravity/eval.py); se reproduce con `make bench` y `make eval`.
 
+## Cuánto puede crecer Gravity
+
+Dos cosas que se confunden y no son lo mismo:
+
+- **Más datos no hacen más grande el modelo.** El tamaño lo fijan `d_model`, `n_layer` y el ancho del MLP; el corpus no toca esos números. Meter 30 MB de texto en 644.224 parámetros deja 644.224 parámetros: mejora lo que sabe con ese tamaño (hasta que deja de memorizar), no su tamaño.
+- **El fichero no es la RAM.** `weights/gravity.npz` ocupa 519 kB porque está en int8, pero al cargar se desquantiza a float32: **4 bytes por parámetro** en memoria. Y debajo hay un suelo fijo de ~27 MB por Python + NumPy, que se paga una vez y no crece con el modelo.
+
+Medido con [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) en el MacBook. Cada caso va en un proceso que **solo carga y escribe**, como haría una Raspberry; la RAM no depende de la carga de la máquina, la velocidad sí, así que va en «veces más lento que el de hoy»:
+
+| Tamaño | Parámetros | Fichero (int8) | RAM de pico | Velocidad |
+|---|---|---|---|---|
+| Python + NumPy, sin modelo | — | — | **27 MB** | — |
+| el de hoy | 644.224 | 519 kB | **47 MB** | 1× |
+| | 4.837.376 | 4,1 MB | 92 MB | 5× más lento |
+| | 7.521.280 | 6,3 MB | 125 MB | 6× |
+| | 14.343.936 | 11,9 MB | 176 MB | 10× |
+| | 31.721.472 | 26,3 MB | 345 MB | 18× |
+| | 48.087.936 | 39,9 MB | 496 MB | 31× |
+
+Qué significa para una Raspberry con 1–2 GB, partiendo de que el modelo de hoy hace ~2.600 B/s en el MacBook en reposo (unos 600 en una Pi 4):
+
+- **Hasta ~12 M de parámetros** (176 MB) va cómodo: unas diez veces más lento que hoy, o sea 60–80 B/s en una Pi 4: una frase corta en 2–3 segundos.
+- **30 M** (345 MB) cabe en 1 GB, pero son 18 veces más lento: ~30 B/s en la Pi, una frase en 5–7 segundos. Se puede, se nota.
+- **50 M** (496 MB) entra en 2 GB y sobra RAM; 31 veces más lento, ~20 B/s en la Pi y una frase en 10 segundos. Aquí el límite ya no es la memoria, es el procesador.
+- **Menos de 27 MB de RAM no es posible con esta implementación**: ese es el suelo de Python + NumPy, no de Gravity. Para bajar de ahí habría que reescribir la inferencia en C, y entonces el modelo de 644 k sí cabría en unos pocos MB.
+
+La conclusión práctica: con 1–2 GB de Raspberry la RAM sobra; el presupuesto lo pone la **velocidad**, y el sitio donde está el salto de calidad es el corpus, no las capas. Por eso el plan es 3–12 M de parámetros con decenas de MB de texto, y el 0,6 M de hoy se queda como la versión que corre en cualquier sitio.
 ## Instalación
 
 Solo hace falta Python 3.10+ y NumPy.
