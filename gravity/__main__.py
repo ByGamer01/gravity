@@ -9,7 +9,8 @@ import sys
 
 USAGE = """gravity — una IA local muy pequeña
 
-  python -m gravity "Hola"              hablar con el modelo (weights/gravity.npz)
+  python -m gravity                     abrir la CLI: hablar, aprender, corregir
+  python -m gravity "Hola"              una respuesta y salir (weights/gravity.npz)
   python -m gravity train --help         entrenar desde cero
   python -m gravity eval --help          medir bits por byte
   python -m gravity learn --help         aprender texto nuevo (con freno de olvido)
@@ -22,7 +23,8 @@ USAGE = """gravity — una IA local muy pequeña
 Backend: GRAVITY_BACKEND=cupy para GPU NVIDIA (Colab), numpy por defecto.
 """
 
-COMMANDS = {"train", "eval", "learn", "evolve", "bench", "info", "sample", "serve", "corregir"}
+COMMANDS = {"train", "eval", "learn", "evolve", "bench", "info", "sample", "serve",
+            "corregir", "cli"}
 
 
 def info(argv):
@@ -53,8 +55,18 @@ def main(argv=None):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0
+    # `gravity` a secas, con una terminal delante, abre la CLI; si la entrada
+    # viene de una tubería se sigue comportando como antes (una pasada y fuera).
+    if not argv and sys.stdin.isatty() and sys.stdout.isatty():
+        from .repl import main as run
+
+        return run([]) or 0
     cmd = argv[0] if argv and argv[0] in COMMANDS else "sample"
     rest = argv[1:] if argv and argv[0] in COMMANDS else argv
+    if cmd == "cli":
+        from .repl import main as run
+
+        return run(rest) or 0
     if cmd == "train":
         from .train import main as run
 

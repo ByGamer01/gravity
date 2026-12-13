@@ -8,7 +8,7 @@ help:
 	@echo "make test      tests + comprobación numérica de gradientes"
 	@echo "make train     entrenar Gravity desde cero (~28 min en un portátil)"
 	@echo "make sample    hablar con el modelo"
-	@echo "make chat      conversar con el mismo modelo"
+	@echo "make chat      abrir la CLI (hablar, /aprender, /corregir)"
 	@echo "make eval      bits por byte del checkpoint"
 	@echo "make learn     aprender texto de data/mis-notas/"
 	@echo "make evolve    mejorarse solo: escribe, se filtra y se examina"
@@ -35,7 +35,7 @@ sample:
 	$(PY) -m gravity "Hola, Gravity." --weights $(WEIGHTS) --max-tokens 200
 
 chat:
-	$(PY) -m gravity --chat --weights $(WEIGHTS)
+	$(PY) -m gravity --weights $(WEIGHTS)
 
 eval:
 	$(PY) -m gravity eval --weights $(WEIGHTS) --data data/seed

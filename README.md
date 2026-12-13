@@ -246,8 +246,9 @@ también funciona desde fuera, porque el paquete real gana a la carpeta.
 ## Uso
 
 ```bash
+python -m gravity                             # abrir la CLI: hablar, /aprender, /corregir
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
-python -m gravity --chat "hola"              # conversar con el mismo modelo
+python -m gravity --chat "hola"              # una respuesta en formato conversación y salir
 python -m gravity info                       # qué hay dentro del checkpoint
 python -m gravity bench                      # velocidad, memoria, tamaño
 python -m gravity eval --data data/seed      # bits por byte
@@ -256,7 +257,7 @@ python -m gravity learn --data mis-notas/    # aprender texto nuevo
 python -m gravity evolve                     # mejorarse solo, con verificador
 ```
 
-Sin argumentos y desde una terminal, entra en modo conversación. Con `make`:
+`gravity` a secas (con el paquete instalado) o `python -m gravity` abre la CLI; si la entrada viene de una tubería se comporta como siempre y hace una sola respuesta. Con `make`:
 
 ```bash
 make sample   # hablar con el modelo
@@ -327,6 +328,46 @@ Ahí el modelo sí sabía más del texto nuevo, pero a costa de estropear el vie
 Cada intento, aceptado o rechazado, queda en `weights/learn-log.jsonl` con las métricas y la decisión.
 
 Esto **no** es un modelo que se mejora a sí mismo sin ti. Es aprendizaje supervisado con una red de seguridad, que es lo único que se puede prometer sin mentir.
+
+## La CLI: `gravity` a secas
+
+Con el paquete instalado, escribir `gravity` abre una sesión (igual que `claude` abre la suya). Si no hay terminal delante —una tubería, un script—, hace una sola respuesta y se cierra, así que nada de lo que ya funcionaba cambia.
+
+```console
+$ gravity
+Gravity — d_model=128 layers=2 heads=4 ctx=128 params=660,712 | moe 8 experts, top-2, latent 48, shared 256 | k3 KDA 4x32 + SiTU-GLU
+  pesos: weights/gravity.npz (589 kB)
+  /ayuda para los comandos · /salir o Ctrl-D para terminar
+» hola
+para un recto y familia. y un poco dio con la punta alguna idea suelta.
+» /modelo
+weights/gravity.npz
+  d_model=128 layers=2 heads=4 ctx=128 params=660,712 | moe 8 experts, top-2, latent 48, shared 256 | k3 KDA 4x32 + SiTU-GLU
+  val_bpb: 1.8321542539804911
+  corpus_bytes: 3845972
+» /aprender data/seed/moderno.txt --pasos 3
+aprendiendo 3.8 kB, 3 pasos…
+  examen: nuevo 2.021 → 2.014 bpb | repaso 0.897 → 0.897 (-0.000)
+  aceptado: está en memoria; /guardar lo escribe en el checkpoint
+» /salir
+```
+
+| Comando | Qué hace |
+|---|---|
+| `/ayuda` | la lista de comandos |
+| `/modelo` | qué hay cargado: pesos, parámetros, `val_bpb` |
+| `/parametros` | ver o cambiar `temperatura`, `top_k`, `tokens`, `seed` |
+| `/aprender <ruta> [--pasos N]` | aprender un fichero o carpeta con el examen de siempre; el resultado se queda **en memoria** hasta `/guardar` |
+| `/guardar` | escribir el checkpoint (solo se llega aquí si el examen aceptó) |
+| `/corregir <pregunta> --bien "…"` | apuntar un fallo y su corrección; entra en el próximo `/aprender` |
+| `/mejorar` | una ronda de `evolve` con su examen, guardada solo si se acepta |
+| `/stats`, `/limpiar`, `/salir` | pie con bytes/s, borrar pantalla, terminar |
+
+Tres detalles de comportamiento, no de estética:
+
+- **Aprender no escribe nada por su cuenta.** `/aprender` entrena en memoria y dice si el examen lo aceptó; el disco solo cambia con `/guardar`. Antes de eso puedes seguir hablando con los pesos nuevos y ver si te convence.
+- **Ctrl-C vacía la línea, no cierra la sesión**; Ctrl-D o `/salir` sí. El historial se guarda en `~/.gravity/historial` (`$GRAVITY_HOME` para moverlo).
+- **La sesión no recarga sola.** Si entrenas desde otra terminal, `/modelo` seguirá enseñando los pesos viejos hasta que vuelvas a abrir.
 
 ## Conversar: `--chat`
 

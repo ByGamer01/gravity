@@ -250,6 +250,8 @@ def main(argv=None):
                     help="minimum mean log-prob for a reply to be kept (nats/byte)")
     ap.add_argument("--tolerance", type=float, default=0.05)
     ap.add_argument("--out", default="weights/gravity-v2.npz")
+    ap.add_argument("--replace", action="store_true",
+                    help="si la ronda se acepta, guardarla sobre --weights")
     ap.add_argument("--log", default="weights/evolve-log.jsonl")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args(argv)
@@ -281,7 +283,7 @@ def main(argv=None):
           + (f" | retention {base_ret:+.3f} | fidelity {base_fid:.0%}" if reference else ""))
     log = Path(args.log)
     log.parent.mkdir(parents=True, exist_ok=True)
-    out = Path(args.out)
+    out = Path(args.weights) if args.replace else Path(args.out)
     history = []
     for r in range(1, args.rounds + 1):
         print(f"round {r}: the model writes, the verifier chooses")

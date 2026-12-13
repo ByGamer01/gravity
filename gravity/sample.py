@@ -121,27 +121,16 @@ def main(argv=None):
     args.weights = str(resolve_weights(args.weights))
     prompt = " ".join(args.prompt)
     if not prompt and sys.stdin.isatty():
-        print(f"gravity — {args.weights} (Ctrl-D para salir)", file=sys.stderr)
-        while True:
-            try:
-                line = input("\n> ")
-            except (EOFError, KeyboardInterrupt):
-                print()
-                return 0
-            if not line.strip():
-                continue
-            if args.chat:
-                chat_reply(args.weights, line, args.max_tokens, 0.7, args.top_k, args.seed)
-            else:
-                generate(
-                    args.weights,
-                    line + "\n",
-                    args.max_tokens,
-                    args.temperature,
-                    args.top_k,
-                    args.seed,
-                    stats=False,
-                )
+        # La sesión interactiva vive en `repl.py`; aquí solo se delega, para que
+        # `python -m gravity` y `python -m gravity sample` abran lo mismo.
+        from .repl import main as run_cli
+
+        return run_cli([
+            "--weights", args.weights, "--temperature", str(args.temperature),
+            "--top-k", str(args.top_k), "--max-tokens", str(args.max_tokens),
+            *(["--seed", str(args.seed)] if args.seed is not None else []),
+            *([] if args.stats else ["--no-stats"]),
+        ]) or 0
     if args.chat:
         if prompt:
             turns = [prompt]

@@ -1,0 +1,374 @@
+"""La CLI: `gravity` sin argumentos abre una sesión, como `claude` abre la suya.
+
+Todo lo que hace el modelo desde aquí (hablar, aprender de un fichero, apuntar
+una corrección, dar una ronda de automejora) usa las mismas piezas y el mismo
+freno que los subcomandos; esto es la puerta, no otro modelo.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import os
+import shlex
+import sys
+import time
+from pathlib import Path
+
+from . import model as M
+from .data import read_bytes
+from .io import describe, load, resolve_weights, save
+from .sample import BOT_MARK, USER_MARK, _visible
+from .tokenizer import decode, encode
+
+AYUDA = """comandos
+
+  /ayuda                     esto
+  /modelo                    qué hay cargado (pesos, parámetros, medidas)
+  /parametros                ver los ajustes; /parametros temperatura 0.6 para cambiarlos
+  /aprender <ruta> [--pasos N]   aprender un fichero o carpeta, con el examen de olvido
+  /guardar                   escribir en disco lo aprendido (solo si el examen lo aceptó)
+  /corregir <pregunta> --bien "<respuesta>" [--mal "<lo que dijo>"]
+                             apuntar un fallo y la respuesta correcta
+  /mejorar                   una ronda de automejora (`gravity evolve`), con su examen
+  /stats                     enseñar u ocultar el pie con bytes/s
+  /limpiar                   borrar la pantalla
+  /salir                     terminar (o Ctrl-D)
+
+Lo que no empieza por "/" se le manda al modelo."""
+
+SALIR = {"salir", "quit", "q", "exit"}
+INTERACTIVO = "interactivo"
+
+
+def _color(codigo: str, texto: str, activo: bool) -> str:
+    return f"\x1b[{codigo}m{texto}\x1b[0m" if activo else texto
+
+
+class Sesion:
+    """Una conversación con el checkpoint, con comandos. Sin sorpresas de estado."""
+
+    def __init__(self, weights=None, out=None, err=None, temperature=0.7, top_k=40,
+                 max_tokens=200, seed=None, stats=True, color=None):
+        self.weights = str(resolve_weights(weights))
+        self.params, self.cfg, self.meta = load(self.weights)
+        self.out = out if out is not None else sys.stdout
+        self.err = err if err is not None else sys.stderr
+        self.temperature = temperature
+        self.top_k = top_k
+        self.max_tokens = max_tokens
+        self.seed = seed
+        self.stats = stats
+        self.pendiente = False
+        self.color = (bool(sys.stdout.isatty()) and not os.environ.get("NO_COLOR")) if color is None else color
+
+    # ------------------------------------------------------------------ #
+    # pintar
+    # ------------------------------------------------------------------ #
+    def echo(self, texto: str = "", stream=None) -> None:
+        stream = stream or self.out
+        stream.write(texto + "\n")
+        stream.flush()
+
+    def banner(self) -> str:
+        kb = Path(self.weights).stat().st_size / 1024
+        lineas = [
+            f"Gravity — {describe(self.cfg)}",
+            self._tenue(f"  pesos: {self.weights} ({kb:.0f} kB)"),
+            self._tenue("  /ayuda para los comandos · /salir o Ctrl-D para terminar"),
+        ]
+        return "\n".join(lineas)
+
+    def _tenue(self, texto: str) -> str:
+        return f"\x1b[2m{texto}\x1b[0m" if self.color else texto
+
+    # ------------------------------------------------------------------ #
+    # hablar
+    # ------------------------------------------------------------------ #
+    def preguntar(self, mensaje: str) -> str:
+        prompt = f"{USER_MARK} {mensaje.strip()}\n{BOT_MARK} "
+        ids = [int(i) for i in encode(prompt)]
+        n = len(ids)
+        mostrado = 0
+        producidos = 0
+        respondido = False
+        t0 = time.perf_counter()
+        for nxt in M.sample_stream(self.params, self.cfg, ids, self.max_tokens,
+                                   self.temperature, self.top_k, self.seed):
+            ids.append(nxt)
+            producidos += 1
+            generado = decode(ids[n:]).rstrip("\ufffd")
+            visible = _visible(generado)
+            if len(visible) > mostrado:
+                self.out.write(visible[mostrado:])
+                self.out.flush()
+                mostrado = len(visible)
+            if USER_MARK in generado:
+                respondido = True
+                break
+        if not respondido:
+            self.echo()
+        respuesta = _visible(decode(ids[n:]).rstrip("\ufffd")).strip()
+        if self.stats:
+            segundos = time.perf_counter() - t0
+            por_segundo = producidos / max(segundos, 1e-9)
+            tenue = f"\x1b[2m  [{producidos} bytes en {segundos:.1f} s | {por_segundo:.0f} B/s]\x1b[0m"
+            self.echo(tenue if self.color else f"  [{producidos} bytes en {segundos:.1f} s | {por_segundo:.0f} B/s]")
+        if not respuesta:
+            self.echo("(no ha dicho nada; probad con /parametros temperatura 0.9)")
+        return respuesta
+
+    # ------------------------------------------------------------------ #
+    # comandos
+    # ------------------------------------------------------------------ #
+    def linea(self, texto: str) -> str:
+        """Procesa una línea. Devuelve "seguir" o "salir"."""
+        texto = texto.strip()
+        if not texto:
+            return "seguir"
+        if not texto.startswith("/"):
+            self.preguntar(texto)
+            return "seguir"
+
+        orden, _, resto = texto.partition(" ")
+        orden = orden.lower()
+        resto = resto.strip()
+
+        if orden.lstrip("/") in SALIR:
+            return "salir"
+        if orden in ("/ayuda", "/help", "/?"):
+            self.echo(AYUDA)
+            return "seguir"
+        if orden in ("/modelo", "/info"):
+            self.echo(f"{self.weights}\n  {describe(self.cfg)}")
+            for clave in ("val_bpb", "corpus_bytes", "learn_steps", "correcciones"):
+                if clave in self.meta:
+                    self.echo(f"  {clave}: {self.meta[clave]}")
+            if self.pendiente:
+                self.echo("  (hay aprendizaje sin guardar: /guardar)")
+            return "seguir"
+        if orden in ("/parametros", "/params"):
+            return self._parametros(resto)
+        if orden in ("/aprender", "/learn"):
+            return self._aprender(resto)
+        if orden in ("/guardar", "/save"):
+            return self._guardar()
+        if orden in ("/corregir", "/fix"):
+            return self._corregir(resto)
+        if orden in ("/mejorar", "/evolve"):
+            return self._mejorar(resto)
+        if orden in ("/stats",):
+            self.stats = not self.stats
+            self.echo(f"stats: {'sí' if self.stats else 'no'}")
+            return "seguir"
+        if orden in ("/limpiar", "/clear"):
+            self.out.write("\x1b[2J\x1b[H" if self.color else "\n" * 40)
+            self.out.flush()
+            return "seguir"
+
+        self.echo(f"no conozco «{orden}»; /ayuda para la lista")
+        return "seguir"
+
+    def _parametros(self, resto: str) -> str:
+        if not resto:
+            self.echo(f"temperatura {self.temperature} · top_k {self.top_k} · "
+                      f"tokens {self.max_tokens} · seed {self.seed} · stats {'sí' if self.stats else 'no'}")
+            return "seguir"
+        partes = resto.split()
+        nombre = partes[0].lower()
+        valor = partes[1] if len(partes) > 1 else None
+        if valor is None:
+            self.echo("uso: /parametros temperatura 0.6")
+            return "seguir"
+        try:
+            if nombre in ("temperatura", "temperature"):
+                self.temperature = max(0.05, min(2.0, float(valor)))
+            elif nombre in ("top_k", "topk"):
+                self.top_k = max(1, int(valor))
+            elif nombre in ("tokens", "max_tokens"):
+                self.max_tokens = max(8, int(valor))
+            elif nombre in ("seed", "semilla"):
+                self.seed = int(valor)
+            else:
+                self.echo(f"no sé qué es «{nombre}\"")
+                return "seguir"
+        except ValueError:
+            self.echo(f"«{valor}» no es un número")
+            return "seguir"
+        self.echo(f"{nombre} = {valor}")
+        return "seguir"
+
+    def _aprender(self, resto: str) -> str:
+        partes = shlex.split(resto) if resto else []
+        pasos = 200
+        rutas = []
+        i = 0
+        while i < len(partes):
+            if partes[i] in ("--pasos", "--steps") and i + 1 < len(partes):
+                pasos = int(partes[i + 1])
+                i += 2
+                continue
+            rutas.append(partes[i])
+            i += 1
+        if not rutas:
+            self.echo("uso: /aprender <fichero o carpeta> [--pasos N]")
+            return "seguir"
+        raw = read_bytes(rutas)
+        if len(raw) < 1200:
+            self.echo(f"«{rutas[0]}» da {len(raw)} bytes: hacen falta ~2 kB para poder examinarlo")
+            return "seguir"
+        replay = read_bytes("data/mixto") or read_bytes("data/seed") or b""
+        from .learn import aprender
+
+        self.echo(f"aprendiendo {len(raw)/1024:.1f} kB, {pasos} pasos…")
+        try:
+            params, cfg, veredicto = aprender(
+                self.params, self.cfg, raw, replay,
+                steps=pasos, lr=1e-4, ratio=0.2, tolerance=0.05,
+            )
+        except SystemExit as exc:  # material demasiado pequeño para el examen
+            self.echo(str(exc))
+            return "seguir"
+        antes, despues = veredicto["before"], veredicto["after"]
+        self.echo(f"  examen: nuevo {antes['new_bpb']:.3f} → {despues['new_bpb']:.3f} bpb | "
+                  f"repaso {antes['replay_bpb']:.3f} → {despues['replay_bpb']:.3f} "
+                  f"({despues['replay_bpb'] - antes['replay_bpb']:+.3f})")
+        if veredicto["accepted"]:
+            self.params, self.cfg = params, cfg
+            self.pendiente = True
+            self.echo("  aceptado: está en memoria; /guardar lo escribe en el checkpoint")
+        else:
+            self.echo("  rechazado: los pesos se quedan como estaban")
+        return "seguir"
+
+    def _guardar(self) -> str:
+        if not self.pendiente:
+            self.echo("no hay nada nuevo que guardar")
+            return "seguir"
+        save(self.weights, self.params, self.cfg, meta=self.meta)
+        self.pendiente = False
+        self.echo(f"guardado en {self.weights}")
+        return "seguir"
+
+    def _corregir(self, resto: str) -> str:
+        partes = shlex.split(resto) if resto else []
+        if not partes or "--bien" not in partes:
+            self.echo('uso: /corregir quién eres --bien "soy Gravity" [--mal "lo que dijo"]')
+            return "seguir"
+        bien = partes[partes.index("--bien") + 1] if partes.index("--bien") + 1 < len(partes) else ""
+        mal = partes[partes.index("--mal") + 1] if "--mal" in partes and partes.index("--mal") + 1 < len(partes) else ""
+        pregunta = " ".join(p for p in partes[: partes.index("--bien")] if p != "--mal")
+        if not pregunta or not bien:
+            self.echo("faltan la pregunta o la respuesta buena")
+            return "seguir"
+        from .corregir import apuntar
+
+        apuntar(pregunta, mal, bien)
+        self.echo(f"apuntado: «{pregunta}» → «{bien}»")
+        self.echo("  está en data/chat/correcciones.txt y entra en el próximo /aprender")
+        return "seguir"
+
+    def _mejorar(self, resto: str) -> str:
+        pasos = 40
+        partes = resto.split()
+        if len(partes) >= 2 and partes[0] in ("--pasos", "--steps"):
+            pasos = max(5, int(partes[1]))
+        from .evolve import main as evolve_main
+
+        self.echo(f"una ronda de automejora ({pasos} pasos), con su examen…")
+        codigo = evolve_main([
+            "--weights", self.weights, "--rounds", "1", "--steps", str(pasos),
+            "--lr", "1e-4", "--replace", "--log", str(Path(self.weights).parent / "evolve-log.jsonl"),
+        ])
+        if codigo == 0:
+            self.params, self.cfg, self.meta = load(self.weights)
+            self.echo(f"ronda aceptada y guardada en {self.weights}")
+        else:
+            self.params, self.cfg, self.meta = load(self.weights)
+            self.echo("ronda rechazada: los pesos no se tocan")
+        return "seguir"
+
+
+# ---------------------------------------------------------------------- #
+# bucle interactivo
+# ---------------------------------------------------------------------- #
+def _historial(activar: bool = True):
+    try:
+        import readline
+    except ImportError:  # en Windows sin pyreadline
+        return None
+    if not activar:
+        return readline
+    ruta = Path(os.environ.get("GRAVITY_HOME", Path.home() / ".gravity")) / "historial"
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        readline.read_history_file(ruta)
+    except OSError:
+        pass
+    readline.set_history_length(1000)
+    return readline
+
+
+def _guardar_historial(readline) -> None:
+    if readline is None:
+        return
+    ruta = Path(os.environ.get("GRAVITY_HOME", Path.home() / ".gravity")) / "historial"
+    try:
+        readline.write_history_file(ruta)
+    except OSError:
+        pass
+
+
+def run(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="gravity cli", description="sesión con Gravity")
+    ap.add_argument("--weights", default=None)
+    ap.add_argument("--temperature", type=float, default=0.7)
+    ap.add_argument("--top-k", dest="top_k", type=int, default=40)
+    ap.add_argument("--max-tokens", dest="max_tokens", type=int, default=200)
+    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--no-stats", dest="stats", action="store_false")
+    ap.add_argument("--entrada", default=None, help="leer líneas de aquí en vez del teclado")
+    args = ap.parse_args(argv)
+
+    entrada = None
+    if args.entrada:
+        entrada = io.StringIO(Path(args.entrada).read_text(encoding="utf-8"))
+    elif not sys.stdin.isatty():
+        entrada = sys.stdin
+
+    sesion = Sesion(args.weights, temperature=args.temperature, top_k=args.top_k,
+                    max_tokens=args.max_tokens, seed=args.seed, stats=args.stats)
+    print(sesion.banner(), flush=True)
+
+    readline = _historial() if entrada is None else None
+    color = sesion.color
+    indicador = _color("1;36", "» ", color) if color else "» "
+    try:
+        while True:
+            try:
+                linea = input(indicador) if entrada is None else entrada.readline()
+            except KeyboardInterrupt:
+                # Ctrl-C vacía la línea, como en cualquier REPL; no cierra la sesión.
+                if entrada is None:
+                    print()
+                continue
+            except EOFError:
+                if entrada is None:
+                    print()
+                return 0
+            if not linea:
+                return 0
+            if entrada is not None:
+                print(f"{indicador}{linea.rstrip()}", flush=True)
+            if sesion.linea(linea) == "salir":
+                return 0
+    finally:
+        _guardar_historial(readline)
+
+
+def main(argv=None) -> int:
+    return run(argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
