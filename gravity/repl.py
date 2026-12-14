@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import re
 import shlex
 import sys
 import time
@@ -21,6 +22,7 @@ from .modos import MODOS
 from .data import read_bytes
 from .io import describe, load, resolve_weights, save
 from .sample import BOT_MARK, USER_MARK
+from .tareas import interpretar
 from .tokenizer import decode, encode
 from .idioma import t
 
@@ -38,7 +40,10 @@ AYUDA_ES = """comandos
   /limpiar                   borrar la pantalla
   /salir                     terminar (o Ctrl-D)
 
-Lo que no empieza por "/" se le manda al modelo."""
+Recordatorios, sin comandos: «recuérdame en 10 minutos que…», «temporizador de
+5 minutos», «avísame a las 18:30 de…», «qué tengo pendiente», «borra los recordatorios».
+
+Lo demás que no empieza por "/" se le manda al modelo."""
 
 AYUDA_EN = """commands
 
@@ -64,6 +69,21 @@ def _color(codigo: str, texto: str, activo: bool) -> str:
     return f"\x1b[{codigo}m{texto}\x1b[0m" if activo else texto
 
 
+NO_LO_SE = "no lo sé. si me dices la respuesta, me la guardo."
+# bits/byte que la pregunta tiene que aportar a la respuesta para no ser relleno.
+UMBRAL_SABE = 0.3
+_INTERROGATIVAS = re.compile(r"^[¿\s]*(qu[eé]|qui[eé]n|cu[aá]l|cu[aá]nt|c[oó]mo|d[oó]nde|cu[aá]ndo|"
+                             r"por qu[eé]|what|who|which|how|where|when|why)\b", re.I)
+_CHARLA = re.compile(r"^[¿\s]*(qu[eé] tal|c[oó]mo est[aá]s|c[oó]mo te va|qui[eé]n eres|qu[eé] eres|"
+                     r"qu[eé] (puedes|sabes) hacer|qu[eé] haces|how are you|who are you)\b", re.I)
+
+
+def parece_pregunta(texto: str) -> bool:
+    """Una pregunta de verdad (no «¿qué tal?»): esas pueden contestarse con «no lo sé»."""
+    t = (texto or "").strip()
+    return bool(t) and not _CHARLA.match(t) and ("?" in t or bool(_INTERROGATIVAS.match(t)))
+
+
 def _limpia(texto: str) -> str:
     """Corta en la marca de turno que el modelo a veces repite, entera o a medias."""
     cortes = [i for i in (texto.find(USER_MARK), texto.find(BOT_MARK)) if i >= 0]
@@ -82,7 +102,7 @@ class Sesion:
     def __init__(self, weights=None, out=None, err=None, temperature=0.7, top_k=40,
                  max_tokens=200, seed=None, stats=True, color=None,
                  auto=True, hilo=True, umbral=None, pasos=None, evolve_al_salir=True,
-                 modo=None, preguntable=False, plano=False):
+                 modo=None, preguntable=False, plano=False, alarmas_en_cola=False):
         self.weights = str(resolve_weights(weights))
         self.params, self.cfg, self.meta = load(self.weights)
         self.out = out if out is not None else sys.stdout
@@ -102,6 +122,8 @@ class Sesion:
         self.modo = resolver(modo) if isinstance(modo, str) else (modo or AUTO)
         self.preguntable = preguntable
         self._ultima_pregunta = ""
+        self._esperando = ""  # la pregunta a la que dijo «no lo sé»
+        self.umbral_sabe = UMBRAL_SABE
         self._ultima_respuesta = ""
         self.memoria: list[tuple[str, str]] = []   # los turnos de esta charla, (tú, Gravity)
         self._avisos: list[str] = []
@@ -117,9 +139,32 @@ class Sesion:
                 modo=self.modo, confirmar=self._confirmar,
             )
 
+        # Recordatorios y temporizadores: reglas fijas, no el modelo (ver tareas.py).
+        from .tareas import Agenda, Reloj
+
+        self.alarmas_en_cola = alarmas_en_cola
+        self.alarmas: list[str] = []
+        self.agenda = Agenda()
+        self.reloj = Reloj(self.agenda, self._alarma)
+        # Lo que sabe de ti y lo que ya le corregiste, al instante (ver recuerdos.py).
+        from .recuerdos import Recuerdos
+
+        self.recuerdos = Recuerdos()
+        # Los MCP de ~/.gravity/mcp.json, que se arrancan al usarlos (ver mcp.py).
+        from .mcp import Conexiones
+
+        self.conexiones = Conexiones()
+
     # ------------------------------------------------------------------ #
     # lo que hace solo
     # ------------------------------------------------------------------ #
+    def _alarma(self, texto: str) -> None:
+        """Un recordatorio que vence: en la terminal sale ya; en la ventana, en cola."""
+        if self.alarmas_en_cola:
+            self.alarmas.append(texto)
+        else:
+            self.echo(("\a" if self.color else "") + f"\n{texto}")
+
     def _aviso(self, texto: str) -> None:
         """Los avisos del piloto automático salen al principio del turno siguiente."""
         self._avisos.append(texto)
@@ -200,7 +245,31 @@ class Sesion:
     # ------------------------------------------------------------------ #
     def preguntar(self, mensaje: str) -> str:
         self._volcar_avisos()
+        hecho = self.agenda.atender(mensaje)
+        esperando, self._esperando = self._esperando, ""
+        if hecho is None and esperando and not parece_pregunta(mensaje) \
+                and not parece_correccion(mensaje) and self.recuerdos.atender(mensaje) is None:
+            # Dijo «no lo sé» y esto es la respuesta: se la guarda ya (y en MEMORY.md).
+            self.recuerdos.corregir(esperando, mensaje.strip())
+            if self.auto is not None:
+                self.auto.corregir(esperando, NO_LO_SE, mensaje.strip())
+            hecho = f"gracias, me lo guardo: «{mensaje.strip()}». la próxima vez te lo digo."
+        if hecho is None and self._ultima_pregunta and parece_correccion(mensaje):
+            # Aprende del error ya: la misma pregunta dará esto la próxima vez.
+            correcta = limpiar_correccion(mensaje)
+            self.recuerdos.corregir(self._ultima_pregunta, correcta)
+            self._ultima_pregunta = ""
+            hecho = f"entendido: «{correcta}». la próxima vez lo diré así."
+        if hecho is None:
+            hecho = self.recuerdos.atender(mensaje)
+        if hecho is None:
+            hecho = self._atajo(mensaje)
+        if hecho is not None:
+            self.echo(hecho)
+            return hecho
         self._ultima_pregunta = mensaje.strip()
+        # Una pregunta se genera callada: si resulta relleno, se dice «no lo sé».
+        callado = parece_pregunta(mensaje)
         prompt = self._contexto() + f"{USER_MARK} {mensaje.strip()}\n{BOT_MARK} "
         ids = [int(i) for i in encode(prompt)]
         n = len(ids)
@@ -214,16 +283,21 @@ class Sesion:
             producidos += 1
             generado = decode(ids[n:]).rstrip("\ufffd")
             visible = _limpia(generado)
-            if len(visible) > mostrado:
+            if len(visible) > mostrado and not callado:
                 self.out.write(visible[mostrado:])
                 self.out.flush()
                 mostrado = len(visible)
             if USER_MARK in generado:
                 respondido = True
                 break
-        if not respondido:
-            self.echo()
         respuesta = _limpia(decode(ids[n:]).rstrip("\ufffd")).strip()
+        if callado:
+            if not respuesta or self._aporta(ids[:n], respuesta) < self.umbral_sabe:
+                respuesta = NO_LO_SE
+                self._esperando = mensaje.strip()
+            self.echo(respuesta)
+        elif not respondido:
+            self.echo()
         if self.stats:
             segundos = time.perf_counter() - t0
             por_segundo = producidos / max(segundos, 1e-9)
@@ -255,8 +329,70 @@ class Sesion:
             trozos.append(turno)
         return "".join(reversed(trozos))
 
+    def _aporta(self, prompt_ids: list[int], respuesta: str) -> float:
+        """Bits/byte que la pregunta ahorra a la respuesta: ~0 = la diría igual sin pregunta."""
+        import math
+
+        import numpy as onp
+
+        resp = [int(i) for i in encode(respuesta)]
+        vacio = [int(i) for i in encode(f"{USER_MARK} \n{BOT_MARK} ")]
+
+        def bits(prefijo):
+            seq = (prefijo + resp)[-(self.cfg["ctx"] + 1):]
+            x, y = onp.array([seq[:-1]]), onp.array([seq[1:]])
+            y[:, : max(len(seq) - 1 - len(resp), 0)] = -1
+            loss, _, _ = M.forward(self.params, self.cfg, x, y)
+            return float(loss) / math.log(2)
+
+        return bits(vacio) - bits(list(prompt_ids))
+
+    def _atajo(self, mensaje: str) -> str | None:
+        """«apaga la luz» → la herramienta MCP que diga ~/.gravity/atajos.json."""
+        from .mcp import atajo
+
+        a = atajo(mensaje)
+        if a is None:
+            return None
+        return self._llamar_mcp(a.get("servidor", ""), a.get("herramienta", ""), a.get("argumentos", {}))
+
+    def _llamar_mcp(self, servidor: str, herramienta: str, argumentos: dict) -> str:
+        if not self.modo.corrige:  # en lectura no se toca nada fuera
+            return "en modo lectura no uso herramientas"
+        try:
+            return self.conexiones.cliente(servidor).llamar(herramienta, argumentos)
+        except Exception as exc:  # noqa: BLE001 - un MCP roto no tumba la sesión
+            return f"no he podido usar {servidor}/{herramienta}: {exc}"
+
+    def _mcp(self, resto: str) -> str:
+        """/mcp · /mcp <servidor> · /mcp <servidor> <herramienta> {json}"""
+        import json
+
+        partes = resto.split(maxsplit=2)
+        if not partes:
+            nombres = list(self.conexiones.servidores())
+            self.echo("MCP conectados: " + (", ".join(nombres) if nombres else
+                      f"ninguno (ponlos en {self.conexiones.ruta})"))
+            return "seguir"
+        if len(partes) == 1:
+            try:
+                for h in self.conexiones.cliente(partes[0]).herramientas():
+                    self.echo(f"  {h['name']}: {h.get('description', '')[:80]}")
+            except Exception as exc:  # noqa: BLE001
+                self.echo(f"no he podido abrir {partes[0]}: {exc}")
+            return "seguir"
+        try:
+            argumentos = json.loads(partes[2]) if len(partes) > 2 else {}
+        except ValueError:
+            self.echo('los argumentos van en JSON: /mcp pc read_file {"path": "notas.txt"}')
+            return "seguir"
+        self.echo(self._llamar_mcp(partes[0], partes[1], argumentos))
+        return "seguir"
+
     def cerrar(self) -> None:
         """Cierra la sesión: termina la pasada en curso y deja la automejora lanzada."""
+        self.conexiones.cerrar()
+        self.reloj.parar()
         if self.auto is not None:
             self.auto.cerrar()
             self._volcar_avisos()
@@ -276,6 +412,10 @@ class Sesion:
             # Una palabra suelta que es un modo cambia de modo; el resto, al modelo.
             if texto.lower() in MODOS:
                 self.cambiar_modo(texto.lower())
+                return "seguir"
+            if interpretar(texto) is not None:
+                # Una orden para la agenda no es texto para aprender ni una corrección.
+                self.preguntar(texto)
                 return "seguir"
             if self.auto is not None:
                 # Corregirle es la señal más limpia que hay: se apunta sola.
@@ -328,6 +468,8 @@ class Sesion:
         if orden.lstrip("/") in ("auto", "plan", "bypass", "lectura", "preguntar"):
             self.cambiar_modo(orden.lstrip("/"))
             return "seguir"
+        if orden == "/mcp":
+            return self._mcp(resto)
         if orden in ("/stats",):
             self.stats = not self.stats
             self.echo(f"stats: {t('sí', 'on') if self.stats else t('no', 'off')}")

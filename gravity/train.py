@@ -71,6 +71,9 @@ def build_cfg(args) -> dict:
             cfg["hc_iters"] = 6
         if cfg["kda_heads"] * cfg["kda_dim"] != cfg["d_model"]:
             raise SystemExit("--kda-heads * --kda-dim must equal --d-model")
+    gamma = 0.01 if args.moe_balance is None else args.moe_balance
+    if gamma and cfg.get("moe"):
+        cfg["moe_balance"] = gamma
     if cfg["d_model"] % cfg["n_head"]:
         raise SystemExit("--d-model must be divisible by --n-head")
     return cfg
@@ -90,6 +93,13 @@ def train(args):
 
         params, cfg, _ = load(args.resume)
         print(f"resumed {args.resume}: {M.n_params(cfg):,} params")
+        if args.moe_balance and cfg.get("moe") and not cfg.get("moe_balance"):
+            # Un checkpoint de antes del equilibrado: el sesgo nace a cero, así que
+            # al principio enruta exactamente igual, y a partir de ahí reparte.
+            cfg["moe_balance"] = args.moe_balance
+            for i in range(cfg["n_layer"]):
+                params.setdefault(f"l{i}.route_bias", xp.zeros(cfg["n_experts"], dtype=xp.float32))
+            print(f"equilibrado DeepSeek V3 añadido al reanudar (γ={args.moe_balance:g})")
     else:
         params = M.init_params(cfg, seed=args.seed)
 
@@ -205,6 +215,10 @@ def main(argv=None):
     moe.add_argument("--d-latent", dest="d_latent", type=int, default=48)
     moe.add_argument("--d-ff-expert", dest="d_ff_expert", type=int, default=96)
     moe.add_argument("--d-ff-shared", dest="d_ff_shared", type=int, default=256)
+    moe.add_argument("--moe-balance", dest="moe_balance", type=float, default=None,
+                     help="γ del equilibrado sin pérdida auxiliar de DeepSeek V3 (0 = apagado). "
+                          "Desde cero vale 0.01 si no lo das; con --resume solo se añade si lo "
+                          "pides, porque a un modelo ya entrenado le cuesta calidad (ver README)")
     ap.add_argument("--arch", choices=["k3", "gpt"], default="k3",
                     help="k3 (por defecto) = el bloque de Gravity: KDA + latent MoE + SiTU-GLU; "
                          "gpt = el bloque denso antiguo, se queda por compatibilidad")
