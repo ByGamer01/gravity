@@ -29,3 +29,17 @@ def test_la_traduccion_conserva_los_turnos():
     assert valida(original, "¿Cuánto es 2+2? Es 4.") is None           # perdió las marcas
     assert valida(original, "<usuario> 2+2是多少?\n<gravity> 是4。") is None  # se fue al chino
     assert valida(original, "<usuario> ¿?\n<gravity> 4") is None        # demasiado corta
+
+
+def test_examen_de_eleccion_da_porcentajes():
+    import json
+
+    from examen import EXAMEN, examinar
+    from gravity import model
+
+    cfg = dict(model.DEFAULTS, arch="k3", d_model=16, n_layer=1, ctx=128, kda_heads=2, kda_dim=8,
+               d_latent=8, d_ff_expert=8, d_ff_shared=16, n_experts=4, moe_topk=2, moe=1)
+    preguntas = json.loads(EXAMEN.read_text(encoding="utf-8"))
+    assert len(preguntas) == 40 and all(p["bien"] != p["mal"] for p in preguntas)
+    r = examinar(model.init_params(cfg), cfg, preguntas[:6])
+    assert 0.0 <= r["total"] <= 1.0 and set(r) == {"total", "conocimiento"}
