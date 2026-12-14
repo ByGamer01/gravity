@@ -25,6 +25,7 @@ import torch
 from torch.utils.checkpoint import checkpoint
 
 from . import model as M
+from .backend import to_numpy
 from .data import Corpus, read_bytes
 from .io import save
 from .k3 import BETA1, BETA2, EPS
@@ -64,6 +65,11 @@ def kda(p, k, x, cfg, C=16):
     exponentes son siempre ≤ 0, así que nada desborda aunque α llegue a casi
     cero (y llega: ver el README). Solo queda un bucle de T/C pasos entre bloques.
     """
+    with torch.autocast(x.device.type, enabled=False):  # exp y solve_triangular, en float32
+        return _kda(p, k, x.float() if x.dtype in (torch.bfloat16, torch.float16) else x, cfg, C)
+
+
+def _kda(p, k, x, cfg, C):
     B, T, _ = x.shape
     H, dk = cfg["kda_heads"], cfg["kda_dim"]
     qkv = (x @ p[k + "qkv_w"] + p[k + "qkv_b"]).reshape(B, T, 3, H, dk)
@@ -165,7 +171,7 @@ def equilibrar(p, cfg, cargas):
 def a_torch(params, device, dtype=torch.float32):
     p = {}
     for name, v in params.items():
-        t = torch.tensor(np.asarray(v), dtype=dtype, device=device)
+        t = torch.tensor(np.asarray(to_numpy(v)), dtype=dtype, device=device)
         # route_bias no se aprende por gradiente: lo mueve `equilibrar`.
         p[name] = t if name.endswith("route_bias") else t.requires_grad_()
     return p
@@ -189,17 +195,21 @@ def dispositivo(nombre=None):
 
 
 @torch.no_grad()
-def evaluar(p, cfg, corpus, dev, batch=8, iters=6):
+def evaluar(p, cfg, corpus, dev, batch=8, iters=6, bf16=False):
     losses = []
     for i in range(iters):
         x, y = corpus.val_batch(batch, cfg["ctx"], offset_tokens=i * cfg["ctx"] * batch)
-        loss, _, _ = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev))
+        with torch.autocast(dev.type, torch.bfloat16, enabled=bf16):
+            loss, _, _ = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev))
         losses.append(float(loss))
     return float(np.mean(losses))
 
 
 def train(args):
     dev = dispositivo(args.device)
+    bf16 = args.bf16 and dev.type == "cuda"
+    if dev.type == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = True  # float32 con núcleos tensoriales
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
     raw = read_bytes(args.data)
@@ -239,7 +249,8 @@ def train(args):
         for g in opt.param_groups:
             g["lr"] = lr
         x, y = corpus.batch(rng, args.batch, cfg["ctx"])
-        loss, _, cargas = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev))
+        with torch.autocast(dev.type, torch.bfloat16, enabled=bf16):
+            loss, _, cargas = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev))
         opt.zero_grad(set_to_none=True)
         loss.backward()
         gnorm = float(torch.nn.utils.clip_grad_norm_(entrenables, args.clip))
@@ -256,7 +267,7 @@ def train(args):
             log.write(json.dumps({"step": step, "loss": avg, "lr": lr, "grad_norm": gnorm}) + "\n")
             log.flush()
         if step % args.eval_every == 0 or step == args.steps:
-            val = evaluar(p, cfg, corpus, dev)
+            val = evaluar(p, cfg, corpus, dev, bf16=bf16)
             print(f"  val loss {val:.3f} | {bits_per_byte(val):.3f} bits/byte", flush=True)
             log.write(json.dumps({"step": step, "val_loss": val, "val_bpb": bits_per_byte(val)}) + "\n")
             log.flush()
@@ -268,7 +279,7 @@ def train(args):
             break
 
     if not math.isfinite(best):
-        best = evaluar(p, cfg, corpus, dev)
+        best = evaluar(p, cfg, corpus, dev, bf16=bf16)
         guardar(best, step, seen)
     log.close()
     print(f"saved {out} | best val {best:.3f} | {bits_per_byte(best):.3f} bits/byte | "
@@ -279,6 +290,8 @@ def train(args):
 def main(argv=None):
     ap = parser("gravity.torch_train", __doc__)
     ap.add_argument("--device", default=None, help="cuda, mps o cpu (por defecto, el mejor que haya)")
+    ap.add_argument("--bf16", action="store_true",
+                    help="MoE y proyecciones en bfloat16 (solo CUDA); KDA sigue en float32")
     train(ap.parse_args(argv))
 
 
