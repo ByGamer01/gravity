@@ -8,7 +8,7 @@ torch = pytest.importorskip("torch")
 
 from gravity import model, torch_train as tt  # noqa: E402
 
-CFG = dict(model.DEFAULTS, arch="k3", d_model=16, n_layer=2, ctx=8, kda_heads=2, kda_dim=8,
+CFG = dict(model.DEFAULTS, arch="k3", d_model=16, n_layer=2, ctx=40, kda_heads=2, kda_dim=8,
            d_latent=8, d_ff_expert=12, d_ff_shared=20, n_experts=4, moe_topk=2, moe=1,
            moe_balance=0.01)
 
@@ -19,7 +19,7 @@ def _datos(seed=0):
     return x, np.roll(x, -1, axis=1)
 
 
-@pytest.mark.parametrize("chunk,olvido", [(16, 0.0), (4, 0.0), (3, 0.0), (4, -15.0)])
+@pytest.mark.parametrize("chunk,olvido", [(16, 0.0), (4, 0.0), (3, 0.0), (4, -15.0), (32, 0.0), (32, -15.0)])
 def test_misma_perdida_y_gradientes(chunk, olvido):
     """Bloques: uno con relleno, varios justos, varios con relleno; y α ≈ e⁻¹⁵,
     que el modelo entrenado usa de verdad en parte de sus canales."""
@@ -61,3 +61,20 @@ def test_unos_pasos_bajan_la_perdida_y_se_guarda_para_numpy(tmp_path):
     assert meta["trainer"] == "torch" and meta["val_bpb"] < 6.0
     ids = np.array([[ord(c) for c in "hola "]])
     assert model.sample(params, cfg, ids, 5, seed=0).shape == (1, 10)
+
+
+@pytest.mark.parametrize("C,s", [(8, 4), (64, 16), (12, 4), (16, 16)])
+def test_decaimientos_por_sub_bloques_igual_que_por_pares(C, s):
+    """Partir el decaimiento en la frontera da lo mismo que calcularlo por pares,
+    también con log α de hasta −22 por paso (como en el modelo entrenado)."""
+    g = torch.Generator().manual_seed(0)
+    kk = torch.randn(2, 3, 2, C, 8, generator=g, dtype=torch.float64)
+    q = torch.randn(2, 3, 2, C, 8, generator=g, dtype=torch.float64)
+    L = (-torch.rand(2, 3, 2, C, 8, generator=g, dtype=torch.float64) * 22).cumsum(-2)
+    E = torch.exp((L[..., :, None, :] - L[..., None, :, :]).clamp(max=0))
+    unos = torch.ones(C, C, dtype=torch.bool)
+    A_ref = torch.einsum("...ri,...ji,...rji->...rj", kk, kk, E) * unos.tril(-1)
+    P_ref = torch.einsum("...ri,...ji,...rji->...rj", q, kk, E) * unos.tril()
+    A, P = tt.decaimientos(kk, q, L, s)
+    torch.testing.assert_close(A, A_ref, rtol=1e-10, atol=1e-12)
+    torch.testing.assert_close(P, P_ref, rtol=1e-10, atol=1e-12)

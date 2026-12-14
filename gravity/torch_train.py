@@ -87,10 +87,7 @@ def _kda(p, k, x, cfg, C):
 
     q, kk, v, la, beta = map(bloques, (q, kk, v, la, beta))
     L = la.cumsum(-2)
-    E = torch.exp((L[..., :, None, :] - L[..., None, :, :]).clamp(max=0))  # (B,H,n,C,C,dk)
-    unos = torch.ones(C, C, dtype=torch.bool, device=x.device)
-    A = torch.einsum("bhnri,bhnji,bhnrji->bhnrj", kk, kk, E) * unos.tril(-1)
-    P = torch.einsum("bhnti,bhnri,bhntri->bhntr", q, kk, E) * unos.tril()
+    A, P = decaimientos(kk, q, L)
     Tm = torch.eye(C, dtype=x.dtype, device=x.device) + beta[..., None] * A
     G = torch.exp(L)
     W = torch.linalg.solve_triangular(Tm, beta[..., None] * (kk * G), upper=False, unitriangular=True)
@@ -105,6 +102,36 @@ def _kda(p, k, x, cfg, C):
         S = G[:, :, c, -1, :, None] * S + kfin[:, :, c].transpose(-1, -2) @ U
     o = torch.stack(outs, 2).movedim(1, 3).reshape(B, T + pad, H * dk)[:, :T]
     return o @ p[k + "o_w"] + p[k + "o_b"]
+
+
+def decaimientos(kk, q, L, s=16):
+    """A (estricta) y P (inclusiva) de un bloque sin el tensor C×C×dk entero.
+
+    Por pares solo dentro de cada sub-bloque de `s`; entre sub-bloques, el
+    decaimiento se parte en la frontera m (último L del sub-bloque anterior):
+    e^{L_r−L_j} = e^{L_r−m}·e^{m−L_j}, los dos factores ≤ 1, y queda un matmul.
+    """
+    C, dk = L.shape[-2], L.shape[-1]
+    s = s if C % s == 0 else C
+    S = C // s
+    pre = L.shape[:-2]
+    Ls, ks, qs = (t.reshape(*pre, S, s, dk) for t in (L, kk, q))
+    Ed = torch.exp((Ls[..., :, None, :] - Ls[..., None, :, :]).clamp(max=0))  # (…,S,s,s,dk)
+    unos = torch.ones(s, s, dtype=torch.bool, device=L.device)
+    Ad = torch.einsum("...ri,...ji,...rji->...rj", ks, ks, Ed) * unos.tril(-1)
+    Pd = torch.einsum("...ri,...ji,...rji->...rj", qs, ks, Ed) * unos.tril()
+    ojo = torch.eye(S, dtype=L.dtype, device=L.device)[:, None, :, None]  # bloques diagonales
+    A = (Ad[..., :, :, None, :] * ojo).reshape(*pre, C, C)
+    P = (Pd[..., :, :, None, :] * ojo).reshape(*pre, C, C)
+    if S > 1:
+        m = torch.cat([torch.zeros_like(Ls[..., :1, -1, :]), Ls[..., :-1, -1, :]], -2)  # (…,S,dk)
+        izq = torch.exp(Ls - m[..., :, None, :])
+        antes = torch.arange(C, device=L.device)[None, :] < (torch.arange(S, device=L.device) * s)[:, None]
+        der = torch.exp((m[..., :, None, :] - L[..., None, :, :]).clamp(max=0)) \
+            * kk[..., None, :, :] * antes[..., None]  # (…,S,C,dk): solo j de sub-bloques anteriores
+        A = A + ((ks * izq) @ der.transpose(-1, -2)).reshape(*pre, C, C)
+        P = P + ((qs * izq) @ der.transpose(-1, -2)).reshape(*pre, C, C)
+    return A, P
 
 
 def moe(p, k, x, cfg):
