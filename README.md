@@ -279,7 +279,7 @@ también funciona desde fuera, porque el paquete real gana a la carpeta.
 
 ```bash
 python -m gravity                             # abrir la CLI (logo, modelo y `>`)
-python -m gravity ui                          # la ventana, en el navegador
+python -m gravity ui --web                    # la ventana, en el navegador
 python -m gravity ui --movil                  # la misma ventana, para el móvil (con clave)
 python -m gravity telegram --chats <id>       # hablarle y recibir avisos por Telegram
 python -m gravity -p                          # sin pantalla: solo texto (Raspberry)
@@ -377,7 +377,7 @@ Esto **no** es un modelo que se mejora a sí mismo sin ti. Es aprendizaje superv
 
 ## La CLI: `gravity`
 
-Escribir `gravity` abre la CLI directamente, sin subcomandos: el logo, los datos del modelo y un `>` para escribir. `gravity -p` la abre sin pantalla (Raspberry, SSH), y `gravity ui` abre la ventana. Si no hay terminal delante —una tubería, un script—, hace una sola respuesta y se cierra, así que nada de lo que ya funcionaba cambia.
+Escribir `gravity` abre el TUI a pantalla completa, sin subcomandos: la lunita, los datos del modelo, el esfuerzo y la caja `❯` para escribir. La primera vez pregunta el tema (oscuro, claro, azul o el de tu terminal), avisa de que puede equivocarse y pide confianza en la carpeta; shift+tab cambia de modo, `/esfuerzo` cuánto habla y `/tema` el aspecto. `gravity -t` es la CLI de líneas de siempre, `gravity -p` la abre sin pantalla (Raspberry, SSH) y `gravity ui --web` abre la ventana del navegador. Si no hay terminal delante —una tubería, un script—, hace una sola respuesta y se cierra, así que nada de lo que ya funcionaba cambia.
 
 El logo es una luna en mitad del espacio, dibujada con bloques de color en la propia terminal (sin imágenes ni fuentes raras), y a su lado lo que de verdad importa: quién eres, cuántos parámetros tiene el modelo, qué pesos ha cargado y en qué backend corre. Con `-p`, o cuando la salida no es una terminal, el dibujo no se pinta: queda el texto y ya.
 
@@ -480,10 +480,10 @@ Dos detalles de comportamiento:
 
 ## La ventana: `gravity`
 
-Para un ordenador normal. `gravity ui` sirve la interfaz en `127.0.0.1:8765` y abre el navegador; en pantalla queda una ventana de chat con el modelo dentro, sin Electron, sin npm y sin nada que instalar más allá de NumPy.
+Para un ordenador normal. `gravity ui --web` sirve la interfaz en `127.0.0.1:8765` y abre el navegador; en pantalla queda una ventana de chat con el modelo dentro, sin Electron, sin npm y sin nada que instalar más allá de NumPy.
 
 ```console
-$ gravity ui
+$ gravity ui --web
 Gravity en http://127.0.0.1:8765/ | backend=numpy (CPU) | modo auto
 Ctrl-C para cerrar (dos veces seguidas también).
 ```
@@ -499,7 +499,7 @@ La API que usa la página son cuatro rutas: `GET /api/estado`, `GET /api/avisos`
 
 **Sobre la inferencia gráfica**, sin adornos: el motor es NumPy y hay un backend CuPy que usa la GPU NVIDIA si está (`GRAVITY_BACKEND=cupy`, con CUDA instalado); en ese caso la cabecera dice `backend=cupy (NVIDIA GPU)`. En un Mac con Apple Silicon no hay camino de GPU en este proyecto — NumPy corre en CPU y así se queda: 42 MB y ~1.600 B/s medidos. Prometer Metal o Vulkan aquí sería vender lo que no está.
 
-`gravity ui -p` levanta el servidor sin abrir el navegador. Ojo: sigue escuchando solo en `127.0.0.1`, así que desde otro aparato no se ve. Para eso está `--movil`.
+`gravity ui --web -p` levanta el servidor sin abrir el navegador. Ojo: sigue escuchando solo en `127.0.0.1`, así que desde otro aparato no se ve. Para eso está `--movil`.
 
 ### Desde el móvil: `gravity ui --movil`
 

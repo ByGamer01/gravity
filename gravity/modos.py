@@ -35,32 +35,51 @@ class Modo:
     umbral: int | None
     turnos_evolve: int
     resumen: str
+    en: str = ""          # el nombre en inglés
+    summary: str = ""     # el resumen en inglés
+
+    @property
+    def etiqueta(self) -> str:
+        from .idioma import t
+
+        return t(self.nombre, self.en or self.nombre)
+
+    @property
+    def descripcion(self) -> str:
+        from .idioma import t
+
+        return t(self.resumen, self.summary or self.resumen)
 
 
 AUTO = Modo(
     "auto", aprende=True, pregunta=False, guarda=True, evoluciona=True, corrige=True,
     shell=True, umbral=None, turnos_evolve=4,
     resumen="aprende, guarda lo que pasa el examen y se mejora al salir",
+    en="auto", summary="learns, keeps what passes the test and improves itself on exit",
 )
 PREGUNTAR = Modo(
     "preguntar", aprende=True, pregunta=True, guarda=True, evoluciona=False, corrige=True,
     shell=True, umbral=None, turnos_evolve=4,
     resumen="igual que auto, pero pregunta antes de escribir o ejecutar",
+    en="ask", summary="like auto, but asks before writing or running anything",
 )
 PLAN = Modo(
     "plan", aprende=False, pregunta=False, guarda=False, evoluciona=False, corrige=True,
     shell=False, umbral=None, turnos_evolve=0,
     resumen="no toca nada: dice lo que haría",
+    en="plan", summary="touches nothing: tells you what it would do",
 )
 LECTURA = Modo(
     "lectura", aprende=False, pregunta=False, guarda=False, evoluciona=False, corrige=False,
     shell=False, umbral=None, turnos_evolve=0,
     resumen="solo hablar: ni escribe ni ejecuta",
+    en="read-only", summary="just talks: no writing, no running",
 )
 BYPASS = Modo(
     "bypass", aprende=True, pregunta=False, guarda=True, evoluciona=True, corrige=True,
     shell=True, umbral=12, turnos_evolve=1,
     resumen="sin preguntas y sin umbral: aplica todo lo que calcula",
+    en="bypass", summary="no questions, no threshold: applies everything it computes",
 )
 
 MODOS = {m.nombre: m for m in (AUTO, PREGUNTAR, PLAN, LECTURA, BYPASS)}

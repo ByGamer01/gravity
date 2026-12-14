@@ -9,9 +9,10 @@ import sys
 
 USAGE = """gravity — una IA local muy pequeña
 
-  gravity                               abrir la CLI (hablar, aprender, corregir)
+  gravity                               abrir el TUI (hablar, aprender, corregir)
+  gravity -t                            la CLI de líneas, sin pantalla completa
   gravity -p                            sin pantalla: solo texto (Raspberry, SSH)
-  gravity ui                            la ventana, en el navegador
+  gravity ui --web                      la ventana, en el navegador
   gravity telegram                      hablarle y recibir avisos por Telegram
   gravity mcp                           servidor MCP por stdio, para Claude y otras IAs
   gravity voz                           hablarle en voz alta, como Alexa (Vosk + Piper)
@@ -72,12 +73,12 @@ def main(argv=None):
         from .repl import main as run
 
         return run(argv[1:]) or 0
-    # `gravity` a secas abre la CLI (como `agy` abre la suya): el logo, el
-    # modelo y el `>` para escribir. La ventana es `gravity ui`.
-    if not argv and sys.stdin.isatty() and sys.stdout.isatty():
-        from .repl import main as run
+    # `gravity` a secas abre el TUI (como `claude` abre el suyo). Con opciones
+    # sueltas (`gravity --tema azul`) también, si hay terminal delante.
+    if (not argv or argv[0] in ("--tema", "--modo", "--esfuerzo")) and sys.stdin.isatty() and sys.stdout.isatty():
+        from .tui import main as run
 
-        return run([]) or 0
+        return run(argv) or 0
     cmd = argv[0] if argv and argv[0] in COMMANDS else "sample"
     rest = argv[1:] if argv and argv[0] in COMMANDS else argv
     if cmd == "cli":
@@ -97,7 +98,11 @@ def main(argv=None):
 
         return run(rest)
     if cmd == "ui":
-        from .ui import main as run
+        if {"--web", "--movil", "--voz"} & set(rest):  # opciones de la ventana web
+            from .ui import main as run
+
+            return run([a for a in rest if a != "--web"]) or 0
+        from .tui import main as run
 
         return run(rest) or 0
     if cmd == "train":
