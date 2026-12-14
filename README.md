@@ -109,6 +109,36 @@ Qué significa para una Raspberry con 1–2 GB, partiendo de que el modelo de ho
 - **Menos de 27 MB de RAM no es posible con esta implementación**: ese es el suelo de Python + NumPy, no de Gravity. Para bajar de ahí habría que reescribir la inferencia en C, y entonces el modelo de 644 k sí cabría en unos pocos MB.
 
 La conclusión práctica: con 1–2 GB de Raspberry la RAM sobra; el presupuesto lo pone la **velocidad**, y el sitio donde está el salto de calidad es el corpus, no las capas. Por eso el plan es 3–12 M de parámetros con decenas de MB de texto, y el 0,6 M de hoy se queda como la versión que corre en cualquier sitio.
+## Acordarse de ti al momento
+
+Aprender en los pesos es lento y el examen puede rechazarlo; un asistente personal tiene que acordarse ya. Antes de llamar al modelo, Gravity mira su memoria (`gravity/recuerdos.py`, en `~/.gravity/recuerdos.json`, solo en tu máquina):
+
+```
+> me llamo David                → encantado, David. me acuerdo.
+> mi color favorito es el azul  → apuntado: tu color favorito es el azul.
+> recuerda que Toby es mi perro → apuntado: Toby es mi perro.
+> ¿qué sabes de mí?             → esto sé de ti: …
+> ¿quién escribió el Quijote?   → (lo que diga el modelo)
+> no, fue Cervantes             → entendido: «fue Cervantes». la próxima vez lo diré así.
+> quien escribio el quijote     → fue Cervantes
+> olvida lo que sabes de mí
+```
+
+Y cuando no sabe algo, lo dice:
+
+```
+> ¿quién ganó el mundial de 1982?
+no lo sé. si me dices la respuesta, me la guardo.
+> Italia
+gracias, me lo guardo: «Italia». la próxima vez te lo digo.
+> ¿quién ganó el mundial de 1982?
+Italia
+```
+
+Para decidir si sabe, Gravity genera la respuesta sin enseñarla y mide cuánto le ayuda la pregunta (bits/byte de la respuesta sin la pregunta menos con ella). Si apenas le ayuda (menos de 0,3), es relleno que diría igual a cualquier cosa, y dice «no lo sé». Todo lo que aprende así se escribe también en `~/.gravity/MEMORY.md`, legible a simple vista.
+
+La corrección también entra en el material del autopiloto, así que con el tiempo pasa a los pesos. Funciona igual en la terminal, en la ventana del móvil y en Telegram.
+
 ## Aprender de sus errores, uno por uno
 
 ```bash
@@ -117,6 +147,8 @@ python -m gravity corregir "¿quién eres?" \
 ```
 
 Eso apunta el fallo en `weights/errores.jsonl` (pregunta, respuesta mala, respuesta buena) y escribe la corrección como un par de conversación en `data/chat/correcciones.txt`, que es texto de entrenamiento como cualquier otro. Con `--aplicar` la entrena en el momento, con el mismo examen de siempre.
+
+Con `--solo-ultima-capa` solo se mueve la última capa. En el modelo publicado es lo único que hace cambiar la respuesta («¿para qué sirve Troko?» → «Troko es un robot de escritorio…»), pero ese cambio cuesta 0,06–0,08 bits/byte de repaso y el freno (0,05) lo rechaza: con 0,66 M parámetros, meter un hecho suelto en los pesos siempre hace olvidar algo. Para lo inmediato está la memoria de arriba.
 
 Dos decisiones que no son de estilo:
 
@@ -248,6 +280,8 @@ también funciona desde fuera, porque el paquete real gana a la carpeta.
 ```bash
 python -m gravity                             # abrir la CLI (logo, modelo y `>`)
 python -m gravity ui                          # la ventana, en el navegador
+python -m gravity ui --movil                  # la misma ventana, para el móvil (con clave)
+python -m gravity telegram --chats <id>       # hablarle y recibir avisos por Telegram
 python -m gravity -p                          # sin pantalla: solo texto (Raspberry)
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
 python -m gravity --chat "hola"              # una respuesta en formato conversación y salir
@@ -290,7 +324,17 @@ GRAVITY_BACKEND=cupy python -m gravity train --d-model 256 --n-layer 6 --ctx 256
 
 El backend se elige con la variable `GRAVITY_BACKEND` **antes de arrancar**, y si CuPy falla el programa avisa y sigue en CPU en vez de romperse. Hay un cuaderno listo en [`notebooks/gravity_colab.ipynb`](notebooks/gravity_colab.ipynb) que entrena un modelo de ~3 M de parámetros y te descarga los `.npz`.
 
-**Pero sé honesto contigo mismo:** con 0,6 M de parámetros la GPU no es lo que te falta. Es cómoda para experimentar con modelos de 3–10 M; para este, un portátil va sobrado.
+Con la [CLI de Colab](https://pypi.org/project/google-colab-cli/) no hace falta abrir el navegador; cada paso es una línea:
+
+```bash
+colab new -s gravity --gpu A100
+colab ssh -s gravity -- 'git clone -b main https://github.com/ByGamer01/gravity.git && cd gravity && bash scripts/colab.sh perfil'
+colab ssh -s gravity -- 'cd gravity && bash scripts/colab.sh datos'      # es + en + código, ~1,1 GB
+colab ssh -s gravity -- 'cd gravity && D=384 L=6 E=16 bash scripts/colab.sh entrenar'
+colab stop -s gravity    # la máquina gasta unidades mientras exista
+```
+
+Medido en una A100 de 40 GB (batch 128, ctx 128): 0,66 M → 34k tok/s; 3,9 M → 17k; 15,7 M → 10k; 37 M → 7k. Con 15,8 M, ctx 256 y batch 256 llega a 21k tok/s; batch 512 no cabe. Ese tamaño pesa 13,5 MB en int8 y en `gravity bench` (Mac M) usa 193 MB de RAM y escribe 108 bytes/s, frente a 46 MB y 637 B/s del publicado: cabe de sobra en una Pi de 1 GB, pero escribe más despacio.
 
 ## Autoaprendizaje, con freno
 
@@ -451,11 +495,114 @@ La ventana es una sola página (`gravity/ui.py`, HTML, CSS y JS embebidos, ~350 
 - **cabecera técnica**: parámetros del modelo, `val_bpb` y el backend que está trabajando, para que se vea si va por CPU o por GPU;
 - **avisos** de lo que hace sola (`· aprendido: …`) entre turnos.
 
-La API que usa la página son tres rutas: `GET /api/estado`, `POST /api/chat` y `POST /api/modo`, sobre `http.server`. Nada de red hacia fuera: escucha en `127.0.0.1` y solo responde a tu máquina.
+La API que usa la página son cuatro rutas: `GET /api/estado`, `GET /api/avisos` (los recordatorios vencidos), `POST /api/chat` y `POST /api/modo`, sobre `http.server`. Nada de red hacia fuera: por defecto escucha en `127.0.0.1` y solo responde a tu máquina.
 
 **Sobre la inferencia gráfica**, sin adornos: el motor es NumPy y hay un backend CuPy que usa la GPU NVIDIA si está (`GRAVITY_BACKEND=cupy`, con CUDA instalado); en ese caso la cabecera dice `backend=cupy (NVIDIA GPU)`. En un Mac con Apple Silicon no hay camino de GPU en este proyecto — NumPy corre en CPU y así se queda: 42 MB y ~1.600 B/s medidos. Prometer Metal o Vulkan aquí sería vender lo que no está.
 
-Si la máquina no tiene pantalla —una Raspberry sirviendo a otra— `gravity ui -p` levanta el servidor sin abrir el navegador y deja la URL impresa para que la abras desde otro sitio.
+`gravity ui -p` levanta el servidor sin abrir el navegador. Ojo: sigue escuchando solo en `127.0.0.1`, así que desde otro aparato no se ve. Para eso está `--movil`.
+
+### Desde el móvil: `gravity ui --movil`
+
+La Raspberry (o el portátil) se queda en casa y tú hablas con Gravity desde el teléfono, en la misma wifi:
+
+```console
+$ gravity ui --movil -p
+Gravity en http://127.0.0.1:8765/?k=<CLAVE> | backend=numpy (CPU) | modo auto
+Desde el móvil (misma wifi): http://<IP_DE_TU_RASPBERRY>:8765/?k=<CLAVE>
+```
+
+Abres la segunda URL en el navegador del móvil y es la misma ventana, adaptada a pantalla pequeña. La clave (`?k=…`) se inventa en cada arranque, o la fijas con `--clave`, y la página la manda en cada llamada (`X-Gravity-Clave`). **Sin clave no hay respuesta**: la API devuelve 401. Y no hay forma de abrirla a la red sin clave, porque en `auto` Gravity aprende de lo que le escriben y guarda los pesos: cualquiera en tu wifi podría reentrenarlo. `crear_servidor` se niega a escuchar fuera de `127.0.0.1` si no hay clave, y `--host 0.0.0.0` a secas también se inventa una.
+
+Cuánto pesa abierto: **52 MB de RAM de pico** el servidor de la ventana con el móvil conversando y un temporizador puesto, y **47 MB** la CLI con el autopiloto y el reloj de recordatorios (`/usr/bin/time -l` en el MacBook, ARM64 como una Pi 4/5). Es el mismo orden que el modelo solo: en una Raspberry de 1 GB sobra casi todo. No está medido en una Pi física.
+
+Lo que no hace, a propósito: no sale de tu red (nada de túneles ni servidores ajenos) y no va cifrado: es HTTP en la wifi de casa. Para usarlo desde fuera, ponlo detrás de tu VPN (WireGuard o Tailscale) en vez de abrir el puerto en el router.
+
+### Recordatorios y temporizadores
+
+Lo útil de un compañero de escritorio, en la CLI, en la ventana y en el móvil, sin comandos:
+
+```console
+> recuérdame en 10 minutos que saque la ropa
+hecho: te aviso a las 19:13 (en 10 min): saque la ropa
+> pon un temporizador de 30 segundos
+hecho: te aviso a las 19:03 (en 30 s): temporizador de 30 segundos
+> qué tengo pendiente
+- en 30 s: temporizador de 30 segundos
+- en 10 min: saque la ropa
+```
+
+También vale «avísame a las 18:30 de llamar a Ana» (si la hora ya pasó, es mañana), «en media hora», «en un minuto» y «borra los recordatorios». Cuando vence, en la terminal sale `⏰ saque la ropa` al momento, y la ventana (o el móvil) lo enseña como un mensaje y hace vibrar el teléfono si el navegador lo permite.
+
+**Esto no lo decide el modelo.** 660 k parámetros no entienden órdenes de forma fiable, así que son reglas fijas en español ([`gravity/tareas.py`](gravity/tareas.py)) que se miran antes de llamar a la red; si la frase no encaja, va al modelo como siempre. Tampoco se aprenden como texto ni cuentan como corrección. Se guardan en `~/.gravity/tareas.json`: sobreviven a cerrar la sesión, y lo que venció con todo apagado salta al volver a abrir.
+
+### Por MCP: que otras IAs lo usen, y que él use las tuyas
+
+**Gravity como servidor MCP**, para Claude u otro cliente: en su configuración de MCP,
+
+```json
+{"mcpServers": {"gravity": {"command": "gravity", "args": ["mcp"]}}}
+```
+
+Da dos herramientas: `hablar` (como escribirle: memoria, «no lo sé», recordatorios) y `memoria` (su `MEMORY.md`).
+
+**Gravity usando MCPs**: los pones en `~/.gravity/mcp.json`, con el mismo formato que Claude. Para que desde la Raspberry use tu ordenador, el servidor se lanza en el ordenador por SSH, con tu clave SSH de siempre (no va nada en el repo):
+
+```json
+{"mcpServers": {"pc": {"command": "ssh",
+  "args": ["<TU_USUARIO>@<TU_ORDENADOR>", "npx", "-y", "@modelcontextprotocol/server-filesystem", "<CARPETA_QUE_COMPARTES>"]}}}
+```
+
+Un modelo de este tamaño no sabe elegir herramientas por sí solo, así que se le piden explícitamente…
+
+```
+> /mcp                                   qué MCP hay
+> /mcp pc                                sus herramientas
+> /mcp pc list_directory {"path": "<CARPETA_QUE_COMPARTES>"}
+```
+
+…o con **atajos** de frase a herramienta en `~/.gravity/atajos.json`, como las rutinas de Alexa (sirven igual por voz):
+
+```json
+{"apaga la luz": {"servidor": "casa", "herramienta": "luz", "argumentos": {"on": false}}}
+```
+
+En modo `lectura` no usa herramientas. Hay plantillas en [`ejemplos/`](ejemplos/) con lo que va entre `< >` explicado: se copian a tu `~/.gravity` y se rellenan allí, nunca en el repo, porque llevan nombres de máquinas y rutas tuyas.
+
+### Con voz, como Alexa: `gravity voz`
+
+```bash
+pip install vosk sounddevice          # oír, sin internet
+sudo apt install espeak-ng            # hablar (o Piper, mejor voz: --piper voz.onnx)
+gravity voz                           # «Gravity, ¿qué tengo pendiente?»
+gravity voz --palabra troko           # otra palabra de activación
+gravity voz --escrito                 # sin micrófono: escribes y contesta en voz alta
+```
+
+El modelo de Vosk en español (`vosk-model-small-es-0.42`, unos 40 MB, de [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models)) va descomprimido en `~/.gravity/vosk`. La palabra de activación se busca en lo que Vosk entiende; si solo dices «Gravity», contesta «dime» y escucha la frase siguiente durante 8 segundos. Los recordatorios vencidos también los dice en voz alta. Todo pasa en la propia máquina: ni el audio ni el texto salen de ella.
+
+**Voz desde otro aparato**: `gravity ui --voz` añade `POST /api/voz`: recibe audio PCM 16 bits mono a 16 kHz (máx. 15 s, con la clave), lo transcribe con Vosk y devuelve la respuesta hablada en WAV; lo oído y lo respondido van en las cabeceras `X-Gravity-Texto` y `X-Gravity-Respuesta`.
+
+### Por Telegram: `gravity telegram`
+
+Como Troko: le escribes desde Telegram, contesta, y cuando vence un recordatorio te llega al móvil estés donde estés, no solo en la wifi de casa.
+
+```console
+$ export GRAVITY_TELEGRAM_TOKEN=<TOKEN_DE_BOTFATHER>   # el que te da @BotFather al crear el bot
+$ gravity telegram
+Gravity en Telegram como @mi_gravity_bot | modo auto | chats: ninguno (escríbele y te dirá tu id)
+```
+
+Le escribes al bot, te contesta tu número de chat, y arrancas con él:
+
+```console
+$ gravity telegram --chats <TU_NUMERO_DE_CHAT>
+```
+
+Es la misma sesión que la ventana: conversa, aprende de lo que le cuentas (con el mismo examen de olvido), entiende «recuérdame en 10 minutos que…» y te manda `⏰ …` cuando toca. Va por *long polling* (`getUpdates`): la Raspberry llama a Telegram, no abre ningún puerto ni necesita IP pública. Solo usa la biblioteca estándar.
+
+Seguridad, sin rodeos: a un bot le puede escribir cualquiera, y lo que recibe Gravity lo aprende. Por eso **solo atiende a los chats de `--chats`** (o `$GRAVITY_TELEGRAM_CHATS`); a cualquier otro solo le dice su número de chat, y sin chats autorizados no conversa con nadie. El token va por variable de entorno para que no salga en `ps`. Tus mensajes pasan por los servidores de Telegram; el modelo y lo que aprende se quedan en tu máquina.
+
+Probado contra una API falsa en `tests/test_telegram.py` y contra la real con un token inventado (la rechaza con 401 y sale limpio). Con un bot de verdad no está probado aquí: el token lo tienes que crear tú.
 
 ## Conversar: `--chat`
 
@@ -567,6 +714,36 @@ Lo que **no** está medido es que mejore: la restricción de Birkhoff sirve para
 python -m gravity train --hyper 4 --data data/seed   # corrientes de V4
 python -m gravity info                              # dice si el checkpoint las tiene
 ```
+
+### Y de DeepSeek V3: repartir el trabajo entre expertos sin pérdida auxiliar
+
+Un MoE tiende a enamorarse de unos pocos expertos: el router manda casi todo a dos o tres y el resto se queda sin aprender. Lo habitual es sumar una pérdida auxiliar que castigue el desequilibrio, pero esa pérdida tira del modelo en otra dirección que la de predecir bien. DeepSeek V3 lo hace sin ella, y es lo que usa ahora el MoE latente de Gravity:
+
+- cada experto tiene un **sesgo** que se suma a los logits del router **solo para elegir** el top-k; el peso con que entra cada experto sale de los logits sin sesgo;
+- tras cada paso de entrenamiento, el sesgo se mueve `γ·sign(carga media − carga del experto)`: el que trabaja poco sube un poco, el que va sobrecargado baja.
+
+No hay término nuevo en la pérdida, el gradiente no cambia (el sesgo tiene gradiente cero y es 1-D, así que AdamW no lo toca) y los tests de gradientes en float64 siguen pasando con él encendido. Está en `moe_forward`/`moe_backward` de [`gravity/k3.py`](gravity/k3.py); `gravity train` lo enciende por defecto al entrenar **desde cero** (`--moe-balance 0.01`, `0` para apagarlo); con `--resume` solo se añade si lo pides, por lo que se cuenta abajo.
+
+Medido con [`scripts/medir_equilibrio.py`](scripts/medir_equilibrio.py): dos Gravity iguales (d_model 64, 2 capas, 8 expertos top-2), 1.500 pasos de Quijote, evaluados en el 10 % final que no ven. «Desequilibrio» es la carga del experto más usado entre la media (1,0 = reparto perfecto):
+
+| γ | desequilibrio (semilla 0) | bits/byte | desequilibrio (semilla 1) | bits/byte |
+|---|---|---|---|---|
+| 0 (sin equilibrado) | 2,04 | 2,283 | 1,51 | 2,267 |
+| 0,001 | 1,09 | 2,248 | | |
+| **0,01** | **1,09** | 2,234 | **1,07** | 2,286 |
+| 0,03 | 1,10 | 2,262 | | |
+
+Reparte casi perfecto de forma fiable; la calidad queda igual **dentro del ruido** (mejora con una semilla y empeora con la otra, ±0,02 bits/byte). A este tamaño no hace el modelo más rápido —con top-2 el trabajo total es el mismo—: lo que compra es que ningún experto se quede muerto cuando Gravity crezca. El `weights/gravity.npz` del repo se entrenó antes y no lleva sesgo: enruta exactamente igual que antes.
+
+**Ponérselo a un modelo ya entrenado sale peor.** Probado con el publicado: 1.500 pasos más de ajuste (lr 5·10⁻⁴, misma semilla), uno con el sesgo añadido a cero y otro sin él como control. En los 64 kB finales que no ve:
+
+| | validación no vista | corpus seed | diálogo |
+|---|---|---|---|
+| publicado | 1,832 | 1,883 | 0,215 |
+| ajuste sin equilibrado | 1,833 | 1,860 | 0,175 |
+| ajuste con equilibrado | 1,862 | 1,891 | 0,192 |
+
+Con el equilibrado pierde 0,03 bits/byte frente al control: los expertos ya estaban especializados y obligarle a repartir de nuevo le cuesta. Y el control tampoco mejora de verdad (igual en lo no visto; lo que gana en seed y diálogo es texto con el que ya entrenó). Ninguno sustituye al publicado. El equilibrado es para el entrenamiento desde el principio.
 
 ### ¿En qué está escrito Kimi K3?
 
@@ -687,6 +864,8 @@ La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Pytho
 
 - [x] **KDA / atención lineal al estilo K3** — hecho y es el único bloque del modelo; falta probarlo con contexto largo, que es donde gana
 - [ ] Subir el contexto a 1–4 kB con KDA: ahí su estado constante sí paga
+- [x] Equilibrado de expertos sin pérdida auxiliar (DeepSeek V3): reparte 2,04 → 1,09, calidad igual
+- [ ] Reentrenar `weights/gravity.npz` con el equilibrado. Intentado con su receta de 1.500 pasos **desde cero**: 2,003 bits/byte en Quijote frente a 1,726, porque el modelo publicado es el base de 15.000 pasos más 1.500 de ajuste, no 1.500 desde cero. Ajustar el publicado añadiéndole el sesgo también pierde (1,862 frente a 1,833 del control). Se queda el actual; lo que falta es el preentrenamiento largo desde cero con el equilibrado
 - [ ] mHC (DeepSeek V4) con 8–12 capas: medir si la restricción de Birkhoff cambia algo (hoy son 2 capas, no hay nada que atar)
 - [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
 - [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)

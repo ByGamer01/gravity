@@ -171,3 +171,42 @@ def test_si_el_puerto_esta_ocupado_busca_uno_libre(monkeypatch, capsys):
     assert ui.main(["--puerto", "8765"]) == 0
     assert llamadas == [8765, 0]
     assert "ocupado" in capsys.readouterr().out
+
+
+def test_fuera_de_este_equipo_sin_clave_no_arranca(tmp_path):
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    with pytest.raises(ValueError):
+        ui.crear_servidor("0.0.0.0", 0, weights=base, salida=io.StringIO())
+
+
+def test_con_clave_la_api_la_pide_y_la_pagina_no(tmp_path):
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    httpd, interfaz = ui.crear_servidor("127.0.0.1", 0, clave="s3cr3t", weights=base,
+                                        salida=io.StringIO())
+    hilo = threading.Thread(target=httpd.serve_forever, daemon=True)
+    hilo.start()
+    url = f"http://127.0.0.1:{httpd.server_address[1]}"
+
+    def llamar(ruta, clave=None, datos=None):
+        cabeceras = {"Content-Type": "application/json"}
+        if clave is not None:
+            cabeceras["X-Gravity-Clave"] = clave
+        cuerpo = json.dumps(datos).encode() if datos is not None else None
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url + ruta, data=cuerpo,
+                                                               headers=cabeceras), timeout=30) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    try:
+        assert llamar("/") == 200
+        assert llamar("/api/estado") == 401
+        assert llamar("/api/estado", "otra") == 401
+        assert llamar("/api/chat", None, {"mensaje": "!echo hola"}) == 401
+        assert llamar("/api/estado", "s3cr3t") == 200
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        hilo.join(timeout=5)
+        interfaz.cerrar()

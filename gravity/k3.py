@@ -14,6 +14,10 @@ What is here, and what is not, because the difference matters:
   * **SiTU-GLU** — implemented.  Bounded gate and up branches
     (beta1*tanh(x/beta1) * sigmoid, beta2*tanh(x/beta2)); K3 uses it so the
     routed path, which stacks four matmuls, cannot blow up.
+  * **Auxiliary-loss-free balancing (DeepSeek V3)** — optional
+    (`cfg["moe_balance"] = γ`).  A per-expert bias is added to the router
+    logits only to choose the top-k, never to the gate weights; after each
+    training step it moves by γ·sign(mean_load − load).  No extra loss term.
   * **Attention Residuals** — NOT implemented.  It needs depth to pay off
     (K3 divides 60-odd layers into 8 blocks); with 3 layers it is a rounding
     error, and pretending otherwise would be worse than leaving it out.
@@ -246,7 +250,11 @@ def moe_forward(params, p, x, cfg):
 
     lat = x2 @ params[p + "down_w"] + params[p + "down_b"]
     logits = x2 @ params[p + "router_w"]
-    part = np.argpartition(-logits, K - 1, axis=-1)[:, :K]
+    # DeepSeek V3, sin pérdida auxiliar: el sesgo solo decide QUIÉN entra en el
+    # top-k; el peso de cada experto sale de los logits sin sesgo.
+    bias = params.get(p + "route_bias")
+    elegir = logits if bias is None else logits + bias
+    part = np.argpartition(-elegir, K - 1, axis=-1)[:, :K]
     wsel = softmax(np.take_along_axis(logits, part, axis=-1))
     acc = np.zeros_like(lat)
     experts = []
@@ -262,8 +270,9 @@ def moe_forward(params, p, x, cfg):
         acc[tok] += coef[:, None] * y
         experts.append((tok, coef, ce, y))
     out = z_s + acc @ params[p + "up_w"] + params[p + "up_b"]
+    carga = np.bincount(part.reshape(-1), minlength=N).astype(np.float32)
     cache = dict(x=x2, lat=lat, z_s=z_s, c_s=c_s, part=part, wsel=wsel, acc=acc,
-                 experts=experts, cfg=cfg)
+                 experts=experts, cfg=cfg, carga=carga)
     return out.reshape(B, T, D), cache
 
 
@@ -306,4 +315,20 @@ def moe_backward(params, p, c, dz, g):
     g[p + "down_w"] = c["x"].T @ dlat
     g[p + "down_b"] = dlat.sum(0)
     dx = dx + dlat @ params[p + "down_w"].T
+
+    if p + "route_bias" in params:
+        # No es un parámetro que aprenda el gradiente: gradiente cero (AdamW no lo
+        # mueve, y al ser 1-D no le toca el weight decay) y se ajusta aquí, una vez
+        # por paso de entrenamiento, hacia la carga media (DeepSeek V3, γ·sign).
+        g[p + "route_bias"] = np.zeros_like(params[p + "route_bias"])
+        gamma = cfg.get("moe_balance", 0.0)
+        if gamma:
+            carga = c["carga"]
+            params[p + "route_bias"] += np.float32(gamma) * np.sign(carga.mean() - carga)
     return dx.reshape(B, T, D)
+
+
+def desequilibrio(cache_moe) -> float:
+    """Carga del experto más usado entre la media: 1.0 es reparto perfecto."""
+    carga = cache_moe["carga"]
+    return float(carga.max() / max(float(carga.mean()), 1e-9))

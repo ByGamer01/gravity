@@ -104,3 +104,15 @@ def test_save_is_atomic_and_leaves_no_temporary_file(tmp_path):
     _, _, meta = load(ruta)
     assert meta["name"] == "dos"
     assert [p.name for p in tmp_path.iterdir()] == ["m.npz"]
+
+
+def test_un_float_de_verdad_sobrevive_al_guardar(tmp_path):
+    from gravity import io, model
+
+    cfg = dict(model.DEFAULTS, d_model=16, n_layer=1, ctx=8, d_ff=32, n_head=2,
+               moe=1, n_experts=4, moe_topk=2, d_latent=8, d_ff_expert=12, d_ff_shared=20,
+               arch="k3", kda_heads=2, kda_dim=8, moe_balance=0.01)
+    ruta = io.save(tmp_path / "b.npz", model.init_params(cfg, 0), cfg)
+    params, cargado, _ = io.load(ruta)
+    assert cargado["moe_balance"] == 0.01 and cargado["d_model"] == 16
+    assert "l0.route_bias" in params
