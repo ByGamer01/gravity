@@ -14,3 +14,10 @@ weights/*-learned.npz
 data/dart/
 data/chat/correcciones.txt
 weights/errores.jsonl
+
+# Configuración personal: plantillas en ejemplos/, las copias rellenas nunca al repo
+*.env
+!ejemplos/*.env
+/mcp.json
+/atajos.json
+.gravity/

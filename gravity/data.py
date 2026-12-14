@@ -38,7 +38,9 @@ class Corpus:
     """Train/validation split over a byte buffer (validation = the tail)."""
 
     def __init__(self, raw: bytes, val_bytes: int = 65536):
-        data = to_array(raw)
+        # uint8, no int64: 1 byte por letra en vez de 8 (500 MB de texto son 500 MB,
+        # no 4 GB); solo el lote que entra al modelo se convierte.
+        data = np.frombuffer(raw, dtype=np.uint8)
         if len(data) < val_bytes * 2:
             val_bytes = max(len(data) // 10, 1)
         self.val = data[-val_bytes:]
@@ -70,4 +72,4 @@ class Corpus:
             a = i * stride
             xs.append(seg[a : a + ctx])
             ys.append(seg[a + 1 : a + 1 + ctx])
-        return np.stack(xs), np.stack(ys)
+        return np.stack(xs).astype(np.int64), np.stack(ys).astype(np.int64)

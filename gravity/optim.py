@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from .backend import xp as np
 
 
@@ -49,4 +51,4 @@ def cosine_lr(step, total, base_lr, warmup=50, min_ratio=0.05):
         return base_lr * (step + 1) / max(warmup, 1)
     t = (step - warmup) / max(total - warmup, 1)
     t = min(max(t, 0.0), 1.0)
-    return base_lr * (min_ratio + (1 - min_ratio) * 0.5 * (1 + np.cos(np.pi * t)))
+    return base_lr * (min_ratio + (1 - min_ratio) * 0.5 * (1 + math.cos(math.pi * t)))

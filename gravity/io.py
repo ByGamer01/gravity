@@ -99,9 +99,9 @@ def load(path, quantized: bool | None = None):
         arrays = {k: z[k] for k in z.files}
     meta = json.loads(str(arrays.pop(META_KEY, "{}")) or "{}")
     cfg = meta.get("cfg") or dict(DEFAULTS_FALLBACK)
-    # ints stay ints; "arch" is a string and must survive the roundtrip.
-    cfg = {k: (int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v)
-           for k, v in cfg.items()}
+    # ints stay ints; "arch" is a string and a real float (moe_balance = 0.01)
+    # must survive the roundtrip too, or int() turns it into 0.
+    cfg = {k: _as_int_or_value(v) for k, v in cfg.items()}
     params = dequantize(arrays)
     missing = set(init_params(cfg).keys()) - set(params.keys())
     if missing:
@@ -129,10 +129,10 @@ DEFAULTS_FALLBACK = {
 
 
 def _as_int_or_value(v):
-    """Config values are ints except "arch", which is a string ("gpt" / "k3")."""
+    """Config values are ints, except "arch" (a string) and real floats (γ)."""
     if isinstance(v, bool):
         return int(v)
-    if isinstance(v, (int, float)):
+    if isinstance(v, (int, float)) and float(v).is_integer():
         return int(v)
     return v
 
@@ -159,6 +159,8 @@ def describe(cfg) -> str:
             f" | k3 KDA {cfg['kda_heads']}x{cfg['kda_dim']} + SiTU-GLU"
             " (sin Attention Residuals: ver README)"
         )
+    if cfg.get("moe_balance"):
+        text += f" | equilibrado DeepSeek V3 γ={cfg['moe_balance']:g}"
     if cfg.get("hyper"):
         text += f" | mHC {cfg['hyper']} corrientes residuales"
     return text

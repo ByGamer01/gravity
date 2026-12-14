@@ -13,6 +13,9 @@ USAGE = """gravity — una IA local muy pequeña
   gravity -t                            la CLI de líneas, sin pantalla completa
   gravity -p                            sin pantalla: solo texto (Raspberry, SSH)
   gravity ui --web                      la ventana, en el navegador
+  gravity telegram                      hablarle y recibir avisos por Telegram
+  gravity mcp                           servidor MCP por stdio, para Claude y otras IAs
+  gravity voz                           hablarle en voz alta, como Alexa (Vosk + Piper)
   gravity "Hola"                        una respuesta y salir
   python -m gravity "Hola"              una respuesta y salir (weights/gravity.npz)
   python -m gravity train --help         entrenar desde cero
@@ -28,7 +31,7 @@ Backend: GRAVITY_BACKEND=cupy para GPU NVIDIA (Colab), numpy por defecto.
 """
 
 COMMANDS = {"train", "eval", "learn", "evolve", "bench", "info", "sample", "serve",
-            "corregir", "cli", "ui"}
+            "corregir", "cli", "ui", "telegram", "mcp", "voz"}
 
 
 def info(argv):
@@ -82,8 +85,20 @@ def main(argv=None):
         from .repl import main as run
 
         return run(rest) or 0
+    if cmd == "mcp":
+        from .mcp import main as run
+
+        return run(rest)
+    if cmd == "voz":
+        from .voz import main as run
+
+        return run(rest)
+    if cmd == "telegram":
+        from .telegram import main as run
+
+        return run(rest)
     if cmd == "ui":
-        if "--web" in rest:
+        if {"--web", "--movil", "--voz"} & set(rest):  # opciones de la ventana web
             from .ui import main as run
 
             return run([a for a in rest if a != "--web"]) or 0
