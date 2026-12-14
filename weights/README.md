@@ -8,9 +8,9 @@ Un modelo de lenguaje diminuto en español, entrenado desde cero con [`gravity`]
 | Arquitectura | Transformer decodificador (GPT), pre-norm, GELU, cabeza atada a los embeddings |
 | Capas / cabezas | 3 / 4 |
 | `d_model` / `d_ff` | 128 / 512 |
-| Contexto | 128 bytes |
+| Contexto | 1024 bytes, sin posiciones aprendidas (NoPE); el anterior, de 128 con posiciones, queda como `gravity-pos128.npz` |
 | Vocabulario | 256 (bytes, sin tokenizer) |
-| Pesos | `gravity.npz`, int8 con escala por tensor, **519 kB** |
+| Pesos | `gravity.npz`, int8 con escala por tensor, **588 kB** |
 | Entrenamiento | 15.000 pasos × 24 secuencias × 128 bytes = **46,1 M tokens** (21 pasadas sobre 2,1 MB de texto) |
 | Tiempo de entrenamiento | **29,8 min** en un MacBook Pro (CPU, NumPy) |
 | Pérdida de validación | 1,195 → **1,725 bits/byte** |
