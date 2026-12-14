@@ -119,14 +119,22 @@ def moe(p, k, x, cfg):
     elegir = logits if bias is None else logits + bias
     part = elegir.detach().topk(K, -1).indices
     wsel = torch.softmax(logits.gather(-1, part), -1)
-    acc = torch.zeros_like(lat)
-    for e in range(N):
-        tok, slot = (part == e).nonzero(as_tuple=True)
-        if tok.numel():
-            y = situ_glu(lat[tok], p[k + f"e{e}.gate_w"], p[k + f"e{e}.up_w"], p[k + f"e{e}.out_w"])
-            acc = acc.index_add(0, tok, wsel[tok, slot, None] * y)
+    # Todos los expertos en un solo bmm: cada uno recibe sus tokens en una fila
+    # de `hueco` plazas (las de sobra van a cero y no se recogen). Es exacto, no
+    # descarta tokens: el hueco es la carga del experto más usado.
+    flat = part.reshape(-1)
+    orden = flat.argsort(stable=True)
+    e_s = flat[orden]
+    tok_s = orden // K
+    cuenta = torch.bincount(flat, minlength=N)
+    hueco = int(cuenta.max())  # una sola espera a la GPU por capa, no una por experto
+    pos = torch.arange(e_s.numel(), device=x.device) - (cuenta.cumsum(0) - cuenta)[e_s]
+    buf = lat.new_zeros(N, hueco, lat.shape[-1]).index_put((e_s, pos), lat[tok_s])
+    pesos = [torch.stack([p[k + f"e{e}.{n}"] for e in range(N)]) for n in ("gate_w", "up_w", "out_w")]
+    y = situ_glu(buf, *pesos)[e_s, pos]
+    acc = torch.zeros_like(lat).index_add(0, tok_s, (y * wsel.reshape(-1)[orden, None]).to(lat.dtype))
     out = out + acc @ p[k + "up_w"] + p[k + "up_b"]
-    carga = torch.bincount(part.reshape(-1), minlength=N).float()
+    carga = cuenta.float()
     return out.reshape(B, T, D), carga
 
 
@@ -195,12 +203,12 @@ def dispositivo(nombre=None):
 
 
 @torch.no_grad()
-def evaluar(p, cfg, corpus, dev, batch=8, iters=6, bf16=False):
+def evaluar(p, cfg, corpus, dev, batch=8, iters=6, bf16=False, chunk=16):
     losses = []
     for i in range(iters):
         x, y = corpus.val_batch(batch, cfg["ctx"], offset_tokens=i * cfg["ctx"] * batch)
         with torch.autocast(dev.type, torch.bfloat16, enabled=bf16):
-            loss, _, _ = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev))
+            loss, _, _ = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev), chunk)
         losses.append(float(loss))
     return float(np.mean(losses))
 
@@ -210,6 +218,9 @@ def train(args):
     bf16 = args.bf16 and dev.type == "cuda"
     if dev.type == "cuda":
         torch.backends.cuda.matmul.allow_tf32 = True  # float32 con núcleos tensoriales
+    if args.compile:
+        global kda  # forward la busca por nombre: así entra la versión compilada
+        kda = torch.compile(kda, dynamic=False)
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
     raw = read_bytes(args.data)
@@ -250,7 +261,8 @@ def train(args):
             g["lr"] = lr
         x, y = corpus.batch(rng, args.batch, cfg["ctx"])
         with torch.autocast(dev.type, torch.bfloat16, enabled=bf16):
-            loss, _, cargas = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev))
+            loss, _, cargas = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev),
+                                      args.chunk)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         gnorm = float(torch.nn.utils.clip_grad_norm_(entrenables, args.clip))
@@ -267,7 +279,7 @@ def train(args):
             log.write(json.dumps({"step": step, "loss": avg, "lr": lr, "grad_norm": gnorm}) + "\n")
             log.flush()
         if step % args.eval_every == 0 or step == args.steps:
-            val = evaluar(p, cfg, corpus, dev, bf16=bf16)
+            val = evaluar(p, cfg, corpus, dev, bf16=bf16, chunk=args.chunk)
             print(f"  val loss {val:.3f} | {bits_per_byte(val):.3f} bits/byte", flush=True)
             log.write(json.dumps({"step": step, "val_loss": val, "val_bpb": bits_per_byte(val)}) + "\n")
             log.flush()
@@ -279,7 +291,7 @@ def train(args):
             break
 
     if not math.isfinite(best):
-        best = evaluar(p, cfg, corpus, dev, bf16=bf16)
+        best = evaluar(p, cfg, corpus, dev, bf16=bf16, chunk=args.chunk)
         guardar(best, step, seen)
     log.close()
     print(f"saved {out} | best val {best:.3f} | {bits_per_byte(best):.3f} bits/byte | "
@@ -290,6 +302,9 @@ def train(args):
 def main(argv=None):
     ap = parser("gravity.torch_train", __doc__)
     ap.add_argument("--device", default=None, help="cuda, mps o cpu (por defecto, el mejor que haya)")
+    ap.add_argument("--chunk", type=int, default=64, help="tokens por bloque de KDA")
+    ap.add_argument("--compile", action="store_true",
+                    help="torch.compile de KDA: fusiona los decaimientos sin guardarlos (3x en A100)")
     ap.add_argument("--bf16", action="store_true",
                     help="MoE y proyecciones en bfloat16 (solo CUDA); KDA sigue en float32")
     train(ap.parse_args(argv))
