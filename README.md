@@ -334,7 +334,18 @@ colab ssh -s gravity -- 'cd gravity && D=384 L=6 E=16 bash scripts/colab.sh entr
 colab stop -s gravity    # la máquina gasta unidades mientras exista
 ```
 
-Medido en una A100 de 40 GB (batch 128, ctx 128): 0,66 M → 34k tok/s; 3,9 M → 17k; 15,7 M → 10k; 37 M → 7k. Con 15,8 M, ctx 256 y batch 256 llega a 21k tok/s; batch 512 no cabe. Ese tamaño pesa 13,5 MB en int8 y en `gravity bench` (Mac M) usa 193 MB de RAM y escribe 108 bytes/s, frente a 46 MB y 637 B/s del publicado: cabe de sobra en una Pi de 1 GB, pero escribe más despacio.
+Medido en una A100 de 40 GB (batch 128, ctx 128): 0,66 M → 34k tok/s; 3,9 M → 17k; 15,7 M → 10k; 37 M → 7k. Con 15,8 M, ctx 256 y batch 256 llega a 21k tok/s; batch 512 no cabe. Ese tamaño pesa 13,5 MB en int8 y en `gravity bench` (Mac M, 300 bytes) usa 187 MB de RAM y escribe 636 bytes/s, frente a 44 MB y 4.650 B/s del publicado: cabe de sobra en una Pi de 1 GB, pero escribe unas 7 veces más despacio.
+
+### Con PyTorch (más rápido en GPU)
+
+CuPy recorre la atención de K3 token a token, y en una A100 eso deja la GPU casi parada. `gravity.torch_train` entrena **el mismo modelo** con PyTorch y calcula KDA por bloques de 16 tokens (la forma WY de la regla delta, como los kernels de K3), con un bucle de T/16 pasos en vez de T:
+
+```bash
+pip install torch
+python -m gravity.torch_train --data data/grande data/mixto --d-model 384 --n-layer 6 ...   # mismos argumentos que train, más --device
+```
+
+Los pesos se llaman igual y se guardan en el mismo `.npz`: PyTorch solo hace falta para entrenar; la Raspberry sigue con NumPy. `tests/test_torch.py` comprueba en float64 que la pérdida, todos los gradientes y el equilibrado de DeepSeek V3 coinciden con los de NumPy, también con compuertas de olvido casi a cero (el modelo entrenado las usa en un 3–30 % de los canales, así que no se pueden recortar para ganar velocidad). Aún no soporta mHC (`--hyper`).
 
 ## Autoaprendizaje, con freno
 

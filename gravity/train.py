@@ -187,8 +187,8 @@ def train(args):
     return out
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(prog="gravity.train", description=__doc__)
+def parser(prog="gravity.train", doc=__doc__):
+    ap = argparse.ArgumentParser(prog=prog, description=doc)
     ap.add_argument("--data", nargs="+", default=["data/seed"], help="files or folders of .txt/.md")
     ap.add_argument("--out", default="weights/gravity.npz")
     ap.add_argument("--name", default="gravity")
@@ -227,8 +227,11 @@ def main(argv=None):
     kda.add_argument("--kda-dim", dest="kda_dim", type=int, default=0)
     ap.add_argument("--hyper", type=int, default=0,
                     help="corrientes residuales de mHC (DeepSeek V4): 0 = una, 4 = las de V4")
-    args = ap.parse_args(argv)
-    train(args)
+    return ap
+
+
+def main(argv=None):
+    train(parser().parse_args(argv))
 
 
 if __name__ == "__main__":

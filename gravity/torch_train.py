@@ -1,0 +1,286 @@
+"""Entrenar el bloque K3 con PyTorch: la misma función, mucho más deprisa en GPU.
+
+    pip install torch
+    python -m gravity.torch_train --data data/grande data/mixto --d-model 384 ...
+
+Los argumentos son los de `gravity.train`, más `--device` (cuda, mps o cpu).
+El modelo es el mismo que `gravity/k3.py`: KDA con regla delta, Stable LatentMoE
+con SiTU-GLU y el equilibrado sin pérdida auxiliar de DeepSeek V3. Los pesos
+llevan los mismos nombres y se guardan en el mismo .npz, así que la Raspberry
+sigue usando solo NumPy: PyTorch hace falta para entrenar, no para hablar.
+
+tests/test_torch.py comprueba que la pérdida y los gradientes coinciden con los
+de NumPy, que están verificados con diferencias finitas.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch.utils.checkpoint import checkpoint
+
+from . import model as M
+from .data import Corpus, read_bytes
+from .io import save
+from .k3 import BETA1, BETA2, EPS
+from .optim import cosine_lr
+from .train import bits_per_byte, build_cfg, parser
+
+B1, B2 = float(BETA1), float(BETA2)
+
+
+# --------------------------------------------------------------------------- #
+# el bloque K3, operación por operación como en k3.py
+# --------------------------------------------------------------------------- #
+def rmsnorm(x, g):
+    return x * torch.rsqrt((x * x).mean(-1, keepdim=True) + EPS) * g
+
+
+def situ_glu(x, w_gate, w_up, w_out):
+    gp = x @ w_gate
+    gate = B1 * torch.tanh(gp / B1) * torch.sigmoid(gp)
+    up = B2 * torch.tanh((x @ w_up) / B2)
+    return (gate * up) @ w_out
+
+
+def _l2(x):
+    return x / torch.sqrt((x * x).sum(-1, keepdim=True) + 1e-6)
+
+
+def kda(p, k, x, cfg, C=16):
+    """KDA por bloques de C tokens: la misma función que el bucle de k3.py.
+
+    Dentro de un bloque, con L_t = Σ log α (acumulado por canal) y el estado S0
+    con el que entra el bloque, la regla delta se despliega en
+        u = (I + diag(β)·A)⁻¹ · diag(β) · (v − (k⊙e^L)·S0)     (A estrictamente inferior)
+        o_t = (q_t⊙e^{L_t})·S0 + Σ_{r≤t} P_tr u_r
+        S_fin = e^{L_C}⊙S0 + Σ_r (k_r⊙e^{L_C−L_r}) u_rᵀ
+    con A_rj = Σ_i k_ri k_ji e^{L_ri−L_ji} y P_tr = Σ_i q_ti k_ri e^{L_ti−L_ri}. Los
+    exponentes son siempre ≤ 0, así que nada desborda aunque α llegue a casi
+    cero (y llega: ver el README). Solo queda un bucle de T/C pasos entre bloques.
+    """
+    B, T, _ = x.shape
+    H, dk = cfg["kda_heads"], cfg["kda_dim"]
+    qkv = (x @ p[k + "qkv_w"] + p[k + "qkv_b"]).reshape(B, T, 3, H, dk)
+    q, kk, v = _l2(qkv[:, :, 0]), _l2(qkv[:, :, 1]), qkv[:, :, 2]
+    la = torch.nn.functional.logsigmoid(x @ p[k + "a_w"] + p[k + "a_b"]).reshape(B, T, H, dk)
+    beta = torch.sigmoid(x @ p[k + "b_w"] + p[k + "b_b"]).reshape(B, T, H)
+    pad = (-T) % C
+    if pad:  # tokens de relleno al final: α=1, β=0, no tocan nada de lo anterior
+        q, kk, v, la = (torch.nn.functional.pad(t, (0, 0, 0, 0, 0, pad)) for t in (q, kk, v, la))
+        beta = torch.nn.functional.pad(beta, (0, 0, 0, pad))
+    n = (T + pad) // C
+
+    def bloques(t):  # (B, T, H, ...) -> (B, H, n, C, ...)
+        return t.reshape(B, n, C, H, *t.shape[3:]).movedim(3, 1)
+
+    q, kk, v, la, beta = map(bloques, (q, kk, v, la, beta))
+    L = la.cumsum(-2)
+    E = torch.exp((L[..., :, None, :] - L[..., None, :, :]).clamp(max=0))  # (B,H,n,C,C,dk)
+    unos = torch.ones(C, C, dtype=torch.bool, device=x.device)
+    A = torch.einsum("bhnri,bhnji,bhnrji->bhnrj", kk, kk, E) * unos.tril(-1)
+    P = torch.einsum("bhnti,bhnri,bhntri->bhntr", q, kk, E) * unos.tril()
+    Tm = torch.eye(C, dtype=x.dtype, device=x.device) + beta[..., None] * A
+    G = torch.exp(L)
+    W = torch.linalg.solve_triangular(Tm, beta[..., None] * (kk * G), upper=False, unitriangular=True)
+    Ut = torch.linalg.solve_triangular(Tm, beta[..., None] * v, upper=False, unitriangular=True)
+    kfin = kk * torch.exp(L[..., -1:, :] - L)
+
+    S = x.new_zeros(B, H, dk, dk)
+    outs = []
+    for c in range(n):
+        U = Ut[:, :, c] - W[:, :, c] @ S
+        outs.append((q[:, :, c] * G[:, :, c]) @ S + P[:, :, c] @ U)
+        S = G[:, :, c, -1, :, None] * S + kfin[:, :, c].transpose(-1, -2) @ U
+    o = torch.stack(outs, 2).movedim(1, 3).reshape(B, T + pad, H * dk)[:, :T]
+    return o @ p[k + "o_w"] + p[k + "o_b"]
+
+
+def moe(p, k, x, cfg):
+    B, T, D = x.shape
+    x2 = x.reshape(-1, D)
+    N, K = cfg["n_experts"], cfg["moe_topk"]
+    out = situ_glu(x2, p[k + "sh_gate_w"], p[k + "sh_up_w"], p[k + "sh_out_w"])
+    lat = x2 @ p[k + "down_w"] + p[k + "down_b"]
+    logits = x2 @ p[k + "router_w"]
+    bias = p.get(k + "route_bias")
+    # DeepSeek V3: el sesgo decide quién entra en el top-k, no cuánto pesa.
+    elegir = logits if bias is None else logits + bias
+    part = elegir.detach().topk(K, -1).indices
+    wsel = torch.softmax(logits.gather(-1, part), -1)
+    acc = torch.zeros_like(lat)
+    for e in range(N):
+        tok, slot = (part == e).nonzero(as_tuple=True)
+        if tok.numel():
+            y = situ_glu(lat[tok], p[k + f"e{e}.gate_w"], p[k + f"e{e}.up_w"], p[k + f"e{e}.out_w"])
+            acc = acc.index_add(0, tok, wsel[tok, slot, None] * y)
+    out = out + acc @ p[k + "up_w"] + p[k + "up_b"]
+    carga = torch.bincount(part.reshape(-1), minlength=N).float()
+    return out.reshape(B, T, D), carga
+
+
+def forward(p, cfg, idx, targets=None, chunk=16):
+    """Devuelve (pérdida o None, logits, cargas de los expertos por capa)."""
+    if cfg.get("arch") != "k3" or cfg.get("hyper"):
+        raise SystemExit("torch_train solo entrena el bloque K3 sin mHC (--hyper 0)")
+    T = idx.shape[1]
+    h = p["wte"][idx] + p["wpe"][:T]
+    cargas = []
+    for k in (f"l{i}." for i in range(cfg["n_layer"])):
+        xn = rmsnorm(h, p[k + "ln1_g"])
+        if torch.is_grad_enabled():
+            # Los tensores de decaimiento por bloque pesan B·T·C·dk: se recalculan
+            # en el paso hacia atrás en vez de guardarlos (6 capas no caben).
+            h = h + checkpoint(kda, p, k, xn, cfg, chunk, use_reentrant=False)
+        else:
+            h = h + kda(p, k, xn, cfg, chunk)
+        z, carga = moe(p, k, rmsnorm(h, p[k + "ln2_g"]), cfg)
+        h = h + z
+        cargas.append(carga)
+    logits = rmsnorm(h, p["lnf_g"]) @ p["wte"].T
+    loss = None
+    if targets is not None:
+        loss = torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]), targets.reshape(-1))
+    return loss, logits, cargas
+
+
+def equilibrar(p, cfg, cargas):
+    """Un paso del equilibrado sin pérdida auxiliar: γ·sign(carga media − carga)."""
+    gamma = cfg.get("moe_balance", 0.0)
+    if not gamma:
+        return
+    with torch.no_grad():
+        for i, carga in enumerate(cargas):
+            p[f"l{i}.route_bias"] += gamma * torch.sign(carga.mean() - carga)
+
+
+# --------------------------------------------------------------------------- #
+# pesos: NumPy <-> torch con los mismos nombres
+# --------------------------------------------------------------------------- #
+def a_torch(params, device, dtype=torch.float32):
+    p = {}
+    for name, v in params.items():
+        t = torch.tensor(np.asarray(v), dtype=dtype, device=device)
+        # route_bias no se aprende por gradiente: lo mueve `equilibrar`.
+        p[name] = t if name.endswith("route_bias") else t.requires_grad_()
+    return p
+
+
+def a_numpy(p):
+    return {k: v.detach().float().cpu().numpy() for k, v in p.items()}
+
+
+# --------------------------------------------------------------------------- #
+# entrenamiento
+# --------------------------------------------------------------------------- #
+def dispositivo(nombre=None):
+    if nombre:
+        return torch.device(nombre)
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+@torch.no_grad()
+def evaluar(p, cfg, corpus, dev, batch=8, iters=6):
+    losses = []
+    for i in range(iters):
+        x, y = corpus.val_batch(batch, cfg["ctx"], offset_tokens=i * cfg["ctx"] * batch)
+        loss, _, _ = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev))
+        losses.append(float(loss))
+    return float(np.mean(losses))
+
+
+def train(args):
+    dev = dispositivo(args.device)
+    torch.manual_seed(args.seed)
+    rng = np.random.default_rng(args.seed)
+    raw = read_bytes(args.data)
+    if not raw:
+        raise SystemExit(f"no .txt/.md files under {args.data}")
+    corpus = Corpus(raw, val_bytes=args.val_bytes)
+    if args.resume:
+        from .io import load
+
+        params, cfg, _ = load(args.resume)
+    else:
+        cfg = build_cfg(args)
+        params = M.init_params(cfg, seed=args.seed)
+    p = a_torch(params, dev)
+    entrenables = [v for v in p.values() if v.requires_grad]
+    opt = torch.optim.AdamW(
+        [{"params": [v for v in entrenables if v.ndim == 2], "weight_decay": args.weight_decay},
+         {"params": [v for v in entrenables if v.ndim != 2], "weight_decay": 0.0}],
+        lr=args.lr, betas=(0.9, 0.95), eps=1e-8)
+
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    log = out.with_suffix(".log.jsonl").open("a", encoding="utf-8")
+    print(f"gravity (torch): {M.n_params(cfg):,} params | {len(corpus.train):,} train bytes | "
+          f"ctx {cfg['ctx']} | {dev}", flush=True)
+
+    def guardar(val, step, seen):
+        save(out, a_numpy(p), cfg, meta={
+            "name": args.name, "val_loss": val, "val_bpb": bits_per_byte(val), "steps": step,
+            "tokens_seen": int(seen), "corpus_bytes": len(raw), "lr": args.lr, "trainer": "torch"})
+
+    best, seen, running, step = float("inf"), 0, [], 0
+    t0 = time.time()
+    deadline = t0 + args.minutes * 60 if args.minutes else None
+    for step in range(1, args.steps + 1):
+        lr = cosine_lr(step - 1, args.steps, args.lr, warmup=args.warmup)
+        for g in opt.param_groups:
+            g["lr"] = lr
+        x, y = corpus.batch(rng, args.batch, cfg["ctx"])
+        loss, _, cargas = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev))
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        gnorm = float(torch.nn.utils.clip_grad_norm_(entrenables, args.clip))
+        opt.step()
+        equilibrar(p, cfg, cargas)
+        running.append(loss.item())
+        seen += x.size
+
+        if step % args.log_every == 0:
+            avg = float(np.mean(running[-args.log_every:]))
+            rate = seen / max(time.time() - t0, 1e-9)
+            print(f"step {step:5d}/{args.steps} | loss {avg:6.3f} | lr {lr:.2e} | "
+                  f"{rate/1000:6.1f}k tok/s | grad {gnorm:5.2f} | {time.time()-t0:6.0f}s", flush=True)
+            log.write(json.dumps({"step": step, "loss": avg, "lr": lr, "grad_norm": gnorm}) + "\n")
+            log.flush()
+        if step % args.eval_every == 0 or step == args.steps:
+            val = evaluar(p, cfg, corpus, dev)
+            print(f"  val loss {val:.3f} | {bits_per_byte(val):.3f} bits/byte", flush=True)
+            log.write(json.dumps({"step": step, "val_loss": val, "val_bpb": bits_per_byte(val)}) + "\n")
+            log.flush()
+            if val < best:
+                best = val
+                guardar(val, step, seen)
+        if deadline and time.time() > deadline:
+            print(f"time budget reached at step {step}", flush=True)
+            break
+
+    if not math.isfinite(best):
+        best = evaluar(p, cfg, corpus, dev)
+        guardar(best, step, seen)
+    log.close()
+    print(f"saved {out} | best val {best:.3f} | {bits_per_byte(best):.3f} bits/byte | "
+          f"{(time.time()-t0)/60:.1f} min", flush=True)
+    return out
+
+
+def main(argv=None):
+    ap = parser("gravity.torch_train", __doc__)
+    ap.add_argument("--device", default=None, help="cuda, mps o cpu (por defecto, el mejor que haya)")
+    train(ap.parse_args(argv))
+
+
+if __name__ == "__main__":
+    main()
