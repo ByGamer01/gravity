@@ -229,7 +229,9 @@ def init_params(cfg, seed=0):
 
     p = {
         "wte": mat(V, D, 0.02),
-        "wpe": mat(T, D, 0.01),
+        # nope: sin posiciones aprendidas. Se quedan a cero y no se entrenan, así que
+        # el orden lo pone solo la recurrencia de KDA y el contexto no cuesta parámetros.
+        "wpe": np.zeros((T, D), np.float32) if cfg.get("nope") else mat(T, D, 0.01),
         "lnf_g": np.ones(D, np.float32),
     }
     if cfg.get("arch") != "k3":
@@ -642,7 +644,10 @@ def _backward_k3(params, cfg, cache, targets):
 
 def loss_and_grads(params, cfg, idx, targets):
     loss, _, cache = forward(params, cfg, idx, targets)
-    return loss, backward(params, cfg, cache, targets)
+    grads = backward(params, cfg, cache, targets)
+    if cfg.get("nope"):
+        grads["wpe"][:] = 0
+    return loss, grads
 
 
 # --------------------------------------------------------------------------- #

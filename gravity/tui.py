@@ -764,6 +764,9 @@ def run(argv=None) -> int:
             sesion.auto.confirmar = tui.confirmar
         return tui.bucle()
 
+    import locale
+
+    locale.setlocale(locale.LC_ALL, "")  # sin esto ncurses pinta "?" en vez de █ y ❯
     try:
         return curses.wrapper(dentro)
     except KeyboardInterrupt:  # Ctrl+C en las pantallas de la primera vez

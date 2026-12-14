@@ -42,6 +42,8 @@ def build_cfg(args) -> dict:
         n_layer=args.n_layer,
         n_head=args.n_head,
     )
+    if getattr(args, "nope", False):
+        cfg["nope"] = 1
     if args.moe_experts:
         cfg.update(
             moe=1,
@@ -227,6 +229,8 @@ def main(argv=None):
     kda.add_argument("--kda-dim", dest="kda_dim", type=int, default=0)
     ap.add_argument("--hyper", type=int, default=0,
                     help="corrientes residuales de mHC (DeepSeek V4): 0 = una, 4 = las de V4")
+    ap.add_argument("--nope", action="store_true",
+                    help="sin posiciones aprendidas: el orden lo da KDA y el contexto no pesa")
     args = ap.parse_args(argv)
     train(args)
 
