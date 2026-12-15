@@ -100,9 +100,9 @@ Measured with [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) and `gravit
 | | 48 M | 40 MB | 496 MB | ~31× slower |
 | | 125 M (estimated) | 125 MB | ~550 MB | — |
 
-What that means for a Raspberry Pi with 1–5 GB:
+What that means for the target device, **a Raspberry Pi with 2 GB**:
 
-- **RAM is not the limit.** Even 125 M parameters (~550 MB in float32) fit in 1 GB, tightly; in 2–5 GB, models of 300–500 M would fit. An inference engine in C or Rust that kept the weights in int8 would fit four times more.
+- **RAM is not the limit.** Leaving ~800 MB for the OS, Vosk (50–300 MB) and the window server, ~1.2 GB remains for the model: up to ~250 M parameters in float32, and 125 M (~550 MB) with room to spare. An inference engine in C or Rust that kept the weights in int8 would fit four times more.
 - **Speed is the limit on the device.** In Gravity a token is a byte, so 2,000 tokens/s is ~400 words per second. A person reads ~5 words per second and a speech synthesizer says ~15 bytes per second, so 100–200 B/s is plenty for a voice assistant. Writing the inference loop in C or Rust (like llama.cpp) would remove the Python overhead and is expected to give 5–10×.
 - **Training compute is the limit on quality.** Bigger only helps if the model sees enough text; see [Training](#train-your-own-gravity).
 - **Below 27 MB of RAM is not possible with this implementation**: that is the Python + NumPy floor, not Gravity's.
