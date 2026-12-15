@@ -112,7 +112,7 @@ What that means for a Raspberry Pi with 1–5 GB:
 Learning in the weights is slow and the exam may reject it; a personal assistant has to remember now. Before calling the model, Gravity checks its memory (`gravity/recuerdos.py`, in `~/.gravity/recuerdos.json`, only on your machine). The commands are in Spanish, like the model:
 
 ```
-> me llamo David                → encantado, David. me acuerdo.
+> me llamo Lucía                → encantado, Lucía. me acuerdo.
 > mi color favorito es el azul  → apuntado: tu color favorito es el azul.
 > recuerda que Toby es mi perro → apuntado: Toby es mi perro.
 > ¿qué sabes de mí?             → esto sé de ti: …
