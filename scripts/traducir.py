@@ -61,7 +61,7 @@ def main(argv=None) -> int:
     todas = [c for c in todas if len(c) <= 4000]
     import torch
 
-    bf16 = torch.cuda.is_bf16_supported()  # la T4 no: allí va en float16
+    bf16 = torch.cuda.get_device_capability()[0] >= 8  # la T4 (7.5) no tiene bf16: float16
     llm = LLM(args.modelo, dtype="bfloat16" if bf16 else "float16", max_model_len=8192,
               gpu_memory_utilization=0.9)
     tok = llm.get_tokenizer()
