@@ -293,6 +293,19 @@ def test_stateful_generation_is_faster_than_repeating_the_prefix():
     assert rapido < lento_s
 
 
+def test_sin_posiciones_el_orden_lo_da_kda_y_el_contexto_no_pesa():
+    cfg = dict(TINY_K3, nope=1)
+    params = model.init_params(cfg, 0)
+    x = np.random.default_rng(0).integers(0, 256, (2, cfg["ctx"]))
+    y = np.roll(x, -1, axis=1)
+    _, grads = model.loss_and_grads(params, cfg, x, y)
+    assert not params["wpe"].any() and not grads["wpe"].any()   # ni valen ni se entrenan
+    # sin posiciones sigue distinguiendo el orden: «ab» no da lo mismo que «ba»
+    uno = model.logits_last(params, cfg, np.array([[97, 98]]))
+    otro = model.logits_last(params, cfg, np.array([[98, 97]]))
+    assert not np.allclose(uno, otro)
+
+
 # --------------------------------------------------------------------------- #
 # DeepSeek V3: equilibrado sin pérdida auxiliar
 # --------------------------------------------------------------------------- #

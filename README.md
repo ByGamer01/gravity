@@ -1,20 +1,21 @@
 # Gravity
 
-**A tiny local AI.** 660,712 parameters, **590 kB** of weights, **44 MB of RAM**, no dependency beyond NumPy, running on a laptop, an old Linux box or a Raspberry Pi. **One model**: the attention is KDA and the MLP is a latent MoE with SiTU-GLU, the Kimi K3 block, with DeepSeek V3's auxiliary-loss-free expert balancing.
+**A tiny local AI.** About 644 k trained parameters, **588 kB** of weights, **45 MB of RAM**, **1,024 bytes of context**, no dependency beyond NumPy, running on a laptop, an old Linux box or a Raspberry Pi. **One model**: the attention is KDA and the MLP is a latent MoE with SiTU-GLU, the Kimi K3 block, with no learned positions (the recurrence gives the order) and DeepSeek V3's auxiliary-loss-free expert balancing.
 
 No PyTorch, no CUDA, no tokenizer, no cloud to run it. The code that writes the text is plain NumPy with the forward and backward passes written by hand. (PyTorch is optional, and only for training faster on a GPU; see [Training with PyTorch](#training-with-pytorch-faster-on-a-gpu).)
 
-**Authors:** [Shacortes](https://github.com/Shacortes) and [ByGamer01](https://github.com/ByGamer01) · **License:** MIT (code and weights) · **Open weights:** [`weights/gravity.npz`](weights/), a single 590 kB file that both writes and converses
+**Authors:** [Shacortes](https://github.com/Shacortes) and [ByGamer01](https://github.com/ByGamer01) · **License:** MIT (code and weights) · **Open weights:** [`weights/gravity.npz`](weights/), a single 588 kB file that both writes and converses
 
 ```console
 $ python3 -m pip install numpy
 $ python3 -m gravity "En un lugar de la Mancha" --seed 42
-En un lugar de la Mancha, y aun continuar por vuestra merced la historia, el mostrano
-en la armar a juribir a que debe de estar por atención, sin el caballero
-verano: me llamo la dio con numpy: pip destos libros que se pres
+En un lugar de la Mancha, y aun a los del rostro, que pudiera en su
+rostro alguno, con todo esto, a lo que el que dicen palos dos ha sido
+contenido a la mar, sangre luego en su lado, y te hasta entradas. Y,
+diciendo con prim
 ```
 
-That is the literal output of the model in `weights/` (temperature 0.8, `--seed 42`). Gravity speaks Spanish: the syntax of *Don Quijote*, sentences that hold up one at a time, and an idea that gets lost by the third line. That is exactly what fits in 660,712 parameters, nothing dressed up.
+That is the literal output of the model in `weights/` (temperature 0.8, `--seed 42`). Gravity speaks Spanish: the syntax of *Don Quijote*, sentences that hold up one at a time, and an idea that gets lost by the third line. That is exactly what fits in ~644 k parameters, nothing dressed up.
 
 ---
 
@@ -33,19 +34,19 @@ The goal is a device in the spirit of [Troko](https://trokotec.com/troko/): a sm
 
 | It is | It is not |
 |---|---|
-| A 0.66 M-parameter language model trained on 46 M tokens of Spanish | An assistant that knows facts |
+| A ~0.65 M-parameter language model trained on Spanish text and dialogue | An assistant that knows facts |
 | A reproducible experiment from end to end (~30 min of CPU) | A ChatGPT replacement |
 | A readable implementation of a modern block (KDA, latent MoE, RMSNorm, AdamW) | A product |
 | A continual-learning loop with a before/after exam | A model that "improves itself" with no checks |
 
-It writes Spanish in the voice of *Don Quijote* and of the sentences we trained it on. **It does not know facts**: ask who discovered America and it will improvise with the same confidence it uses to describe a windmill. The [choice exam](#the-choice-exam-does-it-know-or-only-write-nicely) puts a number on that: 55 % where chance is 50 %.
+It writes Spanish in the voice of *Don Quijote* and of the sentences we trained it on. **It does not know facts**: ask who discovered America and it will improvise with the same confidence it uses to describe a windmill. The [choice exam](#the-choice-exam-does-it-know-or-only-write-nicely) puts a number on that: 65 % where chance is 50 %, and only 50 % on knowledge questions.
 
 ## How it works
 
 Tokenizing by bytes is the decision that makes everything else possible: **256 symbols, no vocabulary file, no out-of-vocabulary words, no Unicode normalisation**. Any language, any emoji, any text file becomes bytes, and the model predicts them one after another.
 
 ```
-bytes → wte[idx] + wpe[pos]
+bytes → wte[idx]                     (no learned positions: KDA's recurrence gives the order)
       → [ RMSNorm → KDA (delta-rule linear attention) → +residual
           RMSNorm → latent MoE with SiTU-GLU          → +residual ] × 2
       → RMSNorm → logits = h · wteᵀ        (head tied to the embeddings)
@@ -54,12 +55,12 @@ bytes → wte[idx] + wpe[pos]
 | Hyperparameter | Value |
 |---|---|
 | Vocabulary | 256 (bytes) |
-| Context | 128 bytes |
+| Context | 1,024 bytes, no learned positions (NoPE) |
 | `d_model` | 128 |
 | Layers | 2 |
 | KDA | 4 heads × 32 |
 | MoE | 8 experts, top-2, latent 48, shared expert 256 |
-| Parameters | **660,712** |
+| Parameters | **775,400** stored, of which 131,072 are the all-zero position table: **644,328** trained |
 
 The NumPy implementation is [`gravity/model.py`](gravity/model.py) (embeddings, loss, sampling) and [`gravity/k3.py`](gravity/k3.py) (KDA, latent MoE, SiTU-GLU, forward and backward by hand). [`gravity/optim.py`](gravity/optim.py) is AdamW with decoupled weight decay and global gradient clipping. Each piece is explained in [Gravity with the Kimi K3 architecture](#gravity-with-the-kimi-k3-architecture-piece-by-piece).
 
@@ -69,14 +70,13 @@ Weights are stored as **int8 with one scale per tensor** ([`gravity/io.py`](grav
 
 | Measure | Value |
 |---|---|
-| Parameters | **660,712** |
-| Checkpoint on disk | **590 kB** (int8 + one scale per tensor) |
-| Peak RAM while writing | **44 MB** |
-| Writing speed | **≈ 4,650 bytes/s** (Apple M-series, `gravity bench`, 300 bytes) |
-| Validation, corpus + dialogue | **1.832 bits/byte** on the mixed set |
-| Validation, *Quijote* only | **1.860 bits/byte** |
-| Validation, dialogue only | **0.213 bits/byte** |
-| Choice exam | **55 %** (chance: 50 %) |
+| Parameters | **644,328** trained (775,400 stored) |
+| Checkpoint on disk | **588 kB** (int8 + one scale per tensor) |
+| Peak RAM while writing | **45 MB** |
+| Writing speed | **≈ 1,800 bytes/s** (Apple M-series, `gravity bench`, 300 bytes) |
+| Held-out validation (end of the *Quijote*) | **1.668 bits/byte** (previous 128-byte model: 1.832) |
+| Dialogue it was trained on (`data/chat`) | 0.025 bits/byte |
+| Choice exam | **65 %** (chance: 50 %; previous model: 55 %) |
 | Checkpoint load | 0.03 s |
 
 These come from `make bench`, `make eval` and `scripts/examen.py`, not estimates. On a Raspberry Pi the same `make bench` gives you your own numbers: expect the same RAM and a few times less speed, because the model does not change, only the processor. Speed barely changes between 1 and 8 cores: with matrices this small, the time goes to Python moving them around, so single-core speed is what counts.
@@ -93,7 +93,7 @@ Measured with [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) and `gravit
 | Size | Parameters | File (int8) | Peak RAM | Writing speed |
 |---|---|---|---|---|
 | Python + NumPy, no model | — | — | **27 MB** | — |
-| the shipped model | 660,712 | 590 kB | **44 MB** | 4,650 B/s |
+| the shipped model | 644,328 | 588 kB | **45 MB** | 1,800 B/s |
 | | 7.5 M | 6.3 MB | 125 MB | ~6× slower |
 | | 15.8 M | 13.5 MB | **187 MB** | **636 B/s** |
 | | 31.7 M | 26.3 MB | 345 MB | ~18× slower |
@@ -259,8 +259,9 @@ Installed with `pip install -e .`, the `gravity` command works from any folder a
 ## Usage
 
 ```bash
-python -m gravity                             # open the CLI (logo, model and `>`)
-python -m gravity ui                          # the window, in the browser
+python -m gravity                             # open the full-screen TUI
+python -m gravity -t                          # the line-by-line CLI (logo, model and `>`)
+python -m gravity ui --web                    # the window, in the browser
 python -m gravity ui --movil                  # the same window, for your phone (with a key)
 python -m gravity telegram --chats <id>       # talk to it and get reminders on Telegram
 python -m gravity voz                         # talk to it out loud, like Alexa
@@ -375,10 +376,11 @@ python scripts/examen.py --weights weights/gravity.npz other.npz --respuestas
 
 | Model | Total | Knowledge | Maths | Logic | Common sense | Conversation |
 |---|---|---|---|---|---|---|
-| shipped, 0.66 M | 55 % | 50 % | 62 % | 62 % | 33 % | 62 % |
+| **shipped now, ctx 1,024, NoPE** | **65 %** | 50 % | 62 % | 75 % | 50 % | 88 % |
+| previous shipped, ctx 128 | 55 % | 50 % | 62 % | 62 % | 33 % | 62 % |
 | 15.8 M, general data, step 13,000 | 60 % | 60 % | 38 % | 50 % | 50 % | 100 % |
 
-Both are near chance: they write Spanish, they do not know things. The 15.8 M model recognises a fitting conversational reply every time, but asked "¿Cuál es la capital de Francia?" it writes the opening of a Wikipedia article about a town in Salamanca. That was the reason for the conversation-focused run below.
+All of them are near chance on knowledge: they write Spanish, they do not know things. The 15.8 M model recognises a fitting conversational reply every time, but asked "¿Cuál es la capital de Francia?" it writes the opening of a Wikipedia article about a town in Salamanca. That was the reason for the conversation-focused run below.
 
 ### Where training is now
 
@@ -423,12 +425,12 @@ This is **not** a model that improves itself without you. It is supervised learn
 
 ## The CLI: `gravity`
 
-Typing `gravity` opens the CLI straight away: the logo, the model's numbers and a `>` prompt. `gravity -p` opens it with no decoration (Raspberry, SSH), and `gravity ui` opens the window. If there is no terminal (a pipe, a script), it gives one reply and exits.
+Typing `gravity` opens a full-screen TUI ([`gravity/tui.py`](gravity/tui.py)): the little moon, the model's numbers, the effort level and a `❯` box to write in. The first time, it asks for a theme (dark, light, blue or your terminal's), warns that it can be wrong and asks you to trust the folder; shift+tab changes mode, `/esfuerzo` sets how much it says and `/tema` the look. It speaks English or Spanish ([`gravity/idioma.py`](gravity/idioma.py)). `gravity -t` is the classic line-by-line CLI, `gravity -p` opens it with no decoration (Raspberry, SSH), and `gravity ui --web` opens the browser window. If there is no terminal (a pipe, a script), it gives one reply and exits.
 
-The logo is a moon in space, drawn with coloured blocks in the terminal itself, next to who you are, how many parameters the model has, which weights it loaded and which backend it runs on.
+In the line CLI the logo is a moon in space, drawn with coloured blocks in the terminal itself, next to who you are, how many parameters the model has, which weights it loaded and which backend it runs on (this capture is from the previous 128-byte model):
 
 ```console
-$ gravity
+$ gravity -t
 ··    ··                  Gravity CLI 0.1.0
       ██████▓▓      ··    user@machine
     ██████████▓▓  ··      660.712 parámetros · 2 capas · ctx 128 · KDA + LatentMoE
@@ -502,9 +504,9 @@ soy una inteligencia artificial pequeña, de pesos abiertos y sin nube.
 
 **Ctrl-C clears the line; twice in a row ends the session.** Ctrl-D and `/salir` also exit. History is kept in `~/.gravity/historial` (`$GRAVITY_HOME` to move it). The session does not reload by itself: if you train from another terminal, reopen it to load the new weights.
 
-## The window: `gravity ui`
+## The window: `gravity ui --web`
 
-`gravity ui` serves the interface on `127.0.0.1:8765` and opens the browser: a chat window with the model inside, no Electron, no npm, nothing to install beyond NumPy.
+`gravity ui --web` serves the interface on `127.0.0.1:8765` and opens the browser: a chat window with the model inside, no Electron, no npm, nothing to install beyond NumPy.
 
 The window is one page ([`gravity/ui.py`](gravity/ui.py), HTML, CSS and JS embedded) with the chat, a mode selector that really changes behaviour, a technical header (parameters, `val_bpb`, backend) and the notices of what it does by itself. Its API is `GET /api/estado`, `GET /api/avisos` (due reminders), `POST /api/chat` and `POST /api/modo`, on `http.server`. By default it only listens on `127.0.0.1`.
 
@@ -609,12 +611,12 @@ Security, plainly: anyone can write to a bot, and Gravity learns from what it re
 The same file writes and converses. `--chat` does not change model: it changes the format, wrapping your message in the two markers it was trained with (`<usuario>` and `<gravity>`) and cutting the reply at the next marker.
 
 ```console
-$ gravity --chat "hola" --weights weights/gravity.npz
+$ gravity --chat "hola"
 <usuario> hola
-<gravity> hasta mañana. guardo lo aprendido en mis números.
+<gravity> hola. soy gravity, una ia pequeña y local. ¿qué necesitas?
 ```
 
-That reply is real. It gets the format and the tone right; it is not an assistant, and by the third sentence it is lost.
+That reply is real, and it is one of the pairs in `data/chat` almost word for word (0.025 bits/byte on that set): it gets greetings and the tone right, but it is not an assistant, and outside those pairs it gets lost quickly.
 
 ### How one model came to do both
 
@@ -766,7 +768,9 @@ gravity/               the package
   evolve.py            self-improvement with a verifier and an exam
   corregir.py          learning from one mistake
   recuerdos.py         memory of the user and «no lo sé»
-  repl.py, logo.py     the CLI
+  tui.py               the full-screen TUI
+  repl.py, logo.py     the line CLI
+  idioma.py            English or Spanish interface
   modos.py             auto / preguntar / plan / lectura / bypass
   autopiloto.py        learning and self-improvement without commands
   ui.py                the window, the phone and /api/voz
@@ -802,7 +806,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs them on Python 
 
 ## Limitations
 
-- **128 bytes of context** in the shipped model, about 25 words. It does not remember a long conversation by itself (the memory file does). The model in training uses 512.
+- **1,024 bytes of context**, about 200 words. It does not remember a long conversation by itself (the memory file does).
 - **No knowledge of the world.** Its corpus is a novel and some sentences of our own; 55 % on the choice exam, near chance.
 - **Generation is slow on small hardware in Python**: thousands of bytes per second for the shipped model on a laptop, and 7× slower for a 15.8 M model. A C or Rust inference loop is the fix.
 - **Training on the Pi itself is possible but slow.** Better to train on a computer or Colab and copy the `.npz`.
@@ -815,7 +819,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs them on Python 
 - [x] PyTorch trainer with chunked KDA, checked against NumPy
 - [x] Open datasets for conversation and reasoning, Spanish translation, and the choice exam
 - [ ] Conversation-focused 37 M model (training now), then a Spanish fine-tune; adopt only if it beats the shipped model on the exam
-- [ ] Raise the context to 1–4 kB with KDA: that is where its constant state pays off
+- [x] 1,024 bytes of context with no learned positions (NoPE): better on every prediction benchmark ([`scripts/bench_contexto.py`](scripts/bench_contexto.py))
+- [ ] Go to 4 kB of context: KDA's constant state makes it cost no extra RAM
 - [ ] Inference in C or Rust with int8 weights: 5–10× faster on the Pi, a quarter of the RAM
 - [ ] mHC (DeepSeek V4) with 8–12 layers: measure whether the Birkhoff constraint changes anything
 - [ ] `evolve` with a verifier that checks more than form (coherence with the question)

@@ -1,6 +1,14 @@
+"""Los tests de siempre comprueban los textos en español; los de inglés lo piden ellos."""
+
 import pytest
 
-from gravity import corregir, recuerdos, tareas
+from gravity import corregir, idioma, recuerdos, tareas
+
+
+@pytest.fixture(autouse=True)
+def en_espanol(monkeypatch):
+    monkeypatch.setattr(idioma, "ACTUAL", "es")
+    monkeypatch.setattr(idioma, "cargar", lambda: idioma.poner("es"))
 
 
 @pytest.fixture(autouse=True)

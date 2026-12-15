@@ -78,3 +78,17 @@ def test_decaimientos_por_sub_bloques_igual_que_por_pares(C, s):
     A, P = tt.decaimientos(kk, q, L, s)
     torch.testing.assert_close(A, A_ref, rtol=1e-10, atol=1e-12)
     torch.testing.assert_close(P, P_ref, rtol=1e-10, atol=1e-12)
+
+
+def test_sin_posiciones_no_entrena_wpe(tmp_path):
+    texto = tmp_path / "t.txt"
+    texto.write_text("hola mundo, esto es Gravity. " * 200, encoding="utf-8")
+    out = tmp_path / "m.npz"
+    tt.main(["--data", str(texto), "--out", str(out), "--steps", "5", "--batch", "2", "--ctx", "16",
+             "--d-model", "16", "--n-layer", "1", "--kda-heads", "2", "--kda-dim", "8",
+             "--moe-experts", "4", "--d-latent", "8", "--d-ff-expert", "8", "--d-ff-shared", "16",
+             "--eval-every", "5", "--log-every", "5", "--device", "cpu", "--nope"])
+    from gravity.io import load
+
+    params, cfg, _ = load(out)
+    assert cfg["nope"] and not params["wpe"].any()

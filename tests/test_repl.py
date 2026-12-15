@@ -201,3 +201,22 @@ def test_limpia_corta_las_marcas_enteras_y_a_medias():
 def test_salir_con_algo_detras_tambien_sale(tmp_path):
     sesion, _ = make_session(tmp_path)
     assert sesion.linea("/salir auto") == "salir"
+
+
+def test_recuerda_los_ultimos_turnos_que_caben(tmp_path):
+    sesion, _ = make_session(tmp_path, auto=False)
+    assert sesion._contexto() == ""
+    sesion.memoria = [("uno", "a"), ("dos", "b"), ("tres", "c")]
+    assert sesion._contexto() == ""        # ctx 32: no cabe ni un turno entero
+    sesion.cfg = dict(sesion.cfg, ctx=128)  # 64 bytes de sitio: los dos últimos
+    contexto = sesion._contexto()
+    assert "tres" in contexto and "dos" in contexto and "uno" not in contexto
+    assert contexto.startswith(repl.USER_MARK)
+    sesion.linea("/limpiar")
+    assert sesion.memoria == []
+
+
+def test_cada_respuesta_queda_en_la_memoria(tmp_path):
+    sesion, _ = make_session(tmp_path, auto=False, seed=0, max_tokens=8)
+    sesion.preguntar("hola")
+    assert sesion.memoria[0][0] == "hola"

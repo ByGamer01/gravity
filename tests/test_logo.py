@@ -8,7 +8,8 @@ def test_el_banner_lleva_los_datos_de_verdad():
     params, cfg, meta = load("weights/gravity.npz")
     texto = logo.banner("weights/gravity.npz", cfg, meta, "auto", "aprende sola", color=False)
     assert "Gravity CLI" in texto
-    assert "660.712 parámetros" in texto
+    miles = f"{sum(v.size for v in params.values()):,}".replace(",", ".")
+    assert f"{miles} parámetros" in texto
     assert "gravity.npz" in texto
     assert "backend=" in texto
     assert "Modo auto: aprende sola" in texto

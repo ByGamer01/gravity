@@ -25,6 +25,8 @@ import sys
 import threading
 from pathlib import Path
 
+from .idioma import t
+
 RAIZ = Path(__file__).resolve().parents[1]
 UMBRAL_BYTES = 1500  # el examen necesita ~1,5 kB para poder reservar su trozo
 PASOS_AUTO = 120
@@ -111,7 +113,8 @@ class Autopiloto:
                 self.plan_bytes += len(limpio)
                 if not self._plan_avisado:  # una vez, no en cada mensaje
                     self._plan_avisado = True
-                    self.avisar("en plan no aprendo; lo apunto y te digo cuánto sería (/modelo)")
+                    self.avisar(t("en plan no aprendo; lo apunto y te digo cuánto sería (/modelo)",
+                                  "in plan I don't learn; I keep count and tell you how much (/model)"))
             return
         with self._candado:
             self.material.extend(limpio.encode("utf-8") + b"\n\n")
@@ -132,20 +135,24 @@ class Autopiloto:
     def corregir(self, pregunta: str, mala: str, buena: str) -> None:
         """Un fallo apuntado en la sesión: la respuesta buena es lo que se aprende."""
         if not self.modo.corrige:
-            self.avisar("en modo lectura no apunto correcciones")
+            self.avisar(t("en modo lectura no apunto correcciones",
+                           "in read-only mode I don't note corrections"))
             return
         if self.modo.nombre == "plan":
-            self.avisar(f"apuntaría: «{pregunta}» → «{buena}» (en plan no se escribe)")
+            self.avisar(t(f"apuntaría: «{pregunta}» → «{buena}» (en plan no se escribe)",
+                           f"would note: “{pregunta}” → “{buena}” (plan writes nothing)"))
             return
         try:
             from .corregir import apuntar as apuntar_error
 
             apuntar_error(pregunta, mala, buena)
         except OSError as exc:  # sin permisos de escritura: no se cae la sesión
-            self.avisar(f"no he podido apuntar la corrección: {exc}")
+            self.avisar(t(f"no he podido apuntar la corrección: {exc}",
+                           f"couldn't note the correction: {exc}"))
             return
         self.correcciones += 1
-        self.avisar(f"apuntado el fallo: «{pregunta}» → «{buena}»")
+        self.avisar(t(f"apuntado el fallo: «{pregunta}» → «{buena}»",
+                       f"noted the mistake: “{pregunta}” → “{buena}”"))
 
     # ------------------------------------------------------------------ #
     # la pasada
@@ -173,40 +180,47 @@ class Autopiloto:
         replay = read_bytes(RAIZ / "data/mixto") or read_bytes(RAIZ / "data/seed") or b""
         sesion = self.sesion
         self.pasadas += 1
-        self.avisar("aprendiendo de lo que me has contado…")
+        self.avisar(t("aprendiendo de lo que me has contado…", "learning from what you told me…"))
         try:
             params, cfg, veredicto = aprender(
                 sesion.params, sesion.cfg, material, replay,
                 steps=self.pasos, lr=1e-4, ratio=0.2, tolerance=0.05,
             )
         except SystemExit:  # material insuficiente para examinarlo
-            self.avisar(f"aún no hay bastante: llevo {len(material)/1024:.1f} kB y el examen pide ~2")
+            self.avisar(t(f"aún no hay bastante: llevo {len(material)/1024:.1f} kB y el examen pide ~2",
+                           f"not enough yet: {len(material)/1024:.1f} kB so far, the test needs ~2"))
             return
         except Exception as exc:  # noqa: BLE001 — una pasada fallida no mata la sesión
-            self.avisar(f"la pasada ha fallado: {exc}")
+            self.avisar(t(f"la pasada ha fallado: {exc}", f"the learning pass failed: {exc}"))
             return
 
         antes = veredicto["before"]["new_bpb"]
         despues = veredicto["after"]["new_bpb"]
         repaso = veredicto["after"]["replay_bpb"] - veredicto["before"]["replay_bpb"]
         if not veredicto["accepted"]:
-            self.avisar(f"aprendido y descartado: el repaso empeoraba ({repaso:+.3f} bpb)")
+            self.avisar(t(f"aprendido y descartado: el repaso empeoraba ({repaso:+.3f} bpb)",
+                           f"learned and discarded: it was forgetting ({repaso:+.3f} bpb)"))
             return
         sesion.params, sesion.cfg = params, cfg
         if not self.modo.guarda:
-            self.avisar(f"aprendido en memoria ({antes:.3f} → {despues:.3f} bpb); "
-                        f"en modo {self.modo.nombre} no se escribe el checkpoint")
+            self.avisar(t(f"aprendido en memoria ({antes:.3f} → {despues:.3f} bpb); "
+                          f"en modo {self.modo.etiqueta} no se escribe el checkpoint",
+                          f"learned in memory ({antes:.3f} → {despues:.3f} bpb); "
+                          f"{self.modo.etiqueta} mode doesn't write the checkpoint"))
             return
         if self.modo.pregunta and not self.confirmar(
-                f"aprendido ({antes:.3f} → {despues:.3f} bpb). ¿Lo guardo?"):
-            self.avisar("no guardado: sigue solo en esta sesión")
+                t(f"aprendido ({antes:.3f} → {despues:.3f} bpb). ¿Lo guardo?",
+                  f"learned ({antes:.3f} → {despues:.3f} bpb). Save it?")):
+            self.avisar(t("no guardado: sigue solo en esta sesión", "not saved: it stays in this session only"))
             return
         try:
             save(sesion.weights, params, cfg, meta=sesion.meta)
         except OSError as exc:
-            self.avisar(f"aceptado, pero no he podido guardarlo: {exc}")
+            self.avisar(t(f"aceptado, pero no he podido guardarlo: {exc}",
+                           f"accepted, but couldn't save it: {exc}"))
             return
-        self.avisar(f"aprendido: {antes:.3f} → {despues:.3f} bpb (repaso {repaso:+.3f})")
+        self.avisar(t(f"aprendido: {antes:.3f} → {despues:.3f} bpb (repaso {repaso:+.3f})",
+                       f"learned: {antes:.3f} → {despues:.3f} bpb (review {repaso:+.3f})"))
 
     # ------------------------------------------------------------------ #
     # cerrar
@@ -219,7 +233,8 @@ class Autopiloto:
         if self.turnos < max(1, self.modo.turnos_evolve):
             return
         if self.modo.pregunta and not self.confirmar(
-                f"¿Dejo una ronda de automejora lanzada en segundo plano? ({self.turnos} turnos)"):
+                t(f"¿Dejo una ronda de automejora lanzada en segundo plano? ({self.turnos} turnos)",
+                  f"Start a self-improvement round in the background? ({self.turnos} turns)")):
             return
         if os.environ.get("GRAVITY_AUTO_EVOLVE", "1") == "0":
             return
@@ -241,5 +256,7 @@ class Autopiloto:
                     start_new_session=True,
                 )
         except OSError as exc:
-            return f"no he podido lanzar la automejora: {exc}"
-        return "automejora lanzada en segundo plano; la próxima sesión abre con lo que se acepte"
+            return t(f"no he podido lanzar la automejora: {exc}",
+                     f"couldn't start self-improvement: {exc}")
+        return t("automejora lanzada en segundo plano; la próxima sesión abre con lo que se acepte",
+                 "self-improvement started in the background; next session opens with what passes")

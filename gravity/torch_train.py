@@ -264,6 +264,8 @@ def train(args):
         cfg = build_cfg(args)
         params = M.init_params(cfg, seed=args.seed)
     p = a_torch(params, dev)
+    if cfg.get("nope"):
+        p["wpe"].requires_grad_(False)  # NoPE: las posiciones se quedan a cero, el orden lo da KDA
     entrenables = [v for v in p.values() if v.requires_grad]
     opt = torch.optim.AdamW(
         [{"params": [v for v in entrenables if v.ndim == 2], "weight_decay": args.weight_decay},
