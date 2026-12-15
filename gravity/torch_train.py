@@ -230,11 +230,11 @@ def dispositivo(nombre=None):
 
 
 @torch.no_grad()
-def evaluar(p, cfg, corpus, dev, batch=8, iters=6, bf16=False, chunk=16):
+def evaluar(p, cfg, corpus, dev, batch=8, iters=6, mixta=None, chunk=16):
     losses = []
     for i in range(iters):
         x, y = corpus.val_batch(batch, cfg["ctx"], offset_tokens=i * cfg["ctx"] * batch)
-        with torch.autocast(dev.type, torch.bfloat16, enabled=bf16):
+        with torch.autocast(dev.type, mixta or torch.float32, enabled=mixta is not None):
             loss, _, _ = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev), chunk)
         losses.append(float(loss))
     return float(np.mean(losses))
@@ -242,7 +242,9 @@ def evaluar(p, cfg, corpus, dev, batch=8, iters=6, bf16=False, chunk=16):
 
 def train(args):
     dev = dispositivo(args.device)
-    bf16 = args.bf16 and dev.type == "cuda"
+    # bf16 en A100/H100; fp16 en T4 (sin bf16), con escalado para que no se anulen gradientes
+    mixta = (torch.bfloat16 if args.bf16 else torch.float16 if args.fp16 else None) if dev.type == "cuda" else None
+    escala = torch.amp.GradScaler("cuda", enabled=mixta is torch.float16)
     if dev.type == "cuda":
         torch.backends.cuda.matmul.allow_tf32 = True  # float32 con núcleos tensoriales
     if args.compile:
@@ -287,13 +289,15 @@ def train(args):
         for g in opt.param_groups:
             g["lr"] = lr
         x, y = corpus.batch(rng, args.batch, cfg["ctx"])
-        with torch.autocast(dev.type, torch.bfloat16, enabled=bf16):
+        with torch.autocast(dev.type, mixta or torch.float32, enabled=mixta is not None):
             loss, _, cargas = forward(p, cfg, torch.as_tensor(x, device=dev), torch.as_tensor(y, device=dev),
                                       args.chunk)
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        escala.scale(loss).backward()
+        escala.unscale_(opt)
         gnorm = float(torch.nn.utils.clip_grad_norm_(entrenables, args.clip))
-        opt.step()
+        escala.step(opt)
+        escala.update()
         equilibrar(p, cfg, cargas)
         running.append(loss.item())
         seen += x.size
@@ -306,7 +310,7 @@ def train(args):
             log.write(json.dumps({"step": step, "loss": avg, "lr": lr, "grad_norm": gnorm}) + "\n")
             log.flush()
         if step % args.eval_every == 0 or step == args.steps:
-            val = evaluar(p, cfg, corpus, dev, bf16=bf16, chunk=args.chunk)
+            val = evaluar(p, cfg, corpus, dev, mixta=mixta, chunk=args.chunk)
             print(f"  val loss {val:.3f} | {bits_per_byte(val):.3f} bits/byte", flush=True)
             log.write(json.dumps({"step": step, "val_loss": val, "val_bpb": bits_per_byte(val)}) + "\n")
             log.flush()
@@ -318,7 +322,7 @@ def train(args):
             break
 
     if not math.isfinite(best):
-        best = evaluar(p, cfg, corpus, dev, bf16=bf16, chunk=args.chunk)
+        best = evaluar(p, cfg, corpus, dev, mixta=mixta, chunk=args.chunk)
         guardar(best, step, seen)
     log.close()
     print(f"saved {out} | best val {best:.3f} | {bits_per_byte(best):.3f} bits/byte | "
@@ -332,6 +336,8 @@ def main(argv=None):
     ap.add_argument("--chunk", type=int, default=64, help="tokens por bloque de KDA")
     ap.add_argument("--compile", action="store_true",
                     help="torch.compile de KDA: fusiona los decaimientos sin guardarlos (3x en A100)")
+    ap.add_argument("--fp16", action="store_true",
+                    help="como --bf16 pero en float16 con escalado de pérdida (T4 y GPUs sin bf16)")
     ap.add_argument("--bf16", action="store_true",
                     help="MoE y proyecciones en bfloat16 (solo CUDA); KDA sigue en float32")
     train(ap.parse_args(argv))
