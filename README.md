@@ -1,130 +1,128 @@
 # Gravity
 
-**Una IA local diminuta.** 660.712 parámetros, **590 kB** de pesos, **41 MB de RAM**, cero dependencias más allá de NumPy, corriendo en un portátil, un Linux viejo o una Raspberry Pi. **Un solo modelo**: la atención es KDA y el MLP es un MoE latente con SiTU-GLU, el bloque de Kimi K3.
+**A tiny local AI.** About 644 k trained parameters, **588 kB** of weights, **45 MB of RAM**, **1,024 bytes of context**, no dependency beyond NumPy, running on a laptop, an old Linux box or a Raspberry Pi. **One model**: the attention is KDA and the MLP is a latent MoE with SiTU-GLU, the Kimi K3 block, with no learned positions (the recurrence gives the order) and DeepSeek V3's auxiliary-loss-free expert balancing.
 
-Sin PyTorch, sin CUDA, sin tokenizer, sin nube. El fichero que genera el texto son 300 líneas de NumPy con la forward y la backward escritas a mano.
+No PyTorch, no CUDA, no tokenizer, no cloud to run it. The code that writes the text is plain NumPy with the forward and backward passes written by hand. (PyTorch is optional, and only for training faster on a GPU; see [Training with PyTorch](#training-with-pytorch-faster-on-a-gpu).)
 
-**Autores:** [Shacortes](https://github.com/Shacortes) y [ByGamer01](https://github.com/ByGamer01) · **Licencia:** MIT (código y pesos) · **Pesos abiertos:** [`weights/gravity.npz`](weights/) — un único fichero, 590 kB, sin variantes: escribe y conversa con el mismo modelo
+**Authors:** [Shacortes](https://github.com/Shacortes) and [ByGamer01](https://github.com/ByGamer01) · **License:** MIT (code and weights) · **Open weights:** [`weights/gravity.npz`](weights/), a single 588 kB file that both writes and converses
 
 ```console
 $ python3 -m pip install numpy
 $ python3 -m gravity "En un lugar de la Mancha" --seed 42
-En un lugar de la Mancha, y aun continuar por vuestra merced la historia, el mostrano
-en la armar a juribir a que debe de estar por atención, sin el caballero
-verano: me llamo la dio con numpy: pip destos libros que se pres
+En un lugar de la Mancha, y aun a los del rostro, que pudiera en su
+rostro alguno, con todo esto, a lo que el que dicen palos dos ha sido
+contenido a la mar, sangre luego en su lado, y te hasta entradas. Y,
+diciendo con prim
 ```
 
-Esa es la salida literal del modelo que va en `weights/` (temperatura 0,8, `--seed 42`): español con la sintaxis del Quijote, frases que se sostienen de una en una y una idea que se pierde a las tres líneas. Es exactamente lo que hay en 660.712 parámetros, sin adornos.
+That is the literal output of the model in `weights/` (temperature 0.8, `--seed 42`). Gravity speaks Spanish: the syntax of *Don Quijote*, sentences that hold up one at a time, and an idea that gets lost by the third line. That is exactly what fits in ~644 k parameters, nothing dressed up.
 
 ---
 
-## Por qué existe
+## Why it exists
 
-Los modelos de lenguaje se han vuelto enormes, y con ellos la idea de que "IA local" significa *casi* local: 4 GB de pesos, GPU, veinte minutos de descarga. Gravity va al otro extremo a propósito:
+Language models have become huge, and with them the idea that "local AI" means *almost* local: 4 GB of weights, a GPU, a twenty-minute download. Gravity goes to the other extreme on purpose:
 
-- **Cabe en una Raspberry Pi Zero** y no necesita internet para nada.
-- **Se puede entrenar desde cero en media hora** en un portátil normal, en CPU.
-- **Se puede leer entero** en una tarde. No hay magia escondida en una librería.
-- **Aprende texto nuevo** en el dispositivo, con un freno que impide que se estropee, y deja registro de cada intento.
+- **It fits on a Raspberry Pi Zero** and never needs the internet.
+- **It can be trained from scratch in half an hour** on an ordinary laptop CPU.
+- **It can be read end to end** in an afternoon. No magic hidden in a library.
+- **It learns new text** on the device, with a brake that stops it from breaking itself, and logs every attempt.
 
-Es un juguete educativo serio: reproducible, medido y honesto sobre lo que no sabe hacer.
+The goal is a device in the spirit of [Troko](https://trokotec.com/troko/): a small desk companion that runs on a Raspberry Pi with 1–5 GB of RAM, which you can also talk to from your phone and use to automate things. It is a serious educational toy: reproducible, measured, and honest about what it cannot do.
 
-## Qué es y qué no es
+## What it is and what it is not
 
-| Es | No es |
+| It is | It is not |
 |---|---|
-| Un modelo de lenguaje de 0,6 M de parámetros entrenado con 46 M de tokens de español | Un asistente que responde preguntas |
-| Un experimento reproducible de punta a punta (~30 min de CPU) | Un sustituto de ChatGPT |
-| Una implementación didáctica de un Transformer (atención, LayerNorm, AdamW) | Un producto |
-| Un bucle de aprendizaje continuo con evaluación antes/después | Un modelo que "se mejora solo" sin supervisión |
+| A ~0.65 M-parameter language model trained on Spanish text and dialogue | An assistant that knows facts |
+| A reproducible experiment from end to end (~30 min of CPU) | A ChatGPT replacement |
+| A readable implementation of a modern block (KDA, latent MoE, RMSNorm, AdamW) | A product |
+| A continual-learning loop with a before/after exam | A model that "improves itself" with no checks |
 
-Sabe escribir español con la voz del Quijote y de las frases con las que lo entrenamos. **No sabe hechos**: si le preguntas quién descubrió América, improvisará algo con la misma seguridad con la que describe un molino. Eso es exactamente lo que cabe en 644.224 parámetros, ni más ni menos.
+It writes Spanish in the voice of *Don Quijote* and of the sentences we trained it on. **It does not know facts**: ask who discovered America and it will improvise with the same confidence it uses to describe a windmill. The [choice exam](#the-choice-exam-does-it-know-or-only-write-nicely) puts a number on that: 65 % where chance is 50 %, and only 50 % on knowledge questions.
 
-## Cómo funciona
+## How it works
 
-Tokenizar por bytes es la decisión que hace todo lo demás posible: **256 símbolos, sin fichero de vocabulario, sin OOV, sin normalización Unicode**. Cualquier idioma, cualquier emoji, cualquier fichero de texto se convierte en bytes y el modelo los predice uno detrás de otro.
+Tokenizing by bytes is the decision that makes everything else possible: **256 symbols, no vocabulary file, no out-of-vocabulary words, no Unicode normalisation**. Any language, any emoji, any text file becomes bytes, and the model predicts them one after another.
 
 ```
-bytes → wte[idx] + wpe[pos]
-      → [ LayerNorm → atención causal → +residual
-          LayerNorm → MLP (GELU) → +residual ] × 3
-      → LayerNorm → logits = h · wteᵀ        (cabeza atada a los embeddings)
+bytes → wte[idx]                     (no learned positions: KDA's recurrence gives the order)
+      → [ RMSNorm → KDA (delta-rule linear attention) → +residual
+          RMSNorm → latent MoE with SiTU-GLU          → +residual ] × 2
+      → RMSNorm → logits = h · wteᵀ        (head tied to the embeddings)
 ```
 
-| Hiperparámetro | Valor |
+| Hyperparameter | Value |
 |---|---|
-| Vocabulario | 256 (bytes) |
-| Contexto | 128 bytes |
-| `d_model` / `d_ff` | 128 / 512 |
-| Capas / cabezas | 3 / 4 |
-| Parámetros | **644.224** |
+| Vocabulary | 256 (bytes) |
+| Context | 1,024 bytes, no learned positions (NoPE) |
+| `d_model` | 128 |
+| Layers | 2 |
+| KDA | 4 heads × 32 |
+| MoE | 8 experts, top-2, latent 48, shared expert 256 |
+| Parameters | **775,400** stored, of which 131,072 are the all-zero position table: **644,328** trained |
 
-La implementación completa está en [`gravity/model.py`](gravity/model.py): forward, backward a mano y muestreo. [`gravity/optim.py`](gravity/optim.py) es AdamW con decaimiento desacoplado y recorte global de gradiente. Nada más.
+The NumPy implementation is [`gravity/model.py`](gravity/model.py) (embeddings, loss, sampling) and [`gravity/k3.py`](gravity/k3.py) (KDA, latent MoE, SiTU-GLU, forward and backward by hand). [`gravity/optim.py`](gravity/optim.py) is AdamW with decoupled weight decay and global gradient clipping. Each piece is explained in [Gravity with the Kimi K3 architecture](#gravity-with-the-kimi-k3-architecture-piece-by-piece).
 
-Con `--arch k3` el bloque entero cambia: **KDA** en vez de atención con softmax, **RMSNorm sin sesgo**, y **MoE latente con SiTU-GLU** en vez del MLP GELU. Está implementado y medido en [Gravity con la arquitectura de Kimi K3](#gravity-con-la-arquitectura-de-kimi-k3-pieza-a-pieza).
+Weights are stored as **int8 with one scale per tensor** ([`gravity/io.py`](gravity/io.py)): 0.83 bytes per parameter instead of 4, for a quality loss below 0.01 bits/byte.
 
-Los pesos se guardan **int8 con una escala por tensor** (`gravity/io.py`): 0,83 bytes por parámetro en vez de 4, y la pérdida en calidad es inferior a 0,01 bits/byte.
+## Measured numbers
 
-## Números medidos
-
-| Medida | Valor (MacBook Pro, CPU, NumPy) |
+| Measure | Value |
 |---|---|
-| Parámetros | **660.712** |
-| Checkpoint en disco | **590 kB** (int8 + una escala por tensor) |
-| RAM de pico en inferencia | **41 MB** |
-| Velocidad escribiendo | **≈ 1.190 bytes/s** con el estado recurrente (antes 106–700: ver abajo) |
-| Validación, corpus + diálogo | **1,832 bits/byte** en el conjunto mezclado |
-| Validación, solo Quijote | **1,860 bits/byte** |
-| Validación, solo diálogo | **0,213 bits/byte** |
-| Carga del checkpoint | 0,03 s |
+| Parameters | **644,328** trained (775,400 stored) |
+| Checkpoint on disk | **588 kB** (int8 + one scale per tensor) |
+| Peak RAM while writing | **45 MB** |
+| Writing speed | **≈ 1,800 bytes/s** (Apple M-series, `gravity bench`, 300 bytes) |
+| Held-out validation (end of the *Quijote*) | **1.668 bits/byte** (previous 128-byte model: 1.832) |
+| Dialogue it was trained on (`data/chat`) | 0.025 bits/byte |
+| Choice exam | **65 %** (chance: 50 %; previous model: 55 %) |
+| Checkpoint load | 0.03 s |
 
-Cifras reales de `make bench` y `make eval`, no estimaciones. En una Raspberry Pi el mismo `make bench` te dará las tuyas: espera entre 10 y 30 veces menos velocidad que aquí y la misma RAM, porque el modelo no cambia, solo el procesador.
+These come from `make bench`, `make eval` and `scripts/examen.py`, not estimates. On a Raspberry Pi the same `make bench` gives you your own numbers: expect the same RAM and a few times less speed, because the model does not change, only the processor. Speed barely changes between 1 and 8 cores: with matrices this small, the time goes to Python moving them around, so single-core speed is what counts.
 
-Todo está en [`gravity/bench.py`](gravity/bench.py) y [`gravity/eval.py`](gravity/eval.py); se reproduce con `make bench` y `make eval`.
+## How big Gravity can get
 
-## Cuánto puede crecer Gravity
+Two things that get confused:
 
-Dos cosas que se confunden y no son lo mismo:
+- **More data does not make the model bigger.** Size is set by `d_model`, `n_layer` and the expert widths; the corpus does not touch those numbers. More text improves what the model knows at that size, not its size.
+- **The file is not the RAM.** `weights/gravity.npz` is int8, but loading dequantizes it to float32: **4 bytes per parameter** in memory. Underneath there is a fixed floor of ~27 MB for Python + NumPy, paid once.
 
-- **Más datos no hacen más grande el modelo.** El tamaño lo fijan `d_model`, `n_layer` y el ancho del MLP; el corpus no toca esos números. Meter 30 MB de texto en 644.224 parámetros deja 644.224 parámetros: mejora lo que sabe con ese tamaño (hasta que deja de memorizar), no su tamaño.
-- **El fichero no es la RAM.** `weights/gravity.npz` ocupa 519 kB porque está en int8, pero al cargar se desquantiza a float32: **4 bytes por parámetro** en memoria. Y debajo hay un suelo fijo de ~27 MB por Python + NumPy, que se paga una vez y no crece con el modelo.
+Measured with [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) and `gravity bench` on a MacBook. RAM does not depend on how busy the machine is; speed does.
 
-Medido con [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) en el MacBook. Cada caso va en un proceso que **solo carga y escribe**, como haría una Raspberry; la RAM no depende de la carga de la máquina, la velocidad sí, así que va en «veces más lento que el de hoy»:
-
-| Tamaño | Parámetros | Fichero (int8) | RAM de pico | Velocidad |
+| Size | Parameters | File (int8) | Peak RAM | Writing speed |
 |---|---|---|---|---|
-| Python + NumPy, sin modelo | — | — | **27 MB** | — |
-| el de hoy | 644.224 | 519 kB | **47 MB** | 1× |
-| | 4.837.376 | 4,1 MB | 92 MB | 5× más lento |
-| | 7.521.280 | 6,3 MB | 125 MB | 6× |
-| | 14.343.936 | 11,9 MB | 176 MB | 10× |
-| | 31.721.472 | 26,3 MB | 345 MB | 18× |
-| | 48.087.936 | 39,9 MB | 496 MB | 31× |
+| Python + NumPy, no model | — | — | **27 MB** | — |
+| the shipped model | 644,328 | 588 kB | **45 MB** | 1,800 B/s |
+| | 7.5 M | 6.3 MB | 125 MB | ~6× slower |
+| | 15.8 M | 13.5 MB | **187 MB** | **636 B/s** |
+| | 31.7 M | 26.3 MB | 345 MB | ~18× slower |
+| | 48 M | 40 MB | 496 MB | ~31× slower |
+| | 125 M (estimated) | 125 MB | ~550 MB | — |
 
-Qué significa para una Raspberry con 1–2 GB, partiendo de que el modelo de hoy hace ~2.600 B/s en el MacBook en reposo (unos 600 en una Pi 4):
+What that means for the target device, **a Raspberry Pi with 2 GB**:
 
-- **Hasta ~12 M de parámetros** (176 MB) va cómodo: unas diez veces más lento que hoy, o sea 60–80 B/s en una Pi 4: una frase corta en 2–3 segundos.
-- **30 M** (345 MB) cabe en 1 GB, pero son 18 veces más lento: ~30 B/s en la Pi, una frase en 5–7 segundos. Se puede, se nota.
-- **50 M** (496 MB) entra en 2 GB y sobra RAM; 31 veces más lento, ~20 B/s en la Pi y una frase en 10 segundos. Aquí el límite ya no es la memoria, es el procesador.
-- **Menos de 27 MB de RAM no es posible con esta implementación**: ese es el suelo de Python + NumPy, no de Gravity. Para bajar de ahí habría que reescribir la inferencia en C, y entonces el modelo de 644 k sí cabría en unos pocos MB.
+- **RAM is not the limit.** Leaving ~800 MB for the OS, Vosk (50–300 MB) and the window server, ~1.2 GB remains for the model: up to ~250 M parameters in float32, and 125 M (~550 MB) with room to spare. An inference engine in C or Rust that kept the weights in int8 would fit four times more.
+- **Speed is the limit on the device.** In Gravity a token is a byte, so 2,000 tokens/s is ~400 words per second. A person reads ~5 words per second and a speech synthesizer says ~15 bytes per second, so 100–200 B/s is plenty for a voice assistant. Writing the inference loop in C or Rust (like llama.cpp) would remove the Python overhead and is expected to give 5–10×.
+- **Training compute is the limit on quality.** Bigger only helps if the model sees enough text; see [Training](#train-your-own-gravity).
+- **Below 27 MB of RAM is not possible with this implementation**: that is the Python + NumPy floor, not Gravity's.
 
-La conclusión práctica: con 1–2 GB de Raspberry la RAM sobra; el presupuesto lo pone la **velocidad**, y el sitio donde está el salto de calidad es el corpus, no las capas. Por eso el plan es 3–12 M de parámetros con decenas de MB de texto, y el 0,6 M de hoy se queda como la versión que corre en cualquier sitio.
-## Acordarse de ti al momento
+## Remembering you straight away
 
-Aprender en los pesos es lento y el examen puede rechazarlo; un asistente personal tiene que acordarse ya. Antes de llamar al modelo, Gravity mira su memoria (`gravity/recuerdos.py`, en `~/.gravity/recuerdos.json`, solo en tu máquina):
+Learning in the weights is slow and the exam may reject it; a personal assistant has to remember now. Before calling the model, Gravity checks its memory (`gravity/recuerdos.py`, in `~/.gravity/recuerdos.json`, only on your machine). The commands are in Spanish, like the model:
 
 ```
-> me llamo David                → encantado, David. me acuerdo.
+> me llamo Lucía                → encantado, Lucía. me acuerdo.
 > mi color favorito es el azul  → apuntado: tu color favorito es el azul.
 > recuerda que Toby es mi perro → apuntado: Toby es mi perro.
 > ¿qué sabes de mí?             → esto sé de ti: …
-> ¿quién escribió el Quijote?   → (lo que diga el modelo)
+> ¿quién escribió el Quijote?   → (whatever the model says)
 > no, fue Cervantes             → entendido: «fue Cervantes». la próxima vez lo diré así.
 > quien escribio el quijote     → fue Cervantes
 > olvida lo que sabes de mí
 ```
 
-Y cuando no sabe algo, lo dice:
+And when it does not know something, it says so:
 
 ```
 > ¿quién ganó el mundial de 1982?
@@ -135,113 +133,105 @@ gracias, me lo guardo: «Italia». la próxima vez te lo digo.
 Italia
 ```
 
-Para decidir si sabe, Gravity genera la respuesta sin enseñarla y mide cuánto le ayuda la pregunta (bits/byte de la respuesta sin la pregunta menos con ella). Si apenas le ayuda (menos de 0,3), es relleno que diría igual a cualquier cosa, y dice «no lo sé». Todo lo que aprende así se escribe también en `~/.gravity/MEMORY.md`, legible a simple vista.
+To decide whether it knows, Gravity writes the answer without showing it and measures how much the question helps (bits/byte of the answer without the question minus with it). If the question barely helps (below 0.3), the answer is filler it would say to anything, and it answers «no lo sé» ("I don't know"). Everything it learns this way is also written to `~/.gravity/MEMORY.md`, readable at a glance.
 
-La corrección también entra en el material del autopiloto, así que con el tiempo pasa a los pesos. Funciona igual en la terminal, en la ventana del móvil y en Telegram.
+The correction also goes into the autopilot's material, so over time it reaches the weights. It works the same in the terminal, in the phone window and on Telegram.
 
-## Aprender de sus errores, uno por uno
+## Learning from its mistakes, one by one
 
 ```bash
 python -m gravity corregir "¿quién eres?" \
     --mal "soy un caballero andante" --bien "soy Gravity, un modelo local"
 ```
 
-Eso apunta el fallo en `weights/errores.jsonl` (pregunta, respuesta mala, respuesta buena) y escribe la corrección como un par de conversación en `data/chat/correcciones.txt`, que es texto de entrenamiento como cualquier otro. Con `--aplicar` la entrena en el momento, con el mismo examen de siempre.
+That records the mistake in `weights/errores.jsonl` (question, wrong answer, right answer) and writes the correction as a dialogue pair in `data/chat/correcciones.txt`, which is training text like any other. With `--aplicar` it is trained on the spot, behind the same exam as always.
 
-Con `--solo-ultima-capa` solo se mueve la última capa. En el modelo publicado es lo único que hace cambiar la respuesta («¿para qué sirve Troko?» → «Troko es un robot de escritorio…»), pero ese cambio cuesta 0,06–0,08 bits/byte de repaso y el freno (0,05) lo rechaza: con 0,66 M parámetros, meter un hecho suelto en los pesos siempre hace olvidar algo. Para lo inmediato está la memoria de arriba.
+With `--solo-ultima-capa` only the last layer moves. On the shipped model that is the only thing that changes the answer («¿para qué sirve Troko?» → «Troko es un robot de escritorio…»), but it costs 0.06–0.08 bits/byte of replay and the brake (0.05) rejects it: with 0.66 M parameters, putting a single fact into the weights always makes it forget something. That is what the memory above is for.
 
-Dos decisiones que no son de estilo:
+Two decisions that are not about style:
 
-- **No se entrena con la respuesta mala.** Entrenar con lo que estuvo mal enseña a repetirlo; lo que se aprende es la corrección. El error se guarda para poder leerlo y contarlo, no para el gradiente.
-- **Una corrección sola casi nunca pasa el examen** a este tamaño, y el reparto del buffer importa tanto como el paso. Con 3,9 kB de material nuevo (la corrección incluida), repaso de `data/mixto`, 200 pasos a `lr 1·10⁻⁴` y tolerancia 0,05:
+- **It never trains on the wrong answer.** Training on what was wrong teaches it to repeat it; what gets learned is the correction. The mistake is kept so it can be read and counted, not for the gradient.
+- **A single correction rarely passes the exam** at this size, and the buffer mix matters as much as the step. With 3.9 kB of new material (correction included), replay from `data/mixto`, 200 steps at `lr 1·10⁻⁴` and a tolerance of 0.05:
 
-| material nuevo en el buffer | lo nuevo | repaso | veredicto |
+| new material in the buffer | new text | replay | verdict |
 |---|---|---|---|
-| mitad (`--ratio 0.5`) | 2,021 → 1,939 bpb | +0,086 | **rechazado** |
-| un cuarto (`--ratio 0.25`) | 2,021 → 1,926 bpb | +0,050 | aceptado, al límite |
-| un quinto (por defecto) | 2,291 → 2,189 bpb | +0,039 | **aceptado, con margen** |
+| half (`--ratio 0.5`) | 2.021 → 1.939 bpb | +0.086 | **rejected** |
+| a quarter (`--ratio 0.25`) | 2.021 → 1.926 bpb | +0.050 | accepted, at the limit |
+| a fifth (default) | 2.291 → 2.189 bpb | +0.039 | **accepted, with margin** |
 
-Por eso `learn` y `corregir --aplicar` van con `lr 1·10⁻⁴`, 200 pasos y un quinto de material nuevo: con la mitad, 4 kB de texto ya estropean el repaso.
+That is why `learn` and `corregir --aplicar` use `lr 1·10⁻⁴`, 200 steps and a fifth of new material. `learn` reads `data/chat/correcciones.txt` by default (`--correcciones` for another path), so corrections are learned without passing them by hand.
 
-- **No hay que pasarlas a mano.** `learn` lee `data/chat/correcciones.txt` por defecto (`--correcciones` para otra ruta) y las añade como material nuevo, mezcladas con el corpus. Antes se guardaban en ese fichero y no se aprendían nunca.
+What is learned shows in the form, not in the wisdom. After `gravity corregir "quien eres" --bien "soy Gravity, un modelo pequeno que vive en tu ordenador"` and one pass of `learn`, the base model answered that question with `seiscientos cuarenta y cuatro mil` and the trained one with `soy gravity, un modelo de lenguaje diminuto…` (2.347 → 2.308 bits/byte on the pair itself). It still does not generalise, but it stops answering with the *Quijote*.
 
-Lo que se aprende se nota en la forma, no en la sabiduría. Con `gravity corregir "quien eres" --bien "soy Gravity, un modelo pequeno que vive en tu ordenador"` y una pasada de `learn`, el modelo base contestaba `seiscientos cuarenta y cuatro mil` a esa pregunta y el aprendido contesta `soy gravity, un modelo de lenguaje diminuto…` (medido: 2,347 → 2,308 bits/byte en el propio par). Sigue sin generalizar —son 660 k parámetros y una frase—, pero deja de responder con el Quijote.
+A real bug that came out of this and is fixed: `learn` used to train **in place**, so a rejected round left the weights touched in memory, and the server kept serving them even though they were not saved. It now copies before training, pinned by `test_learning_never_mutates_the_weights_it_was_given`.
 
-Y un fallo de verdad que salió de aquí y ya está arreglado: `learn`/`aprender` entrenaba **en el sitio**, así que una ronda rechazada dejaba los pesos tocados en memoria —y el servicio seguía sirviéndolos— aunque no se guardaran. Ahora copia antes de entrenar, y hay un test que lo fija (`test_learning_never_mutates_the_weights_it_was_given`).
+## Learning from what you give it, and serving other AIs
 
-## Que aprenda de lo que le des, y que sirva a otras IAs
-
-Esto es lo que hace a Gravity un modelo **tuyo** y no un fichero de pesos: aprende en tu máquina, con tu texto y tu código, y se deja usar por otros programas.
-
-### Aprende solo, de una carpeta
+### Learning by itself, from a folder
 
 ```bash
 python -m gravity serve --aprender --vigilar ~/mis-notas --out weights/gravity.npz
 ```
 
-Cada `--cada` segundos mira esa carpeta y aprende los ficheros nuevos (`.txt`, `.md`, `.dart`, `.py`, `.ts`, `.js`, `.json`, `.csv`, de más de 2 kB). Lo que escribe y lo que aprende va al mismo registro que el resto: `weights/learn-log.jsonl`.
+Every `--cada` seconds it looks at that folder and learns new files (`.txt`, `.md`, `.dart`, `.py`, `.ts`, `.js`, `.json`, `.csv`, over 2 kB). Everything goes to the same log: `weights/learn-log.jsonl`.
 
-Y aquí está el detalle que importa: **aprende con freno, no a lo loco**. Cada fichero se parte en material y examen; si tras entrenar no sabe más del material nuevo, o si el texto viejo empeora más de 0,05 bits/byte, **los pesos no se tocan** y queda escrito el motivo. Un fichero raro no puede estropear el modelo. Medido en la prueba de arriba: 2,330 → 2,089 bits/byte en lo nuevo, y el repaso de lo viejo también mejoró.
+**It learns with a brake.** Each file is split into material and exam; if after training it does not know the new material better, or the old text gets worse by more than 0.05 bits/byte, **the weights are not touched** and the reason is logged. Measured: 2.330 → 2.089 bits/byte on the new text, and the replay of the old text also improved.
 
-Ojo con la RAM al aprender: generar el modelo de 0,6 M son **45 MB**, pero aprender sube a **~200 MB** de pico (AdamW guarda dos copias del gradiente). Sigue siendo poco, pero no es lo mismo que inferir, y en una Pi conviene aprender de noche o en tandas cortas.
+Mind the RAM while learning: writing with the 0.66 M model takes **45 MB**, learning peaks at **~200 MB** (AdamW keeps two copies of the gradient). On a Pi, learn at night or in short batches.
 
-### Que otra IA lo use
+### Letting another AI use it
 
-`python -m gravity serve` levanta un HTTP en `127.0.0.1:8000` con la biblioteca estándar, sin Flask ni nada que instalar:
+`python -m gravity serve` starts an HTTP server on `127.0.0.1:8000` with the standard library only:
 
 ```console
 $ curl -s localhost:8000/health
-{"ok": true, "model": "gravity", "arch": "gpt", "params": 644224, "ram_mb": 45.9, "can_learn": true}
+{"ok": true, "model": "gravity", "arch": "k3", "params": 660712, "ram_mb": 45.9, "can_learn": true}
 
 $ curl -s localhost:8000/generate -H 'Content-Type: application/json' \
        -d '{"prompt": "En un lugar de la Mancha", "max_tokens": 40}'
 {"text": ", de hierro se\npuede ser en el aire; y a", "bytes": 40, "seconds": 0.089}
 
 $ curl -s localhost:8000/learn -H 'Content-Type: application/json' \
-       -d '{"text": "...tus apuntes o tu código..."}'
+       -d '{"text": "...your notes or your code..."}'
 {"before": {"new_bpb": 2.330}, "after": {"new_bpb": 2.089}, "accepted": true}
 ```
 
-- `GET /health` — qué modelo, arquitectura, parámetros y RAM.
-- `POST /generate` — texto; con `?chat=1` usa las marcas de conversación y las recorta.
-- `POST /learn` — solo si arrancas con `--aprender`, y pasa por el mismo examen.
-- `--token secreto` exige `Authorization: Bearer secreto`; por defecto escucha solo en localhost.
+- `GET /health`: model, architecture, parameters and RAM.
+- `POST /generate`: text; with `?chat=1` it uses the dialogue markers and trims at the next turn.
+- `POST /learn`: only if started with `--aprender`, and it goes through the same exam.
+- `--token secret` requires `Authorization: Bearer secret`; by default it listens on localhost only.
 
-Con eso, un agente como [`crew`](https://github.com/ByGamer01/crew) o cualquier script puede usar a Gravity como una herramienta local más: preguntarle, pedirle una clasificación o dejarle material para que lo aprenda.
+With that, an agent like [`crew`](https://github.com/ByGamer01/crew) or any script can use Gravity as one more local tool.
 
-## ¿Puede escribir código?
+## Can it write code?
 
-Sí puede aprender **un idioma**, no puede ser un asistente que programa. La diferencia no es de opinión, es de cuentas.
+It can learn **the shape of a language**; it cannot be a programming assistant. That is arithmetic, not opinion.
 
-**Datos que hay en la máquina, limpios de licencia:** el SDK de Dart y el framework de Flutter son BSD-3-Clause; `scripts/corpus_dart.py` saca de ellos **3.356 ficheros y 63,5 MB de Dart real** (quitando cabeceras de licencia y ficheros generados), separados en entrenamiento y validación **por fichero**, no por trozos. Es 30 veces el corpus con el que está entrenado Gravity hoy.
+**Data:** the Dart SDK and Flutter are BSD-3-Clause; `scripts/corpus_dart.py` extracts **3,356 files and 63.5 MB of real Dart** from them (licence headers and generated files removed), split into train and validation **by file**. The large dataset also includes coding dialogues with open licences (see [Datasets](#datasets)).
 
-**Lo que cuesta entrenar con eso, medido aquí:** un modelo de 4,87 M a ctx 256 hace **1.019 bytes/s** en el MacBook (con la máquina cargada) → **16 horas por pasada** sobre 63,5 MB. En una T4 de Colab, entre 10 y 20 veces más rápido. Para que 12 M de parámetros aprendan de verdad hacen falta del orden de 250 M bytes vistos (unas 4 pasadas): **un día de GPU**, no una tarde.
+**The ceiling, which is what matters:**
 
-**Y el techo, que es lo importante:**
-
-| Tamaño | Qué esperar con código |
+| Size | What to expect with code |
 |---|---|
-| 0,6 M (hoy) | Sabe que hay llaves y `;`. Nada más. |
-| 12 M | **Dart con sintaxis correcta**: cierra llaves, declara tipos, usa `Widget` y `build`. A veces acierta una línea; casi nunca un método entero correcto. |
-| 100–300 M | Autocompletado útil de líneas cortas en un estilo fijo. Empieza a compilar de vez en cuando. |
-| 1–7 B | Ahí ya se puede hablar de "sabe Dart". Es el tamaño de los modelos de código que usas a diario, y son **100.000 veces** estos pesos. |
+| 0.66 M (today) | Knows there are braces and `;`. Nothing more. |
+| 12 M | **Dart with correct syntax**: closes braces, declares types, uses `Widget` and `build`. Sometimes a correct line; almost never a correct method. |
+| 100–300 M | Useful completion of short lines in a fixed style. Starts compiling now and then. |
+| 1–7 B | Now you can say "it knows Dart". That is the size of the code models you use daily, **100,000 times** these weights. |
 
-El motivo es el mismo de siempre: un modelo de 12 M guarda ~12 M números; el idioma Dart en producción, con sus APIs, patrones y errores, no cabe ahí comprimido. Lo que sí cabe es la **forma**: por eso un Gravity de 12 M entrenado con 63 MB de Dart va a parecer Dart de verdad en la pantalla, y va a fallar al compilar en cuanto tenga que recordar una firma.
+What Gravity **can** do today, at 0.66 M and with no GPU, is be the cheap local model that classifies, routes, formats or rewrites a short sentence inside a bigger flow. That needs a narrow, measurable task, not 12 M parameters.
 
-Lo que **sí** puede hacer Gravity hoy, con 0,6 M y sin GPU, es otra cosa: ser el modelo local barato que clasifica, enruta, formatea o reescribe una frase corta dentro de un flujo más grande (por ejemplo, para [`crew`](https://github.com/ByGamer01/crew)). Eso no necesita 12 M ni 63 MB: necesita una tarea estrecha y medible.
+## Installation
 
-## Instalación
-
-Solo hace falta Python 3.10+ y NumPy.
+You only need Python 3.10+ and NumPy.
 
 ### Linux (Debian, Ubuntu, Raspberry Pi OS)
 
 ```bash
-sudo apt install -y python3 python3-numpy      # numpy empaquetado, sin compilar
-./scripts/install_linux.sh                      # o a mano, y prueba "Hola"
+sudo apt install -y python3 python3-numpy      # packaged numpy, nothing to compile
+./scripts/install_linux.sh                      # or by hand, and it tries "Hola"
 ```
 
-Si prefieres aislarlo:
+If you prefer to isolate it:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
@@ -252,99 +242,159 @@ pip install -e .
 
 ```bash
 cd gravity
-python3 -m pip install -e .     # numpy viene como dependencia
-gravity "Hola, Gravity."        # y desde cualquier carpeta
+python3 -m pip install -e .     # numpy comes as a dependency
+gravity "Hola, Gravity."        # and from any folder
 ```
 
-En Windows, WSL2 funciona igual que Linux.
+On Windows, WSL2 works the same as Linux.
 
-### `gravity` frente a `python -m gravity`
+Optional extras: `pip install -e '.[voz]'` (voice), `'.[torch]'` (faster GPU training), `'.[gpu]'` (CuPy), `'.[dev]'` (tests).
 
-Instalado con `pip install -e .`, el comando `gravity` funciona desde cualquier
-carpeta y encuentra los pesos del repositorio solo (`--weights`, o la variable
-`GRAVITY_WEIGHTS`, mandan si están).
+### `gravity` versus `python -m gravity`
 
-`python -m gravity` solo funciona **desde dentro del repositorio**. Desde `~`,
-Python confunde la carpeta `~/gravity` con un paquete y responde:
+Installed with `pip install -e .`, the `gravity` command works from any folder and finds the repository's weights by itself (`--weights` or the `GRAVITY_WEIGHTS` variable win if set).
 
-```text
-No module named gravity.__main__; 'gravity' is a package and cannot be directly executed
-```
+`python -m gravity` only works **from inside the repository** unless the package is installed. From `~`, Python mistakes the folder `~/gravity` for a package and replies `No module named gravity.__main__`. That is Python searching the current directory first, not a Gravity bug.
 
-Eso no es un fallo de Gravity: es Python buscando primero en el directorio
-actual. Con el paquete instalado (`pip install -e .`), `python3 -m gravity`
-también funciona desde fuera, porque el paquete real gana a la carpeta.
-
-## Uso
+## Usage
 
 ```bash
-python -m gravity                             # abrir la CLI (logo, modelo y `>`)
-python -m gravity ui --web                    # la ventana, en el navegador
-python -m gravity ui --movil                  # la misma ventana, para el móvil (con clave)
-python -m gravity telegram --chats <id>       # hablarle y recibir avisos por Telegram
-python -m gravity -p                          # sin pantalla: solo texto (Raspberry)
+python -m gravity                             # open the full-screen TUI
+python -m gravity -t                          # the line-by-line CLI (logo, model and `>`)
+python -m gravity ui --web                    # the window, in the browser
+python -m gravity ui --movil                  # the same window, for your phone (with a key)
+python -m gravity telegram --chats <id>       # talk to it and get reminders on Telegram
+python -m gravity voz                         # talk to it out loud, like Alexa
+python -m gravity mcp                         # MCP server over stdio, for Claude and other AIs
+python -m gravity -p                          # no screen: plain text only (Raspberry, SSH)
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
-python -m gravity --chat "hola"              # una respuesta en formato conversación y salir
-python -m gravity info                       # qué hay dentro del checkpoint
-python -m gravity bench                      # velocidad, memoria, tamaño
-python -m gravity eval --data data/seed      # bits por byte
-python -m gravity train --help               # entrenar desde cero
-python -m gravity learn --data mis-notas/    # aprender texto nuevo
-python -m gravity evolve                     # mejorarse solo, con verificador
+python -m gravity --chat "hola"               # one reply in dialogue format, then exit
+python -m gravity info                        # what is inside the checkpoint
+python -m gravity bench                       # speed, memory, size
+python -m gravity eval --data data/seed       # bits per byte
+python -m gravity train --help                # train from scratch
+python -m gravity learn --data mis-notas/     # learn new text
+python -m gravity evolve                      # improve itself, with a verifier
 ```
 
-`gravity` a secas (con el paquete instalado) o `python -m gravity` abre la CLI; si la entrada viene de una tubería se comporta como siempre y hace una sola respuesta. Con `make`:
+With `make`:
 
 ```bash
-make sample   # hablar con el modelo
-make test     # tests + gradientes numéricos
-make train    # entrenar desde cero (~30 min)
-make learn    # aprender lo que hayas dejado en data/mis-notas/
-make evolve   # el modelo escribe, se filtra sus respuestas y se examina
-make bench    # números de esta máquina
+make sample   # talk to the model
+make test     # tests + numerical gradients
+make train    # train from scratch (~30 min)
+make learn    # learn whatever you left in data/mis-notas/
+make evolve   # the model writes, filters its answers and takes the exam
+make bench    # numbers for this machine
 ```
 
-## Entrenar tu propio Gravity
+## Train your own Gravity
 
 ```bash
-python -m gravity train --data mis-libros/ --steps 15000 --batch 24 \
-  --d-model 128 --d-ff 512 --n-layer 3 --n-head 4 --ctx 128 --lr 6e-3
+python -m gravity train --data my-books/ --steps 15000 --batch 24 \
+  --d-model 128 --n-layer 2 --ctx 128 --lr 6e-3
 ```
 
-Tarda lo que tarde tu CPU. En el MacBook donde se entrenó este modelo: 22.000–27.000 bytes/s de entrenamiento, 46 M de tokens en ~33 minutos. Cada 500 pasos evalúa, guarda el mejor checkpoint y apunta todo en un `.log.jsonl` que puedes graficar sin herramientas.
+It takes as long as your CPU takes. On the MacBook where the shipped model was trained: 46 M tokens in ~33 minutes. Every `--eval-every` steps it evaluates, keeps the best checkpoint and logs everything to a `.log.jsonl` you can plot with no tools.
 
-### Con GPU (Colab, NVIDIA)
+### With a GPU through CuPy (Colab, NVIDIA)
 
-El mismo código corre en GPU con **CuPy**, sin duplicar nada:
+The same NumPy code runs on the GPU with **CuPy**:
 
 ```bash
 pip install cupy-cuda12x
 GRAVITY_BACKEND=cupy python -m gravity train --d-model 256 --n-layer 6 --ctx 256 ...
 ```
 
-El backend se elige con la variable `GRAVITY_BACKEND` **antes de arrancar**, y si CuPy falla el programa avisa y sigue en CPU en vez de romperse. Hay un cuaderno listo en [`notebooks/gravity_colab.ipynb`](notebooks/gravity_colab.ipynb) que entrena un modelo de ~3 M de parámetros y te descarga los `.npz`.
+The backend is chosen with `GRAVITY_BACKEND` **before starting**; if CuPy fails, the program says so and carries on on the CPU. There is a ready notebook in [`notebooks/gravity_colab.ipynb`](notebooks/gravity_colab.ipynb).
 
-Con la [CLI de Colab](https://pypi.org/project/google-colab-cli/) no hace falta abrir el navegador; cada paso es una línea:
+Measured on a 40 GB A100 (batch 128, ctx 128): 0.66 M → 34k tok/s; 3.9 M → 17k; 15.7 M → 10k; 37 M → 7k. With 15.8 M, ctx 256 and batch 256 it reaches 21k tok/s. CuPy walks KDA one token at a time, which leaves the GPU mostly idle; that is why there is a PyTorch trainer.
+
+### Training with PyTorch (faster on a GPU)
+
+[`gravity/torch_train.py`](gravity/torch_train.py) trains **the same model**, same weight names, same `.npz`, so the Raspberry keeps running NumPy only. PyTorch is needed to train, not to talk.
 
 ```bash
-colab new -s gravity --gpu A100
-colab ssh -s gravity -- 'git clone -b main https://github.com/ByGamer01/gravity.git && cd gravity && bash scripts/colab.sh perfil'
-colab ssh -s gravity -- 'cd gravity && bash scripts/colab.sh datos'      # es + en + código, ~1,1 GB
-colab ssh -s gravity -- 'cd gravity && D=384 L=6 E=16 bash scripts/colab.sh entrenar'
-colab stop -s gravity    # la máquina gasta unidades mientras exista
+pip install torch
+python -m gravity.torch_train --data data/grande data/mixto --d-model 512 --n-layer 8 \
+  --kda-heads 16 --kda-dim 32 --moe-experts 16 --d-latent 128 --d-ff-expert 256 \
+  --d-ff-shared 1024 --ctx 512 --batch 24 --fp16 --compile    # same arguments as train, plus these
 ```
 
-Medido en una A100 de 40 GB (batch 128, ctx 128): 0,66 M → 34k tok/s; 3,9 M → 17k; 15,7 M → 10k; 37 M → 7k. Con 15,8 M, ctx 256 y batch 256 llega a 21k tok/s; batch 512 no cabe. Ese tamaño pesa 13,5 MB en int8 y en `gravity bench` (Mac M) usa 193 MB de RAM y escribe 108 bytes/s, frente a 46 MB y 637 B/s del publicado: cabe de sobra en una Pi de 1 GB, pero escribe más despacio.
+What makes it fast:
 
-## Autoaprendizaje, con freno
+- **KDA in chunks**, the WY form of the delta rule that K3's kernels use: inside a chunk of 64 tokens the recurrence unrolls into a triangular solve, and only a loop of T/64 steps remains between chunks.
+- **No overflow, no clamping.** The trained models drive some forget gates to almost zero (log α down to −22 per step, in 3–30 % of channels), so the gates cannot be clipped to make the maths easier. Decays are computed pairwise only inside sub-chunks of 16; between sub-chunks they are split at the boundary, `e^{L_r−L_j} = e^{L_r−m}·e^{m−L_j}`, both factors ≤ 1, and become a matrix product.
+- **All experts in one batched matmul**, padded to the busiest expert: exact, no dropped tokens, and one GPU sync per layer instead of one per expert.
+- `--compile` (`torch.compile` of KDA), `--bf16` (A100/H100) or `--fp16` with loss scaling (T4), and TF32 on CUDA. KDA itself always runs in float32.
 
-`learn` es la parte que la gente espera y la que casi siempre se vende mal. Aquí hace algo concreto:
+Measured (KDA forward + backward, one layer, D=768, ctx 1024, batch 16, A100): 182 ms token by token → **57 ms** chunked and compiled. Whole training step on a **T4**, compiled and in fp16: 15.9 M parameters at ctx 512 → **~18k tok/s**; 37 M → **~9.8k tok/s**.
 
-1. Lee tu texto nuevo y reserva un 15 % para examinarlo (que el modelo no lo haya visto).
-2. Mezcla el material con el corpus original (**replay**) para no olvidar cómo se escribe: por defecto, un quinto del buffer es texto nuevo y el resto, repaso.
-3. Entrena 200 pasos con AdamW y un LR bajo (`1·10⁻⁴`).
-4. Comprueba dos cosas: ¿sabe mejor lo nuevo? ¿ha empeorado en lo viejo más de 0,05 bits/byte?
-5. **Si falla un examen, los pesos viejos se quedan.** Si pasa, guarda un checkpoint nuevo.
+[`tests/test_torch.py`](tests/test_torch.py) checks in float64 that the loss, every gradient and the DeepSeek V3 balancing match NumPy (whose gradients are checked against finite differences), across chunk sizes, padding, sub-chunk boundaries and near-zero forget gates. mHC (`--hyper`) is not supported in the PyTorch trainer yet.
+
+### On Colab from the terminal
+
+With the [Colab CLI](https://pypi.org/project/google-colab-cli/) there is no browser involved; each step is one line:
+
+```bash
+colab new -s gravity --gpu A100          # or T4: slower, ~7x cheaper per hour
+colab ssh -s gravity -- 'git clone https://github.com/ByGamer01/gravity.git && cd gravity && bash scripts/colab.sh perfil'
+colab ssh -s gravity -- 'cd gravity && DATOS_ARGS="--razonamiento-mb 400 --mates-mb 50 --dialogo 0.5" bash scripts/colab.sh datos'
+colab ssh -s gravity -- 'cd gravity && bash scripts/colab.sh traducir'
+colab ssh -s gravity -- 'cd gravity && MODULO=gravity.torch_train EXTRA="--fp16 --compile" D=512 L=8 bash scripts/colab.sh entrenar'
+colab stop -s gravity    # the machine spends compute units while it exists
+```
+
+Two things learned the hard way: **a Colab session dies after 24 hours** and takes everything in `/content` with it, so download checkpoints as they improve (or mount Drive) and keep runs under ~22 h (`--minutes 1320`); and the big GPUs are sometimes simply unavailable ("Service Unavailable"), while the T4 almost always is.
+
+### Datasets
+
+[`scripts/dataset_grande.py`](scripts/dataset_grande.py) builds the large training set, every source with an open licence:
+
+| Source | Licence | What it brings |
+|---|---|---|
+| Spanish and English Wikipedia (`wikimedia/wikipedia`) | CC BY-SA 4.0 | knowing things |
+| Project Gutenberg books (Spanish and English) | public domain | writing well, long sentences |
+| OpenAssistant oasst2, Aya (Spanish and English parts) | Apache 2.0 | question-and-answer dialogue |
+| Cosmopedia v2 (`smollm-corpus`) | ODC-By | textbook-style explanations |
+| self-oss-instruct, CodeAlpaca, CodeFeedback | ODC-By, CC BY 4.0, Apache 2.0 | programming dialogue |
+| SmolTalk: smol-magpie-ultra, smol-constraints, everyday-conversations (`--razonamiento-mb`) | Apache 2.0 | multi-turn conversation, following instructions |
+| GSM8K, solved step by step (with `--razonamiento-mb`) | MIT | reasoning through arithmetic word problems |
+| FineMath 4+ (`--mates-mb`) | ODC-By | maths explained |
+
+Every dialogue is converted to Gravity's turn format (`<usuario> …` / `<gravity> …`, several turns allowed, always ending on Gravity). Answers that claim to be another assistant (ChatGPT, OpenAssistant, Claude…) are dropped: Gravity is called Gravity. Dialogue is repeated until it weighs `--dialogo` of the total (15 % by default, 50 % for the conversation-focused run). The validation tail of `data/mixto` (the end of the *Quijote*) never appears in training: any document containing a piece of it is discarded, so `val_bpb` stays comparable with the shipped 1.832.
+
+There are no Spanish reasoning datasets on the Hub with a declared licence, so [`scripts/traducir.py`](scripts/traducir.py) translates GSM8K and SmolTalk conversations with **Qwen2.5-7B-Instruct** (Apache 2.0) on vLLM; on a T4, the `-AWQ` int4 version fits in 15 GB. Whole conversations are translated at once so the thread is kept, and a translation is kept only if it has the same turns in the same order, no CJK characters (Qwen sometimes drifts into Chinese) and a sane length.
+
+### The choice exam: does it know, or only write nicely?
+
+Bits per byte say how well a model writes, not whether it knows what is true. [`scripts/examen.py`](scripts/examen.py) asks the 40 questions in [`data/examen/eleccion.json`](data/examen/eleccion.json): knowledge, maths, logic, common sense and conversation, each with a right answer and a wrong one of almost identical form ("La capital de Francia es París." / "… es Roma."). The model "chooses" the one that costs it fewer bits after the question. Chance is 50 %.
+
+```bash
+python scripts/examen.py --weights weights/gravity.npz other.npz --respuestas
+```
+
+| Model | Total | Knowledge | Maths | Logic | Common sense | Conversation |
+|---|---|---|---|---|---|---|
+| **shipped now, ctx 1,024, NoPE** | **65 %** | 50 % | 62 % | 75 % | 50 % | 88 % |
+| previous shipped, ctx 128 | 55 % | 50 % | 62 % | 62 % | 33 % | 62 % |
+| 15.8 M, general data, step 13,000 | 60 % | 60 % | 38 % | 50 % | 50 % | 100 % |
+
+All of them are near chance on knowledge: they write Spanish, they do not know things. The 15.8 M model recognises a fitting conversational reply every time, but asked "¿Cuál es la capital de Francia?" it writes the opening of a Wikipedia article about a town in Salamanca. That was the reason for the conversation-focused run below.
+
+### Where training is now
+
+The next model is being trained on a T4 with the PyTorch trainer: **37 M parameters** (D=512, 8 layers, 16 experts top-2, ctx 512 so that multi-turn conversations fit), on a 1.2 GB set where **half is dialogue**, in fp16 and compiled, ~22 hours. A Spanish fine-tune on the translated conversations comes after. It will replace `weights/gravity.npz` only if it beats it on the choice exam and on the held-out *Quijote*, and the RAM and speed cost on a Pi will be stated here.
+
+## Self-learning, with a brake
+
+`learn` is the part people expect and the one usually oversold. Here it does something concrete:
+
+1. It reads your new text and keeps 15 % aside as an exam (text the model has not seen).
+2. It mixes the material with the original corpus (**replay**) so it does not forget how to write: by default a fifth of the buffer is new text and the rest is replay.
+3. It trains 200 steps with AdamW and a low learning rate (`1·10⁻⁴`).
+4. It checks two things: does it know the new text better? Did the old text get worse by more than 0.05 bits/byte?
+5. **If it fails either exam, the old weights stay.** If it passes, it saves a new checkpoint.
 
 ```console
 $ python -m gravity learn --data data/seed/moderno.txt --replay data/mixto
@@ -360,7 +410,7 @@ verdict: ACCEPTED (needs new<before and replay delta <= +0.050)
 saved weights/gravity-learned.npz (589 kB)
 ```
 
-Ha bajado 0,10 bits por byte en el trozo que no había visto (−5 %) perdiendo 0,04 en el texto viejo, con la corrección de `corregir` dentro. Cuando el examen sale mal, lo dice:
+It dropped 0.10 bits per byte on the unseen piece (−5 %) for 0.04 on the old text. When the exam goes badly, it says so:
 
 ```console
 $ python -m gravity learn --data data/seed/moderno.txt --replay data/mixto --ratio 0.5
@@ -369,22 +419,20 @@ after  | new 1.939 bpb (-0.082) | replay 0.984 bpb (+0.086)
 verdict: REJECTED (needs new<before and replay delta <= +0.050)
 ```
 
-Ahí el modelo sí sabía más del texto nuevo, pero a costa de estropear el viejo por encima del umbral: **no guarda nada**. Un rechazo no es un fallo del programa: es el programa haciendo su trabajo. Con 4 kB y la mitad del buffer en material nuevo, memorizar y conservar lo viejo se pelean; con un quinto, hay sitio para las dos cosas.
+The model did know more of the new text, but at the cost of damaging the old beyond the threshold: **it saves nothing**. A rejection is not a bug; it is the program doing its job. Every attempt, accepted or rejected, is logged in `weights/learn-log.jsonl`.
 
-Cada intento, aceptado o rechazado, queda en `weights/learn-log.jsonl` con las métricas y la decisión.
+This is **not** a model that improves itself without you. It is supervised learning with a safety net, which is the only thing that can be promised honestly.
 
-Esto **no** es un modelo que se mejora a sí mismo sin ti. Es aprendizaje supervisado con una red de seguridad, que es lo único que se puede prometer sin mentir.
+## The CLI: `gravity`
 
-## La CLI: `gravity`
+Typing `gravity` opens a full-screen TUI ([`gravity/tui.py`](gravity/tui.py)): the little moon, the model's numbers, the effort level and a `❯` box to write in. The first time, it asks for a theme (dark, light, blue or your terminal's), warns that it can be wrong and asks you to trust the folder; shift+tab changes mode, `/esfuerzo` sets how much it says and `/tema` the look. It speaks English or Spanish ([`gravity/idioma.py`](gravity/idioma.py)). `gravity -t` is the classic line-by-line CLI, `gravity -p` opens it with no decoration (Raspberry, SSH), and `gravity ui --web` opens the browser window. If there is no terminal (a pipe, a script), it gives one reply and exits.
 
-Escribir `gravity` abre el TUI a pantalla completa, sin subcomandos: la lunita, los datos del modelo, el esfuerzo y la caja `❯` para escribir. La primera vez pregunta el tema (oscuro, claro, azul o el de tu terminal), avisa de que puede equivocarse y pide confianza en la carpeta; shift+tab cambia de modo, `/esfuerzo` cuánto habla y `/tema` el aspecto. `gravity -t` es la CLI de líneas de siempre, `gravity -p` la abre sin pantalla (Raspberry, SSH) y `gravity ui --web` abre la ventana del navegador. Si no hay terminal delante —una tubería, un script—, hace una sola respuesta y se cierra, así que nada de lo que ya funcionaba cambia.
-
-El logo es una luna en mitad del espacio, dibujada con bloques de color en la propia terminal (sin imágenes ni fuentes raras), y a su lado lo que de verdad importa: quién eres, cuántos parámetros tiene el modelo, qué pesos ha cargado y en qué backend corre. Con `-p`, o cuando la salida no es una terminal, el dibujo no se pinta: queda el texto y ya.
+In the line CLI the logo is a moon in space, drawn with coloured blocks in the terminal itself, next to who you are, how many parameters the model has, which weights it loaded and which backend it runs on (this capture is from the previous 128-byte model):
 
 ```console
-$ gravity
+$ gravity -t
 ··    ··                  Gravity CLI 0.1.0
-      ██████▓▓      ··    david@Davids-MacBook-Pro
+      ██████▓▓      ··    user@machine
     ██████████▓▓  ··      660.712 parámetros · 2 capas · ctx 128 · KDA + LatentMoE
   ████████████▓▓          gravity.npz · 589 kB · backend=numpy (CPU) · 1.832 bpb
 ████████████▓▓    ··
@@ -403,123 +451,84 @@ vale, lo dejamos.
 · aprendido: 2.888 → 1.499 bpb (repaso +0.029)
 ```
 
-### Lo que hace sin comandos
+### What it does without commands
 
-Ese ejemplo es el de verdad, medido: el modelo saca la ruta del mensaje, la lee y **aprende solo**. No hay `/aprender` de por medio.
+That example is real and measured: the model picks the path out of the message, reads it and **learns by itself**, with no `/aprender` involved.
 
-- **Aprende de ti.** Lo que escribes se acumula; al pasar de ~1,5 kB arranca una pasada de `aprender` (200 pasos suaves, con el repaso de siempre). Si el examen la acepta, guarda el checkpoint en ese momento; si la rechaza, lo dice y no toca nada. Una ruta que exista dentro de un mensaje («toma mis notas: /ruta/x.md») entra como material directamente.
-- **Aprende de sus errores.** Si le corriges al vuelo («no, es…», «mal», «te equivocaste»), apunta la pregunta, la respuesta mala y la tuya en `weights/errores.jsonl` y `data/chat/correcciones.txt`, y eso se aprende en la siguiente pasada. La respuesta mala nunca entra en el gradiente.
-- **Se mejora solo.** Al cerrar una sesión con al menos cuatro turnos, deja lanzada una ronda de `evolve` en segundo plano (con su verificador y su examen); la siguiente sesión abre con el checkpoint mejorado, o igual si la ronda se rechazó.
+- **It learns from you.** What you write accumulates; past ~1.5 kB it runs a pass of `learn` (200 gentle steps, with the usual replay). If the exam accepts it, the checkpoint is saved then; if not, it says so and touches nothing. A path that exists inside a message ("toma mis notas: /path/x.md") goes in as material directly.
+- **It learns from its mistakes.** If you correct it on the fly («no, es…», «mal», «te equivocaste»), it writes the question, the wrong answer and yours to `weights/errores.jsonl` and `data/chat/correcciones.txt`, and that is learned in the next pass. The wrong answer never enters the gradient.
+- **It improves itself.** When a session with at least four turns closes, it starts a round of `evolve` in the background (with its verifier and its exam); the next session opens with the improved checkpoint, or the same one if the round was rejected.
 
-La conversación no se corta: la pasada va en un hilo y sus avisos (`· aprendido: …`) salen al principio del turno siguiente. Para desactivarlo: `--no-auto` (modo de siempre), `--sin-automejora`, `--auto-pasos N`, `--auto-umbral bytes`, o `GRAVITY_AUTO_EVOLVE=0`.
+The conversation is never blocked: the pass runs in a thread and its notices (`· aprendido: …`) appear at the start of the next turn. To turn it off: `--no-auto`, `--sin-automejora`, `--auto-pasos N`, `--auto-umbral bytes`, or `GRAVITY_AUTO_EVOLVE=0`.
 
-### Modos: cuánto hace sin preguntarte
+### Modes: how much it does without asking
 
-Igual que un agente con permisos, pero sobre lo único que Gravity puede tocar: sus propios pesos, sus correcciones y su shell.
+Like an agent with permissions, but over the only things Gravity can touch: its own weights, its corrections and its shell.
 
-| Modo | Aprende | Guarda el checkpoint | Automejora al salir | Ejecuta `!comando` |
+| Mode | Learns | Saves the checkpoint | Self-improves on exit | Runs `!command` |
 |---|---|---|---|---|
-| `auto` (por defecto) | sí, al pasar ~1,5 kB | si el examen acepta | con 4+ turnos | sí |
-| `preguntar` | sí | pregunta antes | pregunta antes | pregunta antes |
-| `plan` | no; dice qué aprendería | no | no | no |
-| `lectura` | no | no | no | no |
-| `bypass` | sí, con cada mensaje | en cuanto el examen acepta | siempre | sí, sin preguntar |
+| `auto` (default) | yes, past ~1.5 kB | if the exam accepts | with 4+ turns | yes |
+| `preguntar` (ask) | yes | asks first | asks first | asks first |
+| `plan` | no; says what it would learn | no | no | no |
+| `lectura` (read-only) | no | no | no | no |
+| `bypass` | yes, with every message | as soon as the exam accepts | always | yes, without asking |
 
-```console
-» /modo
-modo auto: aprende, guarda lo que pasa el examen y se mejora al salir
- → auto       aprende, guarda lo que pasa el examen y se mejora al salir
-   preguntar  igual que auto, pero pregunta antes de escribir o ejecutar
-   plan       no toca nada: dice lo que haría
-   lectura    solo hablar: ni escribe ni ejecuta
-   bypass     sin preguntas y sin umbral: aplica todo lo que calcula
-» /modo plan
-modo plan: no toca nada: dice lo que haría
-» !echo no debería salir
-el modo plan no ejecuta comandos; /modo auto para permitirlo
-» no, es soy Gravity
-· apuntaría: «quien eres» → «soy Gravity» (en plan no se escribe)
-```
+The mode is remembered between sessions in `~/.gravity/ajustes.json`; `--modo plan` (or `preguntar`, `lectura`, `bypass`) starts with another one without changing what is saved. Typing the name alone (`auto`, `plan`…) or `/modo plan` switches it; a sentence that merely *starts* with that word still goes to the model.
 
-El modo se recuerda entre sesiones en `~/.gravity/ajustes.json`; `--modo plan` (o `preguntar`, `lectura`, `bypass`) arranca con otro sin tocar lo guardado. Para cambiarlo basta con escribir el nombre solo —`auto`, `plan`, `lectura`, `preguntar`, `bypass`— o con las formas largas `/modo plan` y `/plan`; una frase que solo *empieza* por esa palabra sigue yendo al modelo. Ojo: en `plan` no avisa en cada mensaje, va contando lo que aprendería y lo dice en `/modelo`.
+**`!command`** runs a command in your shell (`!ls`, `!pytest -q`) and pastes the output; the model never writes it, you do. In `plan` and `lectura` it is closed, in `preguntar` it asks, in `auto`/`bypass` it runs. Careful with `bypass`: there is no net there.
 
-**`!comando`** ejecuta una orden en tu shell (`!ls`, `!pytest -q`) y pega la salida; el modelo no la escribe nunca, la escribes tú. En `plan` y `lectura` está cerrado, en `preguntar` pregunta y en `auto`/`bypass` pasa. Ojo con `bypass`: ahí no hay red.
+No mode skips the forgetting exam: `bypass` decides **when** learning is attempted, not **whether** what was learned is good. If replay gets worse by more than 0.05 bits/byte, nothing is saved, not even in `bypass`.
 
-Ningún modo salta el examen de olvido: `bypass` decide **cuándo** se intenta aprender, no **si** lo aprendido vale. Si el repaso empeora más de 0,05 bits/byte, no se guarda ni en `bypass`.
+### No screen: `gravity -p`
 
-### Sin pantalla: `gravity -p`
-
-Para una Raspberry, un SSH sin colores o un servicio que le pasa líneas por la entrada estándar. `-p` (o `--plano`) no pinta banner, ni colores, ni el eco de lo que entra, ni el pie de bytes por segundo: **solo lo que sale**.
+For a Raspberry Pi, an SSH session without colours or a service feeding it lines on standard input. `-p` (or `--plano`) prints no banner, no colours, no echo and no bytes-per-second footer: **only the output**.
 
 ```console
 $ printf 'quien eres\n' | gravity -p
 soy una inteligencia artificial pequeña, de pesos abiertos y sin nube.
 ```
 
-Con terminal delante sigue siendo interactivo, solo que con un `> ` liso en vez del banner y los adornos. `gravity -p` sin tubería entra igual: es el mismo REPL, con los mismos modos y el mismo aprendizaje, sin la capa de presentación.
+### The commands are still there
 
-### Los comandos siguen ahí
-
-Para cuando quieras decidir tú, no para lo del día a día:
-
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `/ayuda` | la lista de comandos |
-| `/modelo` | qué hay cargado: pesos, parámetros, `val_bpb` |
-| `/parametros` | ver o cambiar `temperatura`, `top_k`, `tokens`, `seed` |
-| `/aprender <ruta> [--pasos N]` | una pasada a mano; el resultado se queda **en memoria** hasta `/guardar` |
-| `/guardar` | escribir el checkpoint a mano |
-| `/corregir <pregunta> --bien "…"` | apuntar un fallo sin esperar a la heurística |
-| `/mejorar` | una ronda de `evolve` ahora, no al salir |
-| `/stats`, `/limpiar`, `/salir` | pie con bytes/s, borrar pantalla, terminar |
+| `/ayuda` | list of commands |
+| `/modelo` | what is loaded: weights, parameters, `val_bpb` |
+| `/parametros` | see or change `temperatura`, `top_k`, `tokens`, `seed` |
+| `/aprender <path> [--pasos N]` | a manual pass; the result stays **in memory** until `/guardar` |
+| `/guardar` | write the checkpoint by hand |
+| `/corregir <question> --bien "…"` | record a mistake without waiting for the heuristic |
+| `/mejorar` | a round of `evolve` now, not on exit |
+| `/mcp` | MCP servers and their tools (see below) |
+| `/stats`, `/limpiar`, `/salir` | speed footer, clear screen, quit |
 
-Dos detalles de comportamiento:
+**Ctrl-C clears the line; twice in a row ends the session.** Ctrl-D and `/salir` also exit. History is kept in `~/.gravity/historial` (`$GRAVITY_HOME` to move it). The session does not reload by itself: if you train from another terminal, reopen it to load the new weights.
 
-- **Ctrl-C vacía la línea; dos veces seguidas cierra la sesión**, sin esperar un tiempo máximo entre pulsaciones (basta con que la segunda llegue antes de escribir otra línea). Ctrl-D y `/salir` también salen. El historial se guarda en `~/.gravity/historial` (`$GRAVITY_HOME` para moverlo).
-- **La sesión no recarga sola.** Si entrenas desde otra terminal, `/modelo` seguirá enseñando los pesos viejos hasta que vuelvas a abrir.
+## The window: `gravity ui --web`
 
-## La ventana: `gravity`
+`gravity ui --web` serves the interface on `127.0.0.1:8765` and opens the browser: a chat window with the model inside, no Electron, no npm, nothing to install beyond NumPy.
 
-Para un ordenador normal. `gravity ui --web` sirve la interfaz en `127.0.0.1:8765` y abre el navegador; en pantalla queda una ventana de chat con el modelo dentro, sin Electron, sin npm y sin nada que instalar más allá de NumPy.
+The window is one page ([`gravity/ui.py`](gravity/ui.py), HTML, CSS and JS embedded) with the chat, a mode selector that really changes behaviour, a technical header (parameters, `val_bpb`, backend) and the notices of what it does by itself. Its API is `GET /api/estado`, `GET /api/avisos` (due reminders), `POST /api/chat` and `POST /api/modo`, on `http.server`. By default it only listens on `127.0.0.1`.
 
-```console
-$ gravity ui --web
-Gravity en http://127.0.0.1:8765/ | backend=numpy (CPU) | modo auto
-Ctrl-C para cerrar (dos veces seguidas también).
-```
+**On GPU inference, plainly:** the engine is NumPy, and there is a CuPy backend that uses an NVIDIA GPU if present (`GRAVITY_BACKEND=cupy`). On a Mac with Apple Silicon there is no GPU path in this project: NumPy runs on the CPU.
 
-La ventana es una sola página (`gravity/ui.py`, HTML, CSS y JS embebidos, ~350 líneas) con:
+### From your phone: `gravity ui --movil`
 
-- **chat** contra el mismo checkpoint, con burbujas y aire para escribir;
-- **selector de modo** (`auto`, `preguntar`, `plan`, `lectura`, `bypass`) en la cabecera, que cambia el comportamiento de verdad, no solo la etiqueta;
-- **cabecera técnica**: parámetros del modelo, `val_bpb` y el backend que está trabajando, para que se vea si va por CPU o por GPU;
-- **avisos** de lo que hace sola (`· aprendido: …`) entre turnos.
-
-La API que usa la página son cuatro rutas: `GET /api/estado`, `GET /api/avisos` (los recordatorios vencidos), `POST /api/chat` y `POST /api/modo`, sobre `http.server`. Nada de red hacia fuera: por defecto escucha en `127.0.0.1` y solo responde a tu máquina.
-
-**Sobre la inferencia gráfica**, sin adornos: el motor es NumPy y hay un backend CuPy que usa la GPU NVIDIA si está (`GRAVITY_BACKEND=cupy`, con CUDA instalado); en ese caso la cabecera dice `backend=cupy (NVIDIA GPU)`. En un Mac con Apple Silicon no hay camino de GPU en este proyecto — NumPy corre en CPU y así se queda: 42 MB y ~1.600 B/s medidos. Prometer Metal o Vulkan aquí sería vender lo que no está.
-
-`gravity ui --web -p` levanta el servidor sin abrir el navegador. Ojo: sigue escuchando solo en `127.0.0.1`, así que desde otro aparato no se ve. Para eso está `--movil`.
-
-### Desde el móvil: `gravity ui --movil`
-
-La Raspberry (o el portátil) se queda en casa y tú hablas con Gravity desde el teléfono, en la misma wifi:
+The Raspberry (or the laptop) stays at home and you talk to Gravity from your phone, on the same Wi-Fi:
 
 ```console
 $ gravity ui --movil -p
-Gravity en http://127.0.0.1:8765/?k=<CLAVE> | backend=numpy (CPU) | modo auto
-Desde el móvil (misma wifi): http://<IP_DE_TU_RASPBERRY>:8765/?k=<CLAVE>
+Gravity en http://127.0.0.1:8765/?k=<KEY> | backend=numpy (CPU) | modo auto
+Desde el móvil (misma wifi): http://<YOUR_RASPBERRY_IP>:8765/?k=<KEY>
 ```
 
-Abres la segunda URL en el navegador del móvil y es la misma ventana, adaptada a pantalla pequeña. La clave (`?k=…`) se inventa en cada arranque, o la fijas con `--clave`, y la página la manda en cada llamada (`X-Gravity-Clave`). **Sin clave no hay respuesta**: la API devuelve 401. Y no hay forma de abrirla a la red sin clave, porque en `auto` Gravity aprende de lo que le escriben y guarda los pesos: cualquiera en tu wifi podría reentrenarlo. `crear_servidor` se niega a escuchar fuera de `127.0.0.1` si no hay clave, y `--host 0.0.0.0` a secas también se inventa una.
+Open the second URL on your phone and it is the same window, adapted to a small screen. The key (`?k=…`) is made up at every start, or set with `--clave`, and the page sends it on every call (`X-Gravity-Clave`). **No key, no answer**: the API returns 401. There is no way to open it to the network without a key, because in `auto` Gravity learns from what it is told and saves its weights: anyone on your Wi-Fi could retrain it.
 
-Cuánto pesa abierto: **52 MB de RAM de pico** el servidor de la ventana con el móvil conversando y un temporizador puesto, y **47 MB** la CLI con el autopiloto y el reloj de recordatorios (`/usr/bin/time -l` en el MacBook, ARM64 como una Pi 4/5). Es el mismo orden que el modelo solo: en una Raspberry de 1 GB sobra casi todo. No está medido en una Pi física.
+Peak RAM with the phone chatting and a timer set: **52 MB** for the window server, **47 MB** for the CLI with autopilot and reminders (MacBook, ARM64 like a Pi 4/5; not measured on a physical Pi). It does not leave your network (no tunnels, no third-party servers) and it is not encrypted: it is HTTP on your home Wi-Fi. To use it from outside, put it behind your VPN (WireGuard or Tailscale) rather than opening a port on the router.
 
-Lo que no hace, a propósito: no sale de tu red (nada de túneles ni servidores ajenos) y no va cifrado: es HTTP en la wifi de casa. Para usarlo desde fuera, ponlo detrás de tu VPN (WireGuard o Tailscale) en vez de abrir el puerto en el router.
+### Reminders and timers
 
-### Recordatorios y temporizadores
-
-Lo útil de un compañero de escritorio, en la CLI, en la ventana y en el móvil, sin comandos:
+What a desk companion is useful for, in the CLI, the window and the phone, without commands:
 
 ```console
 > recuérdame en 10 minutos que saque la ropa
@@ -531,109 +540,99 @@ hecho: te aviso a las 19:03 (en 30 s): temporizador de 30 segundos
 - en 10 min: saque la ropa
 ```
 
-También vale «avísame a las 18:30 de llamar a Ana» (si la hora ya pasó, es mañana), «en media hora», «en un minuto» y «borra los recordatorios». Cuando vence, en la terminal sale `⏰ saque la ropa` al momento, y la ventana (o el móvil) lo enseña como un mensaje y hace vibrar el teléfono si el navegador lo permite.
+"avísame a las 18:30 de llamar a Ana" (tomorrow if the time has passed), "en media hora", "en un minuto" and "borra los recordatorios" also work. When one is due, the terminal prints `⏰ saque la ropa` and the window (or phone) shows it as a message and vibrates if the browser allows it.
 
-**Esto no lo decide el modelo.** 660 k parámetros no entienden órdenes de forma fiable, así que son reglas fijas en español ([`gravity/tareas.py`](gravity/tareas.py)) que se miran antes de llamar a la red; si la frase no encaja, va al modelo como siempre. Tampoco se aprenden como texto ni cuentan como corrección. Se guardan en `~/.gravity/tareas.json`: sobreviven a cerrar la sesión, y lo que venció con todo apagado salta al volver a abrir.
+**The model does not decide this.** 660 k parameters do not understand commands reliably, so these are fixed Spanish rules ([`gravity/tareas.py`](gravity/tareas.py)) checked before calling the network; if the sentence does not match, it goes to the model as usual. Reminders are saved in `~/.gravity/tareas.json` and survive closing the session.
 
-### Por MCP: que otras IAs lo usen, y que él use las tuyas
+### Over MCP: other AIs use it, and it uses yours
 
-**Gravity como servidor MCP**, para Claude u otro cliente: en su configuración de MCP,
+**Gravity as an MCP server**, for Claude or another client:
 
 ```json
 {"mcpServers": {"gravity": {"command": "gravity", "args": ["mcp"]}}}
 ```
 
-Da dos herramientas: `hablar` (como escribirle: memoria, «no lo sé», recordatorios) y `memoria` (su `MEMORY.md`).
+It offers two tools: `hablar` (like writing to it: memory, «no lo sé», reminders) and `memoria` (its `MEMORY.md`).
 
-**Gravity usando MCPs**: los pones en `~/.gravity/mcp.json`, con el mismo formato que Claude. Para que desde la Raspberry use tu ordenador, el servidor se lanza en el ordenador por SSH, con tu clave SSH de siempre (no va nada en el repo):
+**Gravity using MCP servers**: put them in `~/.gravity/mcp.json`, in the same format as Claude. To let the Raspberry use your computer, the server is launched on the computer over SSH, with your usual SSH key (nothing goes in the repo):
 
 ```json
 {"mcpServers": {"pc": {"command": "ssh",
-  "args": ["<TU_USUARIO>@<TU_ORDENADOR>", "npx", "-y", "@modelcontextprotocol/server-filesystem", "<CARPETA_QUE_COMPARTES>"]}}}
+  "args": ["<YOUR_USER>@<YOUR_COMPUTER>", "npx", "-y", "@modelcontextprotocol/server-filesystem", "<FOLDER_YOU_SHARE>"]}}}
 ```
 
-Un modelo de este tamaño no sabe elegir herramientas por sí solo, así que se le piden explícitamente…
+A model this size cannot choose tools by itself, so you ask explicitly…
 
 ```
-> /mcp                                   qué MCP hay
-> /mcp pc                                sus herramientas
-> /mcp pc list_directory {"path": "<CARPETA_QUE_COMPARTES>"}
+> /mcp                                   which MCP servers there are
+> /mcp pc                                their tools
+> /mcp pc list_directory {"path": "<FOLDER_YOU_SHARE>"}
 ```
 
-…o con **atajos** de frase a herramienta en `~/.gravity/atajos.json`, como las rutinas de Alexa (sirven igual por voz):
+…or with **shortcuts** from a sentence to a tool in `~/.gravity/atajos.json`, like Alexa routines (they work by voice too):
 
 ```json
 {"apaga la luz": {"servidor": "casa", "herramienta": "luz", "argumentos": {"on": false}}}
 ```
 
-En modo `lectura` no usa herramientas. Hay plantillas en [`ejemplos/`](ejemplos/) con lo que va entre `< >` explicado: se copian a tu `~/.gravity` y se rellenan allí, nunca en el repo, porque llevan nombres de máquinas y rutas tuyas.
+In `lectura` mode it uses no tools. There are templates in [`ejemplos/`](ejemplos/) with every `< >` placeholder explained: copy them to your `~/.gravity` and fill them in there, never in the repo, because they contain your machine names and paths.
 
-### Con voz, como Alexa: `gravity voz`
+### With voice, like Alexa: `gravity voz`
 
 ```bash
-pip install vosk sounddevice          # oír, sin internet
-sudo apt install espeak-ng            # hablar (o Piper, mejor voz: --piper voz.onnx)
+pip install vosk sounddevice          # hearing, offline
+sudo apt install espeak-ng            # speaking (or Piper, a better voice: --piper voice.onnx)
 gravity voz                           # «Gravity, ¿qué tengo pendiente?»
-gravity voz --palabra troko           # otra palabra de activación
-gravity voz --escrito                 # sin micrófono: escribes y contesta en voz alta
+gravity voz --palabra troko           # another wake word
+gravity voz --escrito                 # no microphone: you type, it answers out loud
 ```
 
-El modelo de Vosk en español (`vosk-model-small-es-0.42`, unos 40 MB, de [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models)) va descomprimido en `~/.gravity/vosk`. La palabra de activación se busca en lo que Vosk entiende; si solo dices «Gravity», contesta «dime» y escucha la frase siguiente durante 8 segundos. Los recordatorios vencidos también los dice en voz alta. Todo pasa en la propia máquina: ni el audio ni el texto salen de ella.
+The Spanish Vosk model (`vosk-model-small-es-0.42`, about 40 MB, from [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models)) goes unzipped into `~/.gravity/vosk`. The wake word is looked for in what Vosk recognises; if you only say "Gravity", it answers «dime» and listens to the next sentence for 8 seconds. Due reminders are spoken too. Everything happens on the device: neither audio nor text leaves it.
 
-**Voz desde otro aparato**: `gravity ui --voz` añade `POST /api/voz`: recibe audio PCM 16 bits mono a 16 kHz (máx. 15 s, con la clave), lo transcribe con Vosk y devuelve la respuesta hablada en WAV; lo oído y lo respondido van en las cabeceras `X-Gravity-Texto` y `X-Gravity-Respuesta`.
+**Voice from another device:** `gravity ui --voz` adds `POST /api/voz`: it takes 16 kHz 16-bit mono PCM (max 15 s, key required), transcribes it with Vosk and returns the spoken answer as WAV; what was heard and what was answered travel in the `X-Gravity-Texto` and `X-Gravity-Respuesta` headers.
 
-### Por Telegram: `gravity telegram`
+### On Telegram: `gravity telegram`
 
-Como Troko: le escribes desde Telegram, contesta, y cuando vence un recordatorio te llega al móvil estés donde estés, no solo en la wifi de casa.
+Like Troko: you write to it on Telegram, it answers, and when a reminder is due it reaches your phone wherever you are, not just on your home Wi-Fi.
 
 ```console
-$ export GRAVITY_TELEGRAM_TOKEN=<TOKEN_DE_BOTFATHER>   # el que te da @BotFather al crear el bot
+$ export GRAVITY_TELEGRAM_TOKEN=<BOTFATHER_TOKEN>   # the one @BotFather gives you
 $ gravity telegram
-Gravity en Telegram como @mi_gravity_bot | modo auto | chats: ninguno (escríbele y te dirá tu id)
+Gravity en Telegram como @my_gravity_bot | modo auto | chats: ninguno (escríbele y te dirá tu id)
+$ gravity telegram --chats <YOUR_CHAT_ID>
 ```
 
-Le escribes al bot, te contesta tu número de chat, y arrancas con él:
+It is the same session as the window: it converses, learns (behind the same forgetting exam), understands reminders and sends `⏰ …` when due. It uses long polling (`getUpdates`): the Raspberry calls Telegram, opens no port and needs no public IP. Standard library only.
+
+Security, plainly: anyone can write to a bot, and Gravity learns from what it receives. That is why it **only serves the chats in `--chats`** (or `$GRAVITY_TELEGRAM_CHATS`); anyone else only gets told their chat id. The token goes in an environment variable so it does not show in `ps`. Your messages pass through Telegram's servers; the model and what it learns stay on your machine. Tested against a fake API in `tests/test_telegram.py`; not tested here with a real bot, because you create the token yourself.
+
+## Conversing: `--chat`
+
+The same file writes and converses. `--chat` does not change model: it changes the format, wrapping your message in the two markers it was trained with (`<usuario>` and `<gravity>`) and cutting the reply at the next marker.
 
 ```console
-$ gravity telegram --chats <TU_NUMERO_DE_CHAT>
-```
-
-Es la misma sesión que la ventana: conversa, aprende de lo que le cuentas (con el mismo examen de olvido), entiende «recuérdame en 10 minutos que…» y te manda `⏰ …` cuando toca. Va por *long polling* (`getUpdates`): la Raspberry llama a Telegram, no abre ningún puerto ni necesita IP pública. Solo usa la biblioteca estándar.
-
-Seguridad, sin rodeos: a un bot le puede escribir cualquiera, y lo que recibe Gravity lo aprende. Por eso **solo atiende a los chats de `--chats`** (o `$GRAVITY_TELEGRAM_CHATS`); a cualquier otro solo le dice su número de chat, y sin chats autorizados no conversa con nadie. El token va por variable de entorno para que no salga en `ps`. Tus mensajes pasan por los servidores de Telegram; el modelo y lo que aprende se quedan en tu máquina.
-
-Probado contra una API falsa en `tests/test_telegram.py` y contra la real con un token inventado (la rechaza con 401 y sale limpio). Con un bot de verdad no está probado aquí: el token lo tienes que crear tú.
-
-## Conversar: `--chat`
-
-El mismo fichero escribe y conversa. `--chat` no cambia de modelo: cambia el formato, envolviendo tu mensaje en los dos marcadores con los que se entrenó (`<usuario>` y `<gravity>`) y cortando la respuesta en la marca siguiente.
-
-```console
-$ gravity --chat "hola" --weights weights/gravity.npz
+$ gravity --chat "hola"
 <usuario> hola
-<gravity> hasta mañana. guardo lo aprendido en mis números.
+<gravity> hola. soy gravity, una ia pequeña y local. ¿qué necesitas?
 ```
 
-Esa respuesta es real, del `weights/gravity.npz` que va en el repo. Acierta el formato y el tono; no es un asistente, y a la tercera frase se pierde.
+That reply is real, and it is one of the pairs in `data/chat` almost word for word (0.025 bits/byte on that set): it gets greetings and the tone right, but it is not an assistant, and outside those pairs it gets lost quickly.
 
-### Cómo se consiguió un solo modelo que haga las dos cosas
+### How one model came to do both
 
-Antes había dos intentos y los dos fallaban por su lado: el modelo del corpus no sabía de diálogo (4,50 bits/byte en los pares) y el continuado solo con diálogo **olvidó el español** (6,76 bits/byte en el Quijote). La solución fue entrenar el bloque de K3 con el corpus **mezclado**: 2,1 MB de texto más los 209 kB de diálogo repetidos, 1.500 pasos continuando desde el modelo base.
+There used to be two attempts and both failed on their own side: the corpus model knew no dialogue (4.50 bits/byte on the pairs) and the one continued on dialogue only **forgot Spanish** (6.76 bits/byte on the *Quijote*). The fix was to train the K3 block on a **mixed** corpus: 2.1 MB of text plus the 209 kB of dialogue repeated, 1,500 steps on from the base model.
 
-| | corpus (Quijote) | diálogo |
+| | corpus (*Quijote*) | dialogue |
 |---|---|---|
-| modelo del corpus | 1,899 bpb | 4,504 bpb |
-| modelo del diálogo | 6,763 bpb | 0,105 bpb |
-| **`gravity.npz` (mezclado)** | **1,860 bpb** | 0,213 bpb |
+| corpus model | 1.899 bpb | 4.504 bpb |
+| dialogue model | 6.763 bpb | 0.105 bpb |
+| **`gravity.npz` (mixed)** | **1.860 bpb** | 0.213 bpb |
 
-Sale mejor que el base en su propio corpus (1,860 frente a 1,899) y mucho mejor que el base en diálogo. Pierde frente al especialista en diálogo (0,213 frente a 0,105) — es el precio de tener uno en vez de dos, y está aquí escrito para que nadie lo descubra por su cuenta.
+It beats the base on its own corpus and is far better at dialogue. It loses to the dialogue specialist (0.213 against 0.105): the price of one model instead of two, written here so nobody has to find it out.
 
-## Automejora: `evolve`
+## Self-improvement: `evolve`
 
-Sí, se mejora solo, y con las reglas escritas donde se pueden leer. Un bucle de
-*expert iteration*: el modelo escribe respuestas, un verificador programático
-tira las malas, las buenas vuelven a ser texto de entrenamiento, y al final el
-modelo tiene que aprobar un examen para que sus pesos nuevos se guarden.
+Yes, it improves itself, with the rules written where you can read them. A loop of *expert iteration*: the model writes answers, a programmatic verifier throws out the bad ones, the good ones become training text again, and at the end the model has to pass an exam for its new weights to be saved.
 
 ```console
 $ gravity evolve --weights weights/gravity.npz --rounds 2 --steps 40 --lr 1e-4 --candidates 3 --keep-from -1.8
@@ -647,239 +646,188 @@ round 2: the model writes, the verifier chooses
 done: 1/2 rounds kept
 ```
 
-**El verificador** (`gravity/evolve.py`, 40 líneas) rechaza una respuesta si:
-está vacía o rota de UTF-8, tiene menos de tres palabras, no termina en puntuación,
-ocupa más de 180 bytes, repite un 4-grama (el bucle clásico de un modelo
-pequeño), filtra las marcas de turno o copia el enunciado. De las 4 respuestas
-candidatas por pregunta se queda la de mayor log-probabilidad propia.
+**The verifier** ([`gravity/evolve.py`](gravity/evolve.py)) rejects an answer if it is empty or broken UTF-8, has fewer than three words, does not end in punctuation, is over 180 bytes, repeats a 4-gram (the classic loop of a small model), leaks the turn markers or copies the question. Of the candidates per question, it keeps the one with the highest log-probability.
 
-**El examen** son cuatro medidas, y las cuatro tienen que salir bien:
+**The exam** is four measures, and all four must pass:
 
-| Medida | Qué castiga |
+| Measure | What it punishes |
 |---|---|
-| `pass` | que deje de dar respuestas que pasan el verificador |
-| `sure` | que pierda confianza en lo que escribe |
-| `retention` | que olvide los pares que ya sabía: log-probabilidad media de sus respuestas conocidas, en nats/byte |
-| `guard` bpb | que se estropee su texto de siempre (tolerancia 0,05) |
+| `pass` | giving fewer answers that pass the verifier |
+| `sure` | losing confidence in what it writes |
+| `retention` | forgetting pairs it already knew: mean log-probability of its known answers, in nats/byte |
+| `guard` bpb | damaging its usual text (tolerance 0.05) |
 
-`fidelity` (el tanto por ciento de respuestas conocidas que acierta con el argmax, primeros 20 caracteres) se sigue midiendo y sale en el registro, pero **no decide**: con 17 pares reservados, un par que cambia una letra son 6 puntos, así que rondas inofensivas salían rechazadas. Medido: 20 pasos a `lr 5·10⁻⁵` dejaban la retención idéntica (−0,099 → −0,099) mientras el exacto caía del 76 % al 53 %. La retención no depende de una letra.
+`fidelity` (the share of known answers it gets right with argmax, first 20 characters) is still measured and logged but **does not decide**: with 17 held-out pairs, one changed letter is 6 points, so harmless rounds were being rejected. Retention does not depend on one letter.
 
-**Dos fallos que salieron de aquí, y las dos correcciones.** El primero: la primera versión del examen no miraba la fidelidad, y tres rondas agresivas (250 pasos, lr 6e-4) se aceptaron mientras olvidaba un poco (95 % → 93 %). Por eso hay una medida de olvido dentro del examen. El segundo: `one_round` entrena **en el sitio** con AdamW, así que una ronda rechazada seguía contaminando la siguiente —el «weights of this round are discarded» era mentira—; ahora copia antes de entrenar, con test que lo fija.
+**Two bugs that came out of this, and their fixes.** First, the first exam did not look at fidelity, and three aggressive rounds (250 steps, lr 6e-4) were accepted while it forgot a little (95 % → 93 %); that is why there is a forgetting measure in the exam. Second, `one_round` trained **in place**, so a rejected round kept contaminating the next ("weights of this round are discarded" was a lie); it now copies before training, with a test that pins it.
 
-Cada ronda, aceptada o no, queda en `weights/evolve-log.jsonl` con las cinco medidas y los segundos que tardó.
+**What this is not.** The model does not rewrite its own code or grow by itself. Its ceiling is exactly the verifier: whatever the verifier does not check, the loop can make worse without noticing. It is iteration with rejection, not recursion.
 
-**Lo que esto no es.** El modelo no reescribe su propio código ni crece solo.
-Su techo es exactamente el verificador: si el verificador no mira algo, el bucle
-lo puede empeorar sin enterarse — pasó y está arriba, medido. Es iteración con
-rechazo, no recursión.
+## Gravity with the Kimi K3 architecture, piece by piece
 
-## Gravity con la arquitectura de Kimi K3, pieza a pieza
+**Kimi K3** ([technical report](https://huggingface.co/moonshotai/Kimi-K3)) is a MoE with **2.8 trillion parameters** (104 billion active) and four pieces of its own; three are implemented in Gravity and the fourth is not, with the reason written down. The model is still called **Gravity**: what K3 changes is the block, not the name.
 
-Pediste la arquitectura de **Kimi K3** ([informe técnico](https://huggingface.co/moonshotai/Kimi-K3)) y **MoonEP**. Son dos cosas distintas y conviene separarlas antes de nada:
-
-- **MoonEP** ([MoonshotAI/MoonEP](https://github.com/MoonshotAI/MoonEP), MIT) no es una arquitectura: es *expert parallelism*, una librería que replica expertos "calientes" para que ningún nodo del clúster espere. Resuelve un problema de reparto entre GPUs; en una Raspberry Pi no hay nada que repartir.
-El modelo sigue llamándose **Gravity**, aquí y en todas partes: lo que cambia con `--arch k3` es el bloque, no el nombre. **Kimi K3** es un MoE de **2,8 billones de parámetros** (104.000 millones activos) con cuatro piezas propias; tres están implementadas en Gravity y la cuarta no, con el motivo escrito.
-
-| Pieza de la arquitectura | En Gravity | Cómo |
+| Piece | In Gravity | How |
 |---|---|---|
-| **KDA** (Kimi Delta Attention) | **Sí** — `gravity/k3.py`, `--arch k3` | Atención lineal con regla delta en forma recurrente: estado fijo `dk × dk` por cabeza, sin softmax y sin caché KV. Los *kernels* troceados de K3 son un truco de GPU para la misma función, no otra función. |
-| **Stable LatentMoE** | **Sí** | Experto compartido a ancho completo, siempre activo, más top-k expertos en un espacio latente estrecho detrás de `W↓` y `W↑` compartidos. |
-| **SiTU-GLU** | **Sí** | `β₁·tanh(x/β₁)·σ(x)` y `β₂·tanh(x/β₂)` con β₁=4, β₂=25: la puerta y la rama de subida quedan acotadas por muy grande que sea la entrada, así el camino enrutado (cuatro matmuls apilados) no explota. |
-| **Attention Residuals** | No | Reparte la conexión residual en 8 bloques de ~12 capas. Con 2–3 capas no hay profundidad que conectar: sería una suma de términos idénticos. |
-| **MoonEP** | No aplica | Paralelismo entre nodos; aquí hay un solo dispositivo. |
+| **KDA** (Kimi Delta Attention) | **Yes**, [`gravity/k3.py`](gravity/k3.py) | Linear attention with the delta rule in recurrent form: a fixed `dk × dk` state per head, no softmax and no KV cache. The PyTorch trainer uses the chunked form, which is the same function. |
+| **Stable LatentMoE** | **Yes** | A full-width shared expert, always active, plus top-k experts in a narrow latent space behind shared `W↓` and `W↑`. |
+| **SiTU-GLU** | **Yes** | `β₁·tanh(x/β₁)·σ(x)` and `β₂·tanh(x/β₂)` with β₁=4, β₂=25: the gate and the up branch stay bounded however large the input, so the routed path (four stacked matmuls) cannot blow up. |
+| **Attention Residuals** | No | It spreads the residual connection over 8 blocks of ~12 layers. With 2–8 layers there is no depth to connect. |
+| **MoonEP** | Does not apply | [MoonEP](https://github.com/MoonshotAI/MoonEP) is expert parallelism across GPU nodes, a library, not an architecture; here there is a single device. |
 
-Los gradientes de las tres piezas están escritos a mano y comprobados contra diferencias finitas en float64, pieza por pieza y en el modelo entero ([`tests/test_k3.py`](tests/test_k3.py), 13 tests). No es una promesa: si la backward estuviera mal, esos tests no pasan.
+The gradients of all three pieces are written by hand and checked against finite differences in float64, piece by piece and for the whole model ([`tests/test_k3.py`](tests/test_k3.py)). If the backward were wrong, those tests would not pass.
 
-### Y de DeepSeek V4: mHC (`--hyper`)
-
-Del informe de V4 se puede traer una pieza sin clúster: **mHC**, *manifold-constrained hyper-connections*. La idea es sencilla de decir y tiene su gracia:
-
-- en vez de **una** corriente residual, hay `n` (V4 usa 4);
-- cada subcapa lee una mezcla convexa de las corrientes (`pre_w`) y escribe su salida repartida entre ellas (`post_w`);
-- las corrientes se recombinan entre sí con una matriz `B` que se construye desde logits con **Sinkhorn**, de modo que sea **doblemente estocástica**;
-- por el teorema de Birkhoff, toda matriz doblemente estocástica es combinación convexa de permutaciones, así que su norma espectral es ≤ 1: con muchas capas la señal no puede crecer ni apagarse. Eso es lo que le permite a V4 ser tan profundo.
-
-Está implementado en [`gravity/hc.py`](gravity/hc.py) y se enciende con `--hyper 4`. Los gradientes de Sinkhorn (que es un bucle de normalizaciones) y de las dos mezclas están comprobados contra diferencias finitas en float64, igual que el resto:
-
-| Pieza | Error relativo peor |
-|---|---|
-| Sinkhorn (6 iteraciones) | 1,9·10⁻⁸ |
-| Mezcla previa (`pre_w`) | 2,2·10⁻⁹ |
-| Mezcla posterior (`H`, `y`, `post_w`) | 4,1·10⁻⁹ |
-| Modelo entero con `--hyper 2` | 4,4·10⁻⁴ (en un sesgo diminuto) |
-
-Lo que **no** está medido es que mejore: la restricción de Birkhoff sirve para atar decenas de capas, y Gravity tiene 2. Con `--hyper 4` el modelo pesa 48 parámetros más por bloque (nada) y arrastra 4 veces más estado residual por token, a cambio de una estabilidad que a esta profundidad nadie necesita. Se queda disponible, apagado, y con la promesa justa: cuando haya 8–12 capas y GPU, se entrena con y sin él y se mira el número.
-
-```bash
-python -m gravity train --hyper 4 --data data/seed   # corrientes de V4
-python -m gravity info                              # dice si el checkpoint las tiene
-```
-
-### Y de DeepSeek V3: repartir el trabajo entre expertos sin pérdida auxiliar
-
-Un MoE tiende a enamorarse de unos pocos expertos: el router manda casi todo a dos o tres y el resto se queda sin aprender. Lo habitual es sumar una pérdida auxiliar que castigue el desequilibrio, pero esa pérdida tira del modelo en otra dirección que la de predecir bien. DeepSeek V3 lo hace sin ella, y es lo que usa ahora el MoE latente de Gravity:
-
-- cada experto tiene un **sesgo** que se suma a los logits del router **solo para elegir** el top-k; el peso con que entra cada experto sale de los logits sin sesgo;
-- tras cada paso de entrenamiento, el sesgo se mueve `γ·sign(carga media − carga del experto)`: el que trabaja poco sube un poco, el que va sobrecargado baja.
-
-No hay término nuevo en la pérdida, el gradiente no cambia (el sesgo tiene gradiente cero y es 1-D, así que AdamW no lo toca) y los tests de gradientes en float64 siguen pasando con él encendido. Está en `moe_forward`/`moe_backward` de [`gravity/k3.py`](gravity/k3.py); `gravity train` lo enciende por defecto al entrenar **desde cero** (`--moe-balance 0.01`, `0` para apagarlo); con `--resume` solo se añade si lo pides, por lo que se cuenta abajo.
-
-Medido con [`scripts/medir_equilibrio.py`](scripts/medir_equilibrio.py): dos Gravity iguales (d_model 64, 2 capas, 8 expertos top-2), 1.500 pasos de Quijote, evaluados en el 10 % final que no ven. «Desequilibrio» es la carga del experto más usado entre la media (1,0 = reparto perfecto):
-
-| γ | desequilibrio (semilla 0) | bits/byte | desequilibrio (semilla 1) | bits/byte |
-|---|---|---|---|---|
-| 0 (sin equilibrado) | 2,04 | 2,283 | 1,51 | 2,267 |
-| 0,001 | 1,09 | 2,248 | | |
-| **0,01** | **1,09** | 2,234 | **1,07** | 2,286 |
-| 0,03 | 1,10 | 2,262 | | |
-
-Reparte casi perfecto de forma fiable; la calidad queda igual **dentro del ruido** (mejora con una semilla y empeora con la otra, ±0,02 bits/byte). A este tamaño no hace el modelo más rápido —con top-2 el trabajo total es el mismo—: lo que compra es que ningún experto se quede muerto cuando Gravity crezca. El `weights/gravity.npz` del repo se entrenó antes y no lleva sesgo: enruta exactamente igual que antes.
-
-**Ponérselo a un modelo ya entrenado sale peor.** Probado con el publicado: 1.500 pasos más de ajuste (lr 5·10⁻⁴, misma semilla), uno con el sesgo añadido a cero y otro sin él como control. En los 64 kB finales que no ve:
-
-| | validación no vista | corpus seed | diálogo |
-|---|---|---|---|
-| publicado | 1,832 | 1,883 | 0,215 |
-| ajuste sin equilibrado | 1,833 | 1,860 | 0,175 |
-| ajuste con equilibrado | 1,862 | 1,891 | 0,192 |
-
-Con el equilibrado pierde 0,03 bits/byte frente al control: los expertos ya estaban especializados y obligarle a repartir de nuevo le cuesta. Y el control tampoco mejora de verdad (igual en lo no visto; lo que gana en seed y diálogo es texto con el que ya entrenó). Ninguno sustituye al publicado. El equilibrado es para el entrenamiento desde el principio.
-
-### ¿En qué está escrito Kimi K3?
-
-El modelo en sí **no está escrito en ningún lenguaje**: los pesos son números. Lo que se escribe es el código que lo entrena y el que lo sirve, y ahí Moonshot no esconde las cartas: sus repositorios públicos dicen bastante.
-
-| Repositorio | Qué es | Lenguajes (bytes) |
-|---|---|---|
-| [`MoonshotAI/MoonEP`](https://github.com/MoonshotAI/MoonEP) | *expert parallelism* con expertos redundantes (MIT) | **Python 513 kB**, CUDA 25 kB |
-| [`kvcache-ai/Mooncake`](https://github.com/kvcache-ai/Mooncake) | su plataforma de servicio centrada en la caché KV | **C++ 29 MB**, Rust 8 MB, Python 5,4 MB, CUDA 0,75 MB, Go, C, Shell |
-| [`MoonshotAI/Kimi-Dev`](https://github.com/MoonshotAI/Kimi-Dev) | su modelo de código | **Python 296 kB** |
-| [`MoonshotAI/MoBA`](https://github.com/MoonshotAI/MoBA) | atención por bloques para contexto largo | **Python 29 kB** |
-| [`MoonshotAI/Kimi-K3`](https://github.com/MoonshotAI/Kimi-K3) | la ficha de K3 | **sin código**: 1,4 MB de documentación |
-
-La foto es la de casi todo el mundo que entrena modelos grandes: **Python** para la investigación y el bucle de entrenamiento, **CUDA/C++** para los *kernels* que de verdad hacen la multiplicación (en MoonEP es un 5 % del código y el 90 % del trabajo), **Rust y C++** para el motor de inferencia que sirve a millones de usuarios, y Shell, CMake o Go como pegamento de compilación y herramientas. Nada de "Kimi está hecho en Shell": Shell aparece en los scripts de compilación de Mooncake y poco más.
-
-La consecuencia para Gravity: el código de K3 **no está publicado** (su repo es documentación), así que lo que hay aquí está escrito desde el informe técnico, no copiado — y está comprobado con diferencias finitas, que es la única forma honesta de decir "esto hace lo mismo".
-
-### Un solo fichero
-
-`weights/gravity.npz` es **el** modelo: 660.712 parámetros, 590 kB, KDA en la atención y MoE latente con SiTU-GLU en el MLP. No hay variantes que elegir ni ficheros que combinar; `--chat` solo cambia el formato del mensaje, y `learn`/`evolve`/`serve` trabajan sobre el mismo fichero.
-
-Los experimentos que se midieron y **no** se quedaron (el bloque denso antiguo, el MoE suelto, el continuado solo de diálogo) siguen explicados abajo con sus números, porque son la razón de las decisiones; lo que ya no existe es un segundo `.npz` en `weights/`.
-
-### La regla delta, y el detalle que la rompe
+### The delta rule, and the detail that breaks it
 
 ```
 S_t = (I − β_t k_t k_tᵀ) · Diag(α_t) · S_{t−1} + β_t k_t v_tᵀ        o_t = q_tᵀ S_t
 ```
 
-El estado `S` no crece con el contexto: son `dk × dk` números por cabeza, siempre. Ese es el motivo real por el que KDA importaría en una Pi (0 kB de caché KV), y no la calidad. Y no es teoría: generar usa ese estado (`kda_step`), así que cada byte cuesta O(1) en vez de repetir el prefijo entero. Medido con el modelo real: **7,7× más rápido** (817 frente a 106 bytes/s) y el pico de RAM baja de 47 a **41 MB**, porque ya no se reconstruye el contexto en cada paso.
+The state `S` does not grow with the context: `dk × dk` numbers per head, always. That is the real reason KDA matters on a Pi (0 kB of KV cache). Generation uses that state (`kda_step`), so each byte costs O(1) instead of re-running the whole prefix: measured on the real model, **7.7× faster** (817 against 106 bytes/s at the time) and peak RAM down from 47 to **41 MB**.
 
-El detalle: **`k` y `q` van normalizados a norma 1**. Con claves sin normalizar, la matriz de transición `(I − β k kᵀ)` tiene el autovalor `1 − β‖k‖²`, que con `‖k‖ ≈ 5,6` y `β ≈ 0,5` vale −15: el estado se desborda a los pocos tokens. La primera versión de este código daba `loss = nan` en el paso 1 por exactamente eso. Con `‖k‖ = 1` los autovalores son `1 − β ∈ (0, 1]` y `1`, y la recurrencia es estable. La normalización tiene su propia backward (es una proyección sobre la esfera) y está dentro del gradcheck.
+The detail: **`k` and `q` are normalised to unit norm**. With unnormalised keys, the transition matrix `(I − β k kᵀ)` has eigenvalue `1 − β‖k‖²`, which with `‖k‖ ≈ 5.6` and `β ≈ 0.5` is −15: the state overflows within a few tokens. The first version of this code gave `loss = nan` at step 1 for exactly that reason. With `‖k‖ = 1` the eigenvalues are `1 − β ∈ (0, 1]` and `1`, and the recurrence is stable.
 
-### Por qué el bloque es este y no el denso
+### Why this block and not the dense one
 
-Mismo corpus (`data/seed`, 2,1 MB) y mismo presupuesto de **18,4 M bytes** para las dos versiones, en el MacBook (CPU, NumPy):
+Same corpus (`data/seed`, 2.1 MB) and the same budget of **18.4 M bytes** for both, on the MacBook (CPU, NumPy):
 
-| | denso (3 capas) | **KDA (2 capas), el elegido** |
+| | dense (3 layers) | **KDA (2 layers), chosen** |
 |---|---|---|
-| Parámetros | 644.224 | 660.712 |
+| Parameters | 644,224 | 660,712 |
 | Checkpoint | 519 kB | 590 kB |
-| Validación | 1,789 bits/byte | **1,781 bits/byte** |
-| Entrenar 18,4 M bytes | 7,5 min (40,9 k tok/s) | 27,9 min (11,0 k tok/s) |
-| Generar | ≈ 2.600 bytes/s | ≈ 650–780 bytes/s |
+| Validation | 1.789 bits/byte | **1.781 bits/byte** |
+| Training 18.4 M bytes | 7.5 min (40.9k tok/s) | 27.9 min (11.0k tok/s) |
 
-El denso gana en velocidad (4× al escribir, 3,7× al entrenar) y el KDA gana en lo que importa para el futuro del proyecto: **estado constante y ninguna caché KV**, que es lo que hace falta cuando el contexto crezca. A igualdad de bytes vistos, el KDA sale 0,008 bits/byte mejor. Se eligió el KDA porque Gravity es el modelo de la arquitectura de K3 y porque el techo del contexto es lo próximo que hay que subir; el precio (más lento en CPU) está dicho aquí y en las limitaciones.
+The dense block is faster on the CPU; KDA wins on what matters for the project's future, **constant state and no KV cache**, and is slightly better at equal bytes seen. The dense block is still available with `--arch gpt`.
 
-### ¿En qué está escrito Kimi K3?
+### From DeepSeek V3: balancing experts without an auxiliary loss
 
-El modelo en sí **no está escrito en ningún lenguaje**: los pesos son números. Lo que se escribe es el código que lo entrena y el que lo sirve, y ahí Moonshot no esconde las cartas: sus repositorios públicos dicen bastante.
+A MoE tends to fall for a few experts: the router sends almost everything to two or three and the rest never learn. The usual fix adds an auxiliary loss that punishes imbalance, but that loss pulls the model away from predicting well. DeepSeek V3 does it without one, and so does Gravity's latent MoE:
 
-| Repositorio | Qué es | Lenguajes (bytes) |
+- each expert has a **bias** added to the router logits **only to choose** the top-k; the weight each expert gets comes from the logits without the bias;
+- after each training step, the bias moves by `γ·sign(mean load − expert load)`: an underused expert goes up a little, an overloaded one goes down.
+
+There is no new term in the loss and the gradient does not change. It is in `moe_forward`/`moe_backward` of [`gravity/k3.py`](gravity/k3.py) and in the PyTorch trainer; `gravity train` turns it on by default when training **from scratch** (`--moe-balance 0.01`, `0` to turn it off).
+
+Measured with [`scripts/medir_equilibrio.py`](scripts/medir_equilibrio.py): two identical Gravity models (d_model 64, 2 layers, 8 experts top-2), 1,500 steps of *Quijote*, evaluated on the unseen final 10 %. "Imbalance" is the load of the busiest expert over the mean (1.0 = perfect):
+
+| γ | imbalance (seed 0) | bits/byte | imbalance (seed 1) | bits/byte |
+|---|---|---|---|---|
+| 0 (no balancing) | 2.04 | 2.283 | 1.51 | 2.267 |
+| 0.001 | 1.09 | 2.248 | | |
+| **0.01** | **1.09** | 2.234 | **1.07** | 2.286 |
+| 0.03 | 1.10 | 2.262 | | |
+
+It balances almost perfectly and reliably; quality stays the same **within noise**. What it buys is that no expert is left dead when Gravity grows. The shipped `weights/gravity.npz` was trained before and has no bias.
+
+**Adding it to an already trained model is worse.** Tried on the shipped model: 1,500 more steps (lr 5·10⁻⁴), one with the bias added at zero and one without as a control. On the unseen final 64 kB:
+
+| | unseen validation | seed corpus | dialogue |
+|---|---|---|---|
+| shipped | 1.832 | 1.883 | 0.215 |
+| fine-tune without balancing | 1.833 | 1.860 | 0.175 |
+| fine-tune with balancing | 1.862 | 1.891 | 0.192 |
+
+With balancing it loses 0.03 bits/byte against the control: the experts were already specialised. Balancing is for training from the start.
+
+### From DeepSeek V4: mHC (`--hyper`)
+
+**mHC**, *manifold-constrained hyper-connections*:
+
+- instead of **one** residual stream there are `n` (V4 uses 4);
+- each sublayer reads a convex mix of the streams (`pre_w`) and writes its output spread among them (`post_w`);
+- the streams are recombined with a matrix `B` built from logits with **Sinkhorn**, so that it is **doubly stochastic**;
+- by Birkhoff's theorem every doubly stochastic matrix is a convex combination of permutations, so its spectral norm is ≤ 1: across many layers the signal can neither grow nor die out.
+
+It is in [`gravity/hc.py`](gravity/hc.py) and is turned on with `--hyper 4`. The gradients of Sinkhorn and of both mixes are checked against finite differences in float64 (worst relative error 1.9·10⁻⁸ for Sinkhorn, 4.4·10⁻⁴ for the whole model on a tiny bias). What is **not** measured is that it helps: the constraint exists to tie together dozens of layers, and the shipped Gravity has 2. It stays available and off until there is a deep model to test it on.
+
+### What is Kimi K3 written in?
+
+The model itself is **not written in any language**: weights are numbers. What gets written is the code that trains and serves it, and Moonshot's public repositories say a fair amount:
+
+| Repository | What it is | Languages (bytes) |
 |---|---|---|
-| [`MoonshotAI/MoonEP`](https://github.com/MoonshotAI/MoonEP) | *expert parallelism* con expertos redundantes (MIT) | **Python 513 kB**, CUDA 25 kB |
-| [`kvcache-ai/Mooncake`](https://github.com/kvcache-ai/Mooncake) | su plataforma de servicio centrada en la caché KV | **C++ 29 MB**, Rust 8 MB, Python 5,4 MB, CUDA 0,75 MB, Go, C, Shell |
-| [`MoonshotAI/Kimi-Dev`](https://github.com/MoonshotAI/Kimi-Dev) | su modelo de código | **Python 296 kB** |
-| [`MoonshotAI/MoBA`](https://github.com/MoonshotAI/MoBA) | atención por bloques para contexto largo | **Python 29 kB** |
-| [`MoonshotAI/Kimi-K3`](https://github.com/MoonshotAI/Kimi-K3) | la ficha de K3 | **sin código**: 1,4 MB de documentación |
+| [`MoonshotAI/MoonEP`](https://github.com/MoonshotAI/MoonEP) | expert parallelism with redundant experts (MIT) | **Python 513 kB**, CUDA 25 kB |
+| [`kvcache-ai/Mooncake`](https://github.com/kvcache-ai/Mooncake) | their serving platform built around the KV cache | **C++ 29 MB**, Rust 8 MB, Python 5.4 MB, CUDA 0.75 MB, Go, C, Shell |
+| [`MoonshotAI/Kimi-Dev`](https://github.com/MoonshotAI/Kimi-Dev) | their code model | **Python 296 kB** |
+| [`MoonshotAI/MoBA`](https://github.com/MoonshotAI/MoBA) | block attention for long context | **Python 29 kB** |
+| [`MoonshotAI/Kimi-K3`](https://github.com/MoonshotAI/Kimi-K3) | the K3 model card | **no code**: 1.4 MB of documentation |
 
-La foto es la de casi todo el mundo que entrena modelos grandes: **Python** para la investigación y el bucle de entrenamiento, **CUDA/C++** para los *kernels* que de verdad hacen la multiplicación (en MoonEP es un 5 % del código y el 90 % del trabajo), **Rust y C++** para el motor de inferencia que sirve a millones de usuarios, y Shell, CMake o Go como pegamento de compilación y herramientas. Nada de "Kimi está hecho en Shell": Shell aparece en los scripts de compilación de Mooncake y poco más.
+The usual picture: **Python** for research and the training loop, **CUDA/C++** for the kernels that do the multiplying, **Rust and C++** for the inference engine. K3's code is **not published**, so what is here is written from the technical report, not copied, and checked with finite differences, which is the only honest way to say "this computes the same thing". That is also why Gravity trains in Python (PyTorch on the GPU, where NVIDIA's libraries do the work) and why a C or Rust inference engine is the way to make the Pi faster.
 
-La consecuencia para Gravity: el código de K3 **no está publicado** (su repo es documentación), así que lo que hay aquí está escrito desde el informe técnico, no copiado — y está comprobado con diferencias finitas, que es la única forma honesta de decir "esto hace lo mismo".
-
-### Automejora, y su freno
-
-`evolve` no sabe de arquitecturas: escribe, el verificador elige, entrena y examina, y solo guarda los pesos si el examen sale mejor. La primera vez que se probó, sobre el modelo de diálogo, se aceptaron 3 rondas mientras la fidelidad caía de 95 % a 93 %: se estaba auto-confirmando y olvidando. Con la fidelidad dentro del examen, las rondas agresivas se rechazan (0 de 2) y las conservadoras se aceptan (3 de 3) con la fidelidad intacta en el 94 %. Ese es el freno, y se puede leer entero en `gravity/evolve.py`.
-
-```bash
-make evolve      # escribe, se filtra, se examina; si no mejora, no se guarda
-```
-
-## Estructura
+## Layout
 
 ```text
-gravity           # el paquete (esto es todo el modelo)
-  model.py        # forward, backward a mano, muestreo
-  k3.py           # KDA + LatentMoE + SiTU-GLU (la arquitectura de Kimi K3)
-  hc.py           # mHC de DeepSeek V4: corrientes residuales + Sinkhorn
-  optim.py        # AdamW + recorte de gradiente + cosine
-  io.py           # .npz int8 con escala por tensor
-  data.py         # corpus y lotes
-  train.py        # preentrenamiento
-  learn.py        # aprendizaje continuo con veredicto
-  eval.py         # bits por byte
-  bench.py        # velocidad, memoria, tamaño
-  backend.py      # NumPy o CuPy en la GPU
-  sample.py       # CLI de conversación
-data/seed         # 2,1 MB: Quijote (dominio público) + texto propio
-scripts           # corpus_dart.py (63,5 MB de Dart BSD-3) y medir_tamanos.py
-weights           # los pesos abiertos
-tests             # incluido el test de gradientes numéricos
-notebooks         # Colab + CuPy
+gravity/               the package
+  model.py             embeddings, loss, sampling, recurrent generation
+  k3.py                KDA + LatentMoE + SiTU-GLU + DeepSeek V3 balancing (NumPy, backward by hand)
+  hc.py                mHC from DeepSeek V4: residual streams + Sinkhorn
+  torch_train.py       the same model trained with PyTorch: chunked KDA, batched experts
+  train.py             pre-training (NumPy or CuPy)
+  learn.py             continual learning with a verdict
+  evolve.py            self-improvement with a verifier and an exam
+  corregir.py          learning from one mistake
+  recuerdos.py         memory of the user and «no lo sé»
+  tui.py               the full-screen TUI
+  repl.py, logo.py     the line CLI
+  idioma.py            English or Spanish interface
+  modos.py             auto / preguntar / plan / lectura / bypass
+  autopiloto.py        learning and self-improvement without commands
+  ui.py                the window, the phone and /api/voz
+  tareas.py            reminders and timers
+  mcp.py               MCP server and client
+  voz.py               voice: Vosk to hear, Piper/espeak/say to speak
+  telegram.py          the Telegram bot
+  serve.py             HTTP API for other programs
+  optim.py, io.py, data.py, eval.py, bench.py, backend.py, sample.py, tokenizer.py
+data/seed              2.1 MB: Quijote (public domain) + our own text
+data/mixto, data/chat  the mixed corpus and the dialogues
+data/examen            the choice exam
+scripts/               datasets, translation, exam, Colab, measurements
+ejemplos/              templates for ~/.gravity, with placeholders
+weights/               the open weights
+tests/                 ~200 tests, including numerical gradient checks
+notebooks/             Colab + CuPy
 ```
 
 ## Tests
 
 ```bash
-python -m pytest -q     # 51 tests en menos de dos segundos
+python -m pytest -q     # ~200 tests in about 15 seconds
 ```
 
-Lo importante no son los 51 tests, son tres:
+The ones that matter most:
 
-- **`test_gradients_match_finite_differences`**: perturba parámetros al azar en ±0,01, compara la derivada numérica con la analítica de la backward escrita a mano y exige error relativo < 5 %. Si la backward está mal, esto no pasa.
-- **`test_k3_full_model_gradients_match_finite_differences`**: lo mismo para el bloque KDA en float64, coordenada a coordenada, incluidas la normalización de KDA, la puerta de SiTU y el router del MoE. Tolerancia 2·10⁻⁴.
-- **`test_attention_is_causal`**: cambia los bytes del futuro y comprueba que los logits del pasado no se mueven. Si hubiera fuga de información, el modelo entrenaría con trampa.
+- **`test_gradients_match_finite_differences`** and **`test_k3_full_model_gradients_match_finite_differences`**: the hand-written backward against numerical derivatives, coordinate by coordinate in float64, including KDA's normalisation, the SiTU gate and the MoE router.
+- **`test_attention_is_causal`**: changes future bytes and checks that past logits do not move. If information leaked, the model would train by cheating.
+- **`tests/test_torch.py`**: the PyTorch trainer gives the same loss and gradients as NumPy (skipped if torch is not installed).
 
-La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) los pasa en Python 3.10, 3.12 y 3.13 en Ubuntu, y además entrena cuatro pasos y ejecuta un ciclo de `learn` para comprobar que la CLI no se rompe.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs them on Python 3.10, 3.12 and 3.13 on Ubuntu, and also trains a few steps and runs a `learn` cycle to check the CLI does not break.
 
-## Limitaciones
+## Limitations
 
-- **128 bytes de contexto** son unas 25 palabras. No recuerda una conversación larga.
-- **No tiene conocimiento del mundo.** Su corpus es una novela y medio folio de frases nuevas; por eso habla como el Quijote aunque le pidas otra cosa.
-- **La generación es lenta en hardware pequeño**: unos cientos de bytes por segundo en un portátil, decenas en una Pi. Cada byte es una pasada completa por la red; el modelo denso no tiene caché KV todavía. La variante K3 no tiene caché que hacer (estado constante), pero en NumPy es 4 veces más lenta porque recorre los 128 tokens en un bucle.
-- **Entrenar en la propia Pi es viable pero lento** (unas 15–25 veces más lento que en un portátil). Para aprender texto nuevo, mejor entrenar en el ordenador y copiar el `.npz`.
-- **El backend GPU no está probado en este repositorio con una tarjeta física.** El camino CPU es el que usa la CI; si CuPy te da problemas, `GRAVITY_BACKEND=numpy` y listo.
+- **1,024 bytes of context**, about 200 words. It does not remember a long conversation by itself (the memory file does).
+- **No knowledge of the world.** Its corpus is a novel and some sentences of our own; 55 % on the choice exam, near chance.
+- **Generation is slow on small hardware in Python**: thousands of bytes per second for the shipped model on a laptop, and 7× slower for a 15.8 M model. A C or Rust inference loop is the fix.
+- **Training on the Pi itself is possible but slow.** Better to train on a computer or Colab and copy the `.npz`.
+- **Not measured on a physical Raspberry Pi** in this repository; all RAM and speed numbers are from a MacBook.
 
 ## Roadmap
 
-- [x] **KDA / atención lineal al estilo K3** — hecho y es el único bloque del modelo; falta probarlo con contexto largo, que es donde gana
-- [ ] Subir el contexto a 1–4 kB con KDA: ahí su estado constante sí paga
-- [x] Equilibrado de expertos sin pérdida auxiliar (DeepSeek V3): reparte 2,04 → 1,09, calidad igual
-- [ ] Reentrenar `weights/gravity.npz` con el equilibrado. Intentado con su receta de 1.500 pasos **desde cero**: 2,003 bits/byte en Quijote frente a 1,726, porque el modelo publicado es el base de 15.000 pasos más 1.500 de ajuste, no 1.500 desde cero. Ajustar el publicado añadiéndole el sesgo también pierde (1,862 frente a 1,833 del control). Se queda el actual; lo que falta es el preentrenamiento largo desde cero con el equilibrado
-- [ ] mHC (DeepSeek V4) con 8–12 capas: medir si la restricción de Birkhoff cambia algo (hoy son 2 capas, no hay nada que atar)
-- [ ] Caché KV para multiplicar por 5–10 la velocidad de generación
-- [ ] Multiplicaciones int8 en la inferencia (sin desquantizar)
-- [ ] Tokenizador BPE opcional para exprimir el contexto
-- [ ] `evolve` con un verificador que mire algo más que la forma (coherencia con la pregunta)
-- [ ] Un `learn` con repetición espaciada del material antiguo
+- [x] **KDA, K3-style linear attention**: done, the only block of the model
+- [x] Expert balancing without an auxiliary loss (DeepSeek V3): imbalance 2.04 → 1.09, same quality
+- [x] PyTorch trainer with chunked KDA, checked against NumPy
+- [x] Open datasets for conversation and reasoning, Spanish translation, and the choice exam
+- [ ] Conversation-focused 37 M model (training now), then a Spanish fine-tune; adopt only if it beats the shipped model on the exam
+- [x] 1,024 bytes of context with no learned positions (NoPE): better on every prediction benchmark ([`scripts/bench_contexto.py`](scripts/bench_contexto.py))
+- [ ] Go to 4 kB of context: KDA's constant state makes it cost no extra RAM
+- [ ] Inference in C or Rust with int8 weights: 5–10× faster on the Pi, a quarter of the RAM
+- [ ] mHC (DeepSeek V4) with 8–12 layers: measure whether the Birkhoff constraint changes anything
+- [ ] `evolve` with a verifier that checks more than form (coherence with the question)
+- [ ] A `learn` with spaced repetition of old material
 
----
+## Credits
 
-## English
-
-**Gravity** is a 644k-parameter byte-level Transformer written in plain NumPy — forward *and* backward by hand, no PyTorch, no tokenizer, no CUDA. Open weights are 522 kB (int8), it peaks around 50 MB of RAM, and it trains from scratch on a laptop CPU in about half an hour. It speaks Spanish (trained on *Don Quijote* plus a small corpus written for the project), and it can learn new text on-device through `python -m gravity learn`, which mixes the new material with a replay buffer and **refuses to keep the new weights** if the old text got worse. MIT licensed, by Shacortes and ByGamer01. GPU training via CuPy is one environment variable away (`GRAVITY_BACKEND=cupy`), with a Colab notebook included.
-
-## Créditos
-
-- Texto del *Quijote*: Miguel de Cervantes (1605/1615), dominio público, vía [Project Gutenberg #2000](https://www.gutenberg.org/ebooks/2000). `data/README.md` explica qué se regenera y con qué licencia.
-- La arquitectura es la de GPT (Radford et al., 2018) y GPT-2: pre-norm, GELU, cabeza atada. Nada aquí es nuevo salvo la decisión de que quepa y se pueda leer entero.
+- *Don Quijote* text: Miguel de Cervantes (1605/1615), public domain, via [Project Gutenberg #2000](https://www.gutenberg.org/ebooks/2000). [`data/README.md`](data/README.md) explains what is regenerated and under which licence.
+- Datasets: see [Datasets](#datasets) for each source and its licence. Translations by Qwen2.5-7B-Instruct (Apache 2.0).
+- Architecture: Kimi K3 (Moonshot AI) for KDA, LatentMoE and SiTU-GLU; DeepSeek V3 for auxiliary-loss-free balancing; DeepSeek V4 for mHC. Nothing here is new except the decision that it should fit on a Pi and be readable end to end.

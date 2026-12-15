@@ -19,3 +19,6 @@ def _agenda_aparte(tmp_path, monkeypatch):
     # Ni las correcciones de prueba en data/chat ni en weights/errores.jsonl de verdad.
     monkeypatch.setattr(corregir.apuntar, "__defaults__",
                         (tmp_path / "errores.jsonl", tmp_path / "correcciones.txt"))
+    # Ni rondas de evolve de verdad en segundo plano al cerrar una sesión de prueba
+    # (escribían weights/evolve-log.jsonl con rutas de la máquina).
+    monkeypatch.setenv("GRAVITY_AUTO_EVOLVE", "0")

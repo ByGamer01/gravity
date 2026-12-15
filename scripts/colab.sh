@@ -4,6 +4,10 @@
 #   !bash scripts/colab.sh perfil            # tok/s de varios tamaños en esta GPU
 #   !bash scripts/colab.sh datos             # dataset grande (es + en + código)
 #   !D=384 L=6 E=16 bash scripts/colab.sh entrenar
+#   !bash scripts/colab.sh traducir          # razonamiento en español con Qwen2.5-7B (vLLM)
+#   !MODULO=gravity.torch_train EXTRA=--bf16 D=768 L=12 bash scripts/colab.sh entrenar
+#
+# DATOS_ARGS se pasa tal cual a dataset_grande.py (p. ej. "--razonamiento-mb 300 --mates-mb 200").
 #
 # Si Google Drive está montado en /content/drive, el dataset y los pesos se
 # guardan allí y sobreviven a una desconexión; si no, se quedan en /content.
@@ -25,14 +29,18 @@ case "${1:-}" in
     if [ -f "$GUARDA/grande/dialogo.txt" ]; then
       [ "$GUARDA" = /content ] || cp -r "$GUARDA/grande" data/
     else
-      python scripts/dataset_grande.py --out data/grande
+      python scripts/dataset_grande.py --out data/grande ${DATOS_ARGS:-}
       [ "$GUARDA" = /content ] || cp -r data/grande "$GUARDA/"
     fi
     du -sh data/grande ;;
+  traducir)
+    pip install -q vllm datasets
+    python scripts/traducir.py --out data/grande/traducido-es.txt --smoltalk "${CONVERSACIONES:-40000}"
+    [ "$GUARDA" = /content ] || cp data/grande/traducido-es.txt "$GUARDA/grande/" ;;
   entrenar)
     D=${D:-384}; L=${L:-6}; E=${E:-16}
     # data/mixto va el último: su cola es el examen del modelo publicado (val 1,832).
-    python -m gravity train --data data/grande data/mixto \
+    python -m "${MODULO:-gravity.train}" --data data/grande data/mixto ${EXTRA:-} \
       --d-model "$D" --n-layer "$L" --kda-heads $((D / 32)) --kda-dim 32 \
       --moe-experts "$E" --moe-topk 2 --d-latent $((D / 4)) --d-ff-expert $((D / 2)) \
       --d-ff-shared $((2 * D)) --moe-balance 0.01 \

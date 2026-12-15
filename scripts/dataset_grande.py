@@ -23,6 +23,13 @@ de verdad con el 1,832 del publicado.
 Código: diálogos de programación con licencias abiertas (self-oss-instruct,
 CodeAlpaca, CodeFeedback) y textos educativos en inglés (Cosmopedia v2).
 
+Razonamiento (`--razonamiento-mb`, `--mates-mb`): conversaciones de varios
+turnos y con instrucciones de SmolTalk (smol-magpie-ultra, smol-constraints,
+everyday-conversations; Apache 2.0), problemas de GSM8K resueltos paso a paso
+(MIT) y explicaciones de matemáticas de FineMath (ODC-By). Todo en inglés: la
+versión en español sale de `scripts/traducir.py`, con Qwen2.5-7B (Apache 2.0),
+porque los GSM8K traducidos que hay en el Hub no declaran licencia.
+
 Inglés: lo mismo en inglés (Wikipedia, Gutenberg, oasst2 y Aya en inglés),
 con menos peso que el español por defecto (`--wiki-en-mb 250` frente a
 `--wiki-mb 400`): Gravity lee bytes, así que aprende los dos sin tocar nada.
@@ -167,6 +174,79 @@ def codigo(muestras, megas: int) -> list[str]:
     return pares
 
 
+def conversacion(mensajes, largo: int = 6000) -> str | None:
+    """Varios turnos -> `<usuario> …` / `<gravity> …`, acabando en Gravity."""
+    partes = []
+    for m in mensajes:
+        if m["role"] == "system":
+            continue
+        texto = limpio(m["content"])
+        if not texto or (m["role"] == "assistant" and OTRO_ASISTENTE.search(texto)):
+            return None
+        partes.append(("<usuario> " if m["role"] == "user" else "<gravity> ") + texto)
+    if len(partes) < 2 or not partes[-1].startswith("<gravity>"):
+        return None
+    texto = "\n".join(partes) + "\n\n"
+    return texto if len(texto) <= largo else None
+
+
+SMOLTALK = ("smol-magpie-ultra", "smol-constraints", "everyday-conversations")
+
+
+def smoltalk(muestras, megas: int) -> list[str]:
+    from datasets import load_dataset
+
+    pares = []
+    for nombre in SMOLTALK:
+        total, antes = 0, len(pares)
+        for fila in load_dataset("HuggingFaceTB/smoltalk", nombre, split="train", streaming=True):
+            c = conversacion(fila["messages"])
+            if c and not contaminado(c, muestras):
+                pares.append(c)
+                total += len(c.encode("utf-8"))
+            if total >= megas * 1_000_000 / len(SMOLTALK):
+                break
+        print(f"smoltalk {nombre}: {len(pares) - antes} conversaciones")
+    return pares
+
+
+def resuelto(respuesta: str, frase: str = "The answer is") -> str:
+    """Solución de GSM8K sin las anotaciones de calculadora (<<2*3=6>>)."""
+    pasos, _, final = respuesta.partition("####")
+    pasos = re.sub(r"<<[^>]*>>", "", pasos).strip()
+    return f"{pasos}\n{frase} {final.strip()}." if final.strip() else pasos
+
+
+def gsm8k(muestras) -> list[str]:
+    from datasets import load_dataset
+
+    pares = []
+    for fila in load_dataset("openai/gsm8k", "main", split="train"):
+        p = par(fila["question"], resuelto(fila["answer"]))
+        if p and not contaminado(p, muestras):
+            pares.append(p)
+    print(f"gsm8k: {len(pares)} problemas resueltos")
+    return pares
+
+
+def finemath(destino: Path, megas: int, muestras) -> int:
+    from datasets import load_dataset
+
+    ds = load_dataset("HuggingFaceTB/finemath", "finemath-4plus", split="train", streaming=True)
+    limite, total = megas * 1_000_000, 0
+    with destino.open("w", encoding="utf-8") as f:
+        for fila in ds:
+            texto = limpio(fila["text"])
+            if len(texto) < 500 or len(texto) > 20000 or contaminado(texto, muestras):
+                continue
+            f.write(texto + "\n\n")
+            total += len(texto.encode("utf-8")) + 2
+            if total >= limite:
+                break
+    print(f"finemath en: {total/1e6:.0f} MB")
+    return total
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(RAIZ / "data" / "grande"))
@@ -180,6 +260,9 @@ def main(argv=None) -> int:
     ap.add_argument("--sin-libros", action="store_true")
     ap.add_argument("--cosmo-mb", type=int, default=300, help="MB de textos educativos en inglés")
     ap.add_argument("--codigo-mb", type=int, default=150, help="MB de diálogo de programación")
+    ap.add_argument("--razonamiento-mb", type=int, default=0,
+                    help="MB de conversación de SmolTalk, más GSM8K entero (0 = nada)")
+    ap.add_argument("--mates-mb", type=int, default=0, help="MB de explicaciones de FineMath")
     args = ap.parse_args(argv)
 
     out = Path(args.out)
@@ -204,6 +287,10 @@ def main(argv=None) -> int:
         wiki += cosmopedia(out / "cosmopedia-en.txt", args.cosmo_mb, muestras)
     if args.codigo_mb:
         pares += codigo(muestras, args.codigo_mb)
+    if args.razonamiento_mb:
+        pares += smoltalk(muestras, args.razonamiento_mb) + gsm8k(muestras)
+    if args.mates_mb:
+        wiki += finemath(out / "finemath-en.txt", args.mates_mb, muestras)
     dialogo = "".join(pares).encode("utf-8")
     resto = wiki + libros
     # repeticiones para que la conversación pese lo pedido: d·k / (resto + d·k) = frac
