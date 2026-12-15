@@ -2,6 +2,7 @@
 
     pip install vllm datasets          # en Colab, con GPU
     python scripts/traducir.py --out data/grande/traducido-es.txt --smoltalk 40000
+    python scripts/traducir.py --modelo Qwen/Qwen2.5-7B-Instruct-AWQ   # T4: int4, cabe en 15 GB
 
 Traduce, conversación entera de una vez (así no pierde el hilo), los problemas
 de GSM8K resueltos paso a paso y una parte de SmolTalk con Qwen2.5-7B-Instruct
@@ -47,6 +48,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=str(RAIZ / "data" / "grande" / "traducido-es.txt"))
     ap.add_argument("--smoltalk", type=int, default=40000, help="conversaciones de SmolTalk")
     ap.add_argument("--lote", type=int, default=4000)
+    ap.add_argument("--modelo", default=MODELO, help="otro Qwen2.5 Apache 2.0, p. ej. el -AWQ para la T4")
     args = ap.parse_args(argv)
 
     from gutenberg_es import muestras_del_examen
@@ -57,7 +59,11 @@ def main(argv=None) -> int:
     # ~1.500 bytes por conversación de media: el tope en MB sale del número pedido
     todas = gsm8k(muestras) + smoltalk(muestras, max(1, args.smoltalk * 1500 // 1_000_000))
     todas = [c for c in todas if len(c) <= 4000]
-    llm = LLM(MODELO, dtype="bfloat16", max_model_len=8192, gpu_memory_utilization=0.9)
+    import torch
+
+    bf16 = torch.cuda.is_bf16_supported()  # la T4 no: allí va en float16
+    llm = LLM(args.modelo, dtype="bfloat16" if bf16 else "float16", max_model_len=8192,
+              gpu_memory_utilization=0.9)
     tok = llm.get_tokenizer()
     params = SamplingParams(temperature=0.2, max_tokens=3072)
 
