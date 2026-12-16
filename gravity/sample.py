@@ -21,31 +21,43 @@ def generate(weights, prompt="", max_tokens=200, temperature=0.8, top_k=40, seed
              stream=True, stats=True):
     params, cfg, meta = load(weights, cuant=tipo_pedido())
     ids = [int(i) for i in encode(prompt)]
+
     if not ids:
         ids = [int(i) for i in encode("\n")]
+
     shown = decode(ids)
+
     if stream:
         sys.stdout.write(shown)
         sys.stdout.flush()
+
     t0 = time.perf_counter()
     produced = 0
+
     for nxt in M.sample_stream(params, cfg, ids, max_tokens, temperature, top_k, seed):
         ids.append(nxt)
         produced += 1
+
         if not stream:
             continue
+
         # a byte can end mid-character: hold back the incomplete tail
         text = decode(ids).rstrip("\ufffd")
+
         if text != shown:
             if text.startswith(shown):
                 sys.stdout.write(text[len(shown) :])
                 shown = text
             else:
                 shown = text
+
             sys.stdout.flush()
+
     elapsed = time.perf_counter() - t0
+
     if stream:
         sys.stdout.write("\n")
+
     if stats:
         rate = produced / elapsed if elapsed > 0 else 0.0
         print(
@@ -53,17 +65,21 @@ def generate(weights, prompt="", max_tokens=200, temperature=0.8, top_k=40, seed
             f"{produced} bytes in {elapsed:.1f}s | {rate:.1f} bytes/s]",
             file=sys.stderr,
         )
+
     return decode(ids)
 
 
 def _visible(text: str) -> str:
     """Drop the next turn's marker (and any half-written one) from the output."""
     cut = text.find(USER_MARK)
+
     if cut >= 0:
         return text[:cut]
+
     for k in range(len(USER_MARK) - 1, 0, -1):
         if text.endswith(USER_MARK[:k]):
             return text[: -k]
+
     return text
 
 
@@ -80,18 +96,22 @@ def chat_reply(weights, message, max_tokens=200, temperature=0.7, top_k=40, seed
     produced = 0
     printed = 0
     stopped = False
+
     for nxt in M.sample_stream(params, cfg, ids, max_tokens, temperature, top_k, seed):
         ids.append(nxt)
         produced += 1
         generated = decode(ids[n_prompt:]).rstrip("\ufffd")
         visible = _visible(generated)
+
         if len(visible) > printed:
             sys.stdout.write(visible[printed:])
             printed = len(visible)
             sys.stdout.flush()
+
         if USER_MARK in generated:
             stopped = True
             break
+
     if not stopped:
         print()
 
@@ -115,15 +135,16 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--no-stats", dest="stats", action="store_false")
     ap.add_argument("--chat", action="store_true",
-                    help="formato de conversación: <usuario> ... / <gravity> ... (mismo modelo)")
+                    help="chat format: <usuario> ... / <gravity> ... (same model)")
     args = ap.parse_args(argv)
 
-    # Un solo modelo: --chat cambia el formato del mensaje, no el fichero.
+    # One model: --chat changes the message format, not the file.
     args.weights = str(resolve_weights(args.weights))
     prompt = " ".join(args.prompt)
+
     if not prompt and sys.stdin.isatty():
-        # La sesión interactiva vive en `repl.py`; aquí solo se delega, para que
-        # `python -m gravity` y `python -m gravity sample` abran lo mismo.
+        # The interactive session lives in `repl.py`; this only delegates, so that
+        # `python -m gravity` and `python -m gravity sample` open the same thing.
         from .repl import main as run_cli
 
         return run_cli([
@@ -132,6 +153,7 @@ def main(argv=None):
             *(["--seed", str(args.seed)] if args.seed is not None else []),
             *([] if args.stats else ["--no-stats"]),
         ]) or 0
+
     if args.chat:
         if prompt:
             turns = [prompt]
@@ -139,15 +161,19 @@ def main(argv=None):
             turns = [line for line in sys.stdin.read().splitlines() if line.strip()]
         else:
             turns = []
+
         if not turns:
             print('uso: gravity --chat "hola"', file=sys.stderr)
             return 2
+
         for message in turns:
             chat_reply(args.weights, message, args.max_tokens, 0.7, args.top_k, args.seed)
+
         return 0
 
     if not prompt and not sys.stdin.isatty():
         prompt = sys.stdin.read()
+
     generate(args.weights, prompt, args.max_tokens, args.temperature, args.top_k, args.seed,
              stats=args.stats)
     return 0

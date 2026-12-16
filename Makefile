@@ -24,7 +24,7 @@ install:
 test:
 	$(PY) -m pytest -q
 
-# Un solo modelo: KDA + latent MoE + SiTU-GLU (el bloque de Kimi K3).
+# A single model: KDA + latent MoE + SiTU-GLU (the Kimi K3 block).
 train:
 	$(PY) -m gravity train --data data/seed --steps 6000 --batch 24 \
 		--ctx 128 --d-model 128 --n-layer 2 --n-head 4 --d-ff 512 \

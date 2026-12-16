@@ -33,4 +33,4 @@ gravity = "gravity.__main__:main"
 packages = ["gravity"]
 
 [tool.setuptools.package-data]
-gravity = ["cuant.c"]  # se compila en la máquina la primera vez (gravity/cuant.py)
+gravity = ["cuant.c"]  # compiled locally on first use (gravity/cuant.py)

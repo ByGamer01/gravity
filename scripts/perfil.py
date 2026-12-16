@@ -1,4 +1,4 @@
-"""¿En qué se va el tiempo de un paso de entrenamiento? cProfile de unos pasos.
+"""Where does the time in a training step go? cProfile over a few steps.
 
     python scripts/perfil.py --batch 24
     GRAVITY_BACKEND=cupy python scripts/perfil.py --batch 256 --d-model 384
@@ -36,8 +36,10 @@ def main(argv=None) -> int:
                n_experts=a.expertos, moe_topk=2, d_latent=max(a.d // 4, 48),
                d_ff_expert=max(a.d // 2, 96), d_ff_shared=2 * a.d, moe_balance=0.01)
     params = M.init_params(cfg, 0)
+
     if xp is not onp:
         params = {k: xp.asarray(v) for k, v in params.items()}
+
     opt = AdamW(params)
     rng = onp.random.default_rng(0)
     x = xp.asarray(rng.integers(0, 256, (a.batch, a.ctx)))
@@ -46,15 +48,18 @@ def main(argv=None) -> int:
     def paso():
         _, g = M.loss_and_grads(params, cfg, x, y)
         opt.step(params, g)
+
         if xp is not onp:
             xp.cuda.Stream.null.synchronize()
 
-    paso()  # calentar (compilación de kernels en la GPU)
+    paso()  # warm up (GPU kernel compilation)
     t0 = time.perf_counter()
     perfil = cProfile.Profile()
     perfil.enable()
+
     for _ in range(a.pasos):
         paso()
+
     perfil.disable()
     dt = (time.perf_counter() - t0) / a.pasos
     print(f"{describe_backend()} | {M.n_params(cfg):,} params | batch {a.batch} | "

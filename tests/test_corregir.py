@@ -1,4 +1,4 @@
-"""Aprender de un error: se apunta, se escribe la corrección, y el freno decide."""
+"""Learning from a mistake: it is recorded, the correction is written, and the guard decides."""
 
 import json
 import numpy as np
@@ -24,7 +24,7 @@ def test_corregir_writes_the_error_and_the_training_pair(tmp_path):
     texto = pares.read_text()
     assert "<usuario> quien eres" in texto
     assert "<gravity> soy Gravity" in texto
-    # el error NO entra en el entrenamiento
+    # the wrong answer does NOT go into training
     assert "caballero" not in texto
 
 
@@ -42,17 +42,21 @@ def test_corregir_appends_and_keeps_one_header(tmp_path):
 def test_corregir_refuses_empty_or_identical_text(tmp_path):
     with pytest.raises(SystemExit):
         corregir.apuntar("quien eres", "x", "", tmp_path / "e.jsonl", tmp_path / "c.txt")
+
     with pytest.raises(SystemExit):
-        corregir.apuntar("soy gravity", "x", "Soy Gravity", tmp_path / "e.jsonl", tmp_path / "c.txt")
+        corregir.apuntar("soy gravity", "x", "Soy Gravity", tmp_path / "e.jsonl",
+                         tmp_path / "c.txt")
 
 
 def test_learning_never_mutates_the_weights_it_was_given():
-    """El fallo que se coló: AdamW entrena en el sitio, así que un rechazo no era
-    un no-op y el servicio seguía sirviendo pesos tocados. `aprender` copia."""
+    """Regression: AdamW trains in place, so a rejection was not a no-op and the
+    service kept serving modified weights. `aprender` copies."""
     params = model.init_params(TINY, 0)
     antes = {k: v.copy() for k, v in params.items()}
     material = b"Gravity aprende en local, sin nube y sin GPU. " * 60
     otro, _, _ = aprender(params, TINY, material, material, steps=2, lr=1e-3)
+
     for k, v in params.items():
         assert np.array_equal(v, antes[k]), k
+
     assert any(not np.array_equal(v, antes[k]) for k, v in otro.items())

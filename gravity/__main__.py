@@ -47,94 +47,121 @@ def info(argv):
     args.weights = str(resolve_weights(args.weights))
     params, cfg, meta = load(args.weights)
     data = {"weights": args.weights, "config": describe(cfg), "meta": meta}
+
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
     else:
         print(f"{args.weights}\n  {describe(cfg)}")
+
         for k, v in meta.items():
             if k != "cfg":
                 print(f"  {k}: {v}")
+
     return 0
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0
-    # `-p` es explícito: abre la sesión sin pantalla aunque no haya terminal
-    # delante (Raspberry por SSH o un servicio que le pasa líneas por stdin).
+
+    # `-p` is explicit: opens the plain session even with no terminal attached
+    # (a Raspberry Pi over SSH, or a service feeding lines through stdin).
     if argv and argv[0] in ("-p", "--plano"):
         from .repl import main as run
 
         return run(argv) or 0
-    # `-t` / `--texto`: la sesión de terminal aunque haya pantalla.
+
+    # `-t` / `--texto`: the line-based terminal session even when a TTY is available.
     if argv and argv[0] in ("-t", "--texto"):
         from .repl import main as run
 
         return run(argv[1:]) or 0
-    # `gravity` a secas abre el TUI (como `claude` abre el suyo). Con opciones
-    # sueltas (`gravity --tema azul`) también, si hay terminal delante.
-    if (not argv or argv[0] in ("--tema", "--modo", "--esfuerzo")) and sys.stdin.isatty() and sys.stdout.isatty():
+
+    # Bare `gravity` opens the TUI. So do bare options (`gravity --tema azul`)
+    # when a terminal is attached.
+    if (
+        (not argv or argv[0] in ("--tema", "--modo", "--esfuerzo"))
+        and sys.stdin.isatty()
+        and sys.stdout.isatty()
+    ):
         from .tui import main as run
 
         return run(argv) or 0
+
     cmd = argv[0] if argv and argv[0] in COMMANDS else "sample"
     rest = argv[1:] if argv and argv[0] in COMMANDS else argv
+
     if cmd == "cli":
         from .repl import main as run
 
         return run(rest) or 0
+
     if cmd == "mcp":
         from .mcp import main as run
 
         return run(rest)
+
     if cmd == "voz":
         from .voz import main as run
 
         return run(rest)
+
     if cmd == "telegram":
         from .telegram import main as run
 
         return run(rest)
+
     if cmd == "ui":
-        if {"--web", "--movil", "--voz"} & set(rest):  # opciones de la ventana web
+        if {"--web", "--movil", "--voz"} & set(rest):  # web window options
             from .ui import main as run
 
             return run([a for a in rest if a != "--web"]) or 0
+
         from .tui import main as run
 
         return run(rest) or 0
+
     if cmd == "train":
         from .train import main as run
 
         return run(rest) or 0
+
     if cmd == "eval":
         from .eval import main as run
 
         return run(rest) or 0
+
     if cmd == "learn":
         from .learn import main as run
 
         return run(rest) or 0
+
     if cmd == "evolve":
         from .evolve import main as run
 
         return run(rest) or 0
+
     if cmd == "bench":
         from .bench import main as run
 
         return run(rest) or 0
+
     if cmd == "info":
         return info(rest)
+
     if cmd == "corregir":
         from .corregir import main as run
 
         return run(rest) or 0
+
     if cmd == "serve":
         from .serve import main as run
 
         return run(rest) or 0
+
     from .sample import main as run
 
     return run(rest) or 0

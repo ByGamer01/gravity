@@ -33,11 +33,14 @@ def main(argv=None):
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--url", default=URL)
     args = ap.parse_args(argv)
+
     if OUT.exists() and not args.force:
         print(f"{OUT} already there ({OUT.stat().st_size} bytes); use --force to rebuild")
         return 0
+
     with urllib.request.urlopen(args.url, timeout=60) as fh:
         raw = fh.read().decode("utf-8", errors="replace")
+
     text = strip_boilerplate(raw)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(text, encoding="utf-8")

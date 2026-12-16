@@ -1,16 +1,16 @@
-"""Los modos de la CLI: cuánto hace Gravity sin preguntarte.
+"""CLI modes: how much Gravity does without asking the user.
 
-No son etiquetas: cada modo cambia lo que el autopiloto puede tocar (aprender,
-guardar el checkpoint, lanzar la automejora) y si se te pregunta antes.
+Modes are not labels: each one changes what the autopilot may touch (learning,
+saving the checkpoint, launching self-improvement) and whether it asks first.
 
-- `auto` (por defecto): aprende de lo que cuentas, guarda lo que pasa el examen
-  y deja una ronda de automejora al salir. Sin preguntas.
-- `preguntar`: lo mismo, pero cada escritura pide un sí.
-- `plan`: no toca nada. Dice lo que haría (cuánto material hay, qué corregiría,
-  qué guardaría) y sigue conversando.
-- `lectura`: no escribe ni ejecuta; solo habla.
-- `bypass`: sin preguntas y sin umbral: aprende con cada mensaje, guarda en
-  cuanto el examen acepta y lanza la automejora al cerrar aunque haya un turno.
+- `auto` (default): learns from what the user says, saves whatever passes the
+  exam and runs one self-improvement round on exit. No prompts.
+- `preguntar`: same, but every write asks for confirmation.
+- `plan`: touches nothing. Reports what it would do (how much material there is,
+  what it would correct, what it would save) and keeps chatting.
+- `lectura`: neither writes nor executes; only talks.
+- `bypass`: no prompts and no threshold: learns on every message, saves as soon
+  as the exam accepts and runs self-improvement on exit even after one turn.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ AJUSTES = Path(os.environ.get("GRAVITY_HOME", Path.home() / ".gravity")) / "ajus
 
 @dataclass(frozen=True)
 class Modo:
+    # `en` and `summary`: English name and summary.
     nombre: str
     aprende: bool
     pregunta: bool
@@ -35,8 +36,8 @@ class Modo:
     umbral: int | None
     turnos_evolve: int
     resumen: str
-    en: str = ""          # el nombre en inglés
-    summary: str = ""     # el resumen en inglés
+    en: str = ""
+    summary: str = ""
 
     @property
     def etiqueta(self) -> str:
@@ -91,16 +92,19 @@ ALIAS = {"ask": "preguntar", "pregunta": "preguntar", "readonly": "lectura",
 def resolver(nombre: str) -> Modo:
     clave = (nombre or "").strip().lower().lstrip("/")
     clave = ALIAS.get(clave, clave)
+
     if clave not in MODOS:
         raise KeyError(nombre)
+
     return MODOS[clave]
 
 
 # ---------------------------------------------------------------------- #
-# que el modo sobreviva a la sesión
+# persist the mode across sessions
 # ---------------------------------------------------------------------- #
 def leer_ajustes(ruta: Path | None = None) -> dict:
     ruta = ruta or AJUSTES
+
     try:
         return json.loads(ruta.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -115,6 +119,7 @@ def guardar_ajustes(datos: dict, ruta: Path | None = None) -> None:
 
 def modo_guardado(ruta: Path | None = None) -> Modo:
     nombre = leer_ajustes(ruta).get("modo", "auto")
+
     try:
         return resolver(nombre)
     except KeyError:
