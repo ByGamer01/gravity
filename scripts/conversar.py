@@ -1,8 +1,9 @@
-"""Spanish voice-assistant conversations, written by another AI (Antigravity).
+"""Spanish voice-assistant conversations, written by another AI (Antigravity or Mistral Vibe).
 
-    python scripts/conversar.py --out ~/gravity-checkpoints/voz-agy.txt --calls 2000 --threads 4
+    python scripts/conversar.py --out data/chat/voz.txt --calls 2000 --threads 4
+    python scripts/conversar.py --ai vibe --out data/chat/voz.txt   # with Mistral Vibe
 
-Each `agy -p` call requests a handful of conversations on a random topic
+Each `agy -p` (or `vibe -p`) call requests a handful of conversations on a random topic
 (home, cooking, reminders, quick questions…) in the corpus format:
 `<usuario> …` / `<gravity> …`, with a blank line between conversations. A
 conversation is kept only if it starts with the user, alternates turns and is
@@ -70,11 +71,24 @@ def conversaciones(texto: str) -> list[str]:
     return buenas
 
 
-def llamar(tema: str, n: int, carpeta: str) -> str:
+def orden(ia: str, peticion: str) -> list[str]:
+    if ia == "vibe":
+        return ["vibe", "-p", peticion, "--max-turns", "1", "--output", "text"]
+
+    return [
+        "agy", "--print-timeout", "180s", "--sandbox", "--effort", "low",
+        "--output-format", "json", f"-p={peticion}",
+    ]
+
+
+def llamar(tema: str, n: int, carpeta: str, ia: str = "agy") -> str:
     salida = subprocess.run(
-        ["agy", "--print-timeout", "180s", "--sandbox", "--effort", "low",
-         "--output-format", "json", f"-p={PETICION.format(n=n, tema=tema)}"],
+        orden(ia, PETICION.format(n=n, tema=tema)),
         cwd=carpeta, capture_output=True, text=True, timeout=240)
+
+    if ia == "vibe":
+        return salida.stdout
+
     return json.loads(salida.stdout).get("response", "")
 
 
@@ -85,7 +99,10 @@ def main(argv=None) -> int:
     ap.add_argument("--per-call", dest="por_llamada", type=int, default=20,
                     help="conversations requested per call")
     ap.add_argument("--threads", dest="hilos", type=int, default=4)
-    # carpeta: agy works in an empty folder, away from the repo
+    ap.add_argument("--ai", dest="ia", choices=["agy", "vibe"], default="agy",
+                    help="who writes: Antigravity or Mistral Vibe")
+
+    # carpeta: the AI works in an empty folder, away from the repo
     args = ap.parse_args(argv)
     out = Path(args.out).expanduser()
     vistas = set(out.read_text(encoding="utf-8").split("\n\n")) if out.exists() else set()
@@ -98,7 +115,8 @@ def main(argv=None) -> int:
             return
 
         try:
-            nuevas = conversaciones(llamar(random.choice(TEMAS), args.por_llamada, carpeta))
+            respuesta = llamar(random.choice(TEMAS), args.por_llamada, carpeta, args.ia)
+            nuevas = conversaciones(respuesta)
         except Exception as e:  # one failed call does not stop the rest
             with candado:
                 fallos[0] += 1

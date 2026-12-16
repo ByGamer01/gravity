@@ -14,16 +14,16 @@ TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_hea
 def test_name_facts_notes_and_forgetting(tmp_path):
     r = Recuerdos(tmp_path / "r.json")
     assert r.atender("¿cómo me llamo?") == "no me lo has dicho. ¿cómo te llamas?"
-    assert r.atender("Me llamo David") == "encantado, David. me acuerdo."
-    assert r.atender("como me llamo") == "te llamas David."
-    assert r.atender("what's my name?") == "te llamas David."
+    assert r.atender("Me llamo Lucía") == "encantado, Lucía. me acuerdo."
+    assert r.atender("como me llamo") == "te llamas Lucía."
+    assert r.atender("what's my name?") == "te llamas Lucía."
     assert r.atender("mi color favorito es el azul") == "apuntado: tu color favorito es el azul."
     assert r.atender("¿Cuál es mi color favorito?") == "tu color favorito es el azul."
     assert r.atender("recuerda que Toby es mi perro") == "apuntado: Toby es mi perro."
     resumen = r.atender("¿qué sabes de mí?")
-    assert "David" in resumen and "azul" in resumen and "Toby" in resumen
+    assert "Lucía" in resumen and "azul" in resumen and "Toby" in resumen
     # persisted on disk
-    assert Recuerdos(tmp_path / "r.json").atender("como me llamo") == "te llamas David."
+    assert Recuerdos(tmp_path / "r.json").atender("como me llamo") == "te llamas Lucía."
     assert r.atender("olvida lo que sabes de mí").startswith("hecho")
     assert r.atender("como me llamo") == "no me lo has dicho. ¿cómo te llamas?"
 

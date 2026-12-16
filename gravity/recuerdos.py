@@ -4,7 +4,7 @@ Learning into the weights (`aprender`, the autopilot) is slow and the exam
 sometimes rejects it; a personal assistant has to remember right away. This is
 the other half: fixed rules, like the agenda, checked before calling the model.
 
-    me llamo David                 ->  ¿cómo me llamo?
+    me llamo Lucía                 ->  ¿cómo me llamo?
     mi color favorito es el azul   ->  ¿cuál es mi color favorito?
     recuerda que Toby es mi perro  ->  ¿qué sabes de mí?
     (le corriges: «no, es …»)      ->  la misma pregunta otra vez da lo corregido

@@ -15,3 +15,9 @@ def test_only_well_formed_conversations_remain():
         "<usuario> hola\n<gravity> hola, dime.\n\n",
         "<usuario> pon música\n<gravity> no tengo altavoz conectado.\n\n",
     ]
+
+
+def test_la_ia_elige_la_orden():
+    from conversar import orden
+    assert orden("vibe", "hola")[:3] == ["vibe", "-p", "hola"]
+    assert orden("agy", "hola")[0] == "agy" and "-p=hola" in orden("agy", "hola")

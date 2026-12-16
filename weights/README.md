@@ -12,7 +12,7 @@ A tiny Spanish language model, trained from scratch with [`gravity`](../README.m
 | Vocabulary | 256 (bytes, no tokenizer) |
 | Weights | `gravity.npz`, int8 with per-tensor scale, **588 kB** |
 | Training | 15,000 steps × 24 sequences × 128 bytes = **46.1 M tokens** (21 passes over 2.1 MB of text) |
-| Training time | **29.8 min** on a MacBook Pro (CPU, NumPy) |
+| Training time | **29.8 min** on an Apple Silicon laptop (CPU, NumPy) |
 | Validation loss | 1.195 → **1.725 bits/byte** |
 | Per-byte perplexity | ≈ 3.3 |
 | Inference RAM | **≈ 54 MB** peak |

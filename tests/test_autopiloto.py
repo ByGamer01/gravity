@@ -60,7 +60,7 @@ def test_no_pass_without_enough_material(tmp_path, monkeypatch):
     sesion, salida = make_session(tmp_path, hilo=False, umbral=10_000, pasos=2)
     llamado = []
     monkeypatch.setattr(learn, "aprender", lambda *a, **k: llamado.append(1))
-    sesion.linea("me llamo david y esto es una frase larga para aprender")
+    sesion.linea("me llamo lucía y esto es una frase larga para aprender")
     assert llamado == []
     assert sesion.auto is not None and len(sesion.auto.material) > 0
 
