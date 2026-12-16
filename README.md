@@ -225,6 +225,7 @@ $ curl -s localhost:8000/learn -H 'Content-Type: application/json' \
 
 - `GET /health`: model, architecture, parameters and RAM.
 - `POST /generate`: text; with `?chat=1` it uses the dialogue markers and trims at the next turn.
+- `POST /v1/chat/completions`: OpenAI Chat Completions format, so any OpenAI client works by setting its `base_url` to the server (no streaming; `system` messages are ignored).
 - `POST /learn`: only if started with `--learn`, and it goes through the same exam.
 - `--token secret` requires `Authorization: Bearer secret`; by default it listens on localhost only.
 
