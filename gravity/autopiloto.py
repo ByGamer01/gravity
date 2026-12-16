@@ -175,7 +175,8 @@ class Autopiloto:
     def _pasada(self, material: bytes) -> None:
         from .data import read_bytes
         from .learn import aprender
-        from .io import save
+        from .cuant import aplicar
+        from .io import load, save
 
         replay = read_bytes(RAIZ / "data/mixto") or read_bytes(RAIZ / "data/seed") or b""
         sesion = self.sesion
@@ -183,7 +184,8 @@ class Autopiloto:
         self.avisar(t("aprendiendo de lo que me has contado…", "learning from what you told me…"))
         try:
             params, cfg, veredicto = aprender(
-                sesion.params, sesion.cfg, material, replay,
+                # aprender va en float: lo aprendido sin guardar o, si no hay, lo del disco
+                getattr(sesion, "flotantes", None) or load(sesion.weights)[0], sesion.cfg, material, replay,
                 steps=self.pasos, lr=1e-4, ratio=0.2, tolerance=0.05,
             )
         except SystemExit:  # material insuficiente para examinarlo
@@ -201,7 +203,8 @@ class Autopiloto:
             self.avisar(t(f"aprendido y descartado: el repaso empeoraba ({repaso:+.3f} bpb)",
                            f"learned and discarded: it was forgetting ({repaso:+.3f} bpb)"))
             return
-        sesion.params, sesion.cfg = params, cfg
+        sesion.flotantes, sesion.cfg = params, cfg
+        sesion.params = aplicar(dict(params))
         if not self.modo.guarda:
             self.avisar(t(f"aprendido en memoria ({antes:.3f} → {despues:.3f} bpb); "
                           f"en modo {self.modo.etiqueta} no se escribe el checkpoint",

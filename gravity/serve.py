@@ -37,6 +37,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 
 from . import model as M
+from .cuant import aplicar, tipo_pedido
 from .io import describe, load, resolve_weights, save
 from .sample import BOT_MARK, USER_MARK
 from .tokenizer import decode, encode
@@ -56,7 +57,8 @@ class Motor:
     def __init__(self, weights=None, aprender=False, out=None, log="weights/learn-log.jsonl",
                  steps=300):
         self.pesos = str(resolve_weights(weights))
-        self.params, self.cfg, self.meta = load(self.pesos)
+        self.params, self.cfg, self.meta = load(self.pesos, cuant=tipo_pedido())
+        self.fuente = self.pesos  # de dónde leer los float para aprender
         self.aprender = aprender
         self.out = out or self.pesos
         self.log = Path(log)
@@ -70,7 +72,7 @@ class Motor:
             "weights": self.pesos,
             "config": describe(self.cfg),
             "arch": self.cfg.get("arch", "gpt"),
-            "params": int(sum(v.size for v in self.params.values())),
+            "params": int(sum(int(np.prod(v.shape)) for v in self.params.values())),
             "ram_mb": ram_mb(),
             "can_learn": self.aprender,
         }
@@ -103,14 +105,14 @@ class Motor:
         replay = read_bytes("data/seed") or b""
         with self.candado:
             params, cfg, veredicto = aprender(
-                self.params, self.cfg, raw, replay,
+                load(self.fuente)[0], self.cfg, raw, replay,
                 steps=int(steps or self.steps), tolerance=0.05,
             )
             if veredicto["accepted"]:
                 save(self.out, params, cfg,
                      meta={**{k: v for k, v in self.meta.items() if k != "cfg"},
                            "learned_chars": len(raw)})
-                self.params, self.cfg = params, cfg
+                self.params, self.cfg, self.fuente = aplicar(params), cfg, self.out
         self._registrar(veredicto, len(raw))
         return veredicto
 

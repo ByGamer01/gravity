@@ -93,17 +93,30 @@ def save(path, params: dict, cfg: dict, meta: dict | None = None, quantize_weigh
     return path
 
 
-def load(path, quantized: bool | None = None):
-    """Returns (params, cfg, meta)."""
+# Para saber qué claves debe tener un checkpoint basta un modelo diminuto con la
+# misma estructura: los nombres dependen de capas y expertos, no de los anchos.
+DIMINUTO = {"vocab": 4, "ctx": 2, "d_model": 4, "d_ff": 4, "d_latent": 4, "d_ff_expert": 4,
+            "d_ff_shared": 4, "kda_dim": 4}
+
+
+def load(path, quantized: bool | None = None, cuant: str | None = None):
+    """Returns (params, cfg, meta).
+
+    Con `cuant` ("q8" o "q4") cada matriz se pasa a int8/int4 según se lee, sin
+    que el modelo entero llegue a estar en float32 (ver gravity/cuant.py).
+    """
     with np.load(Path(path), allow_pickle=False) as z:
-        arrays = {k: z[k] for k in z.files}
-    meta = json.loads(str(arrays.pop(META_KEY, "{}")) or "{}")
+        meta = json.loads(str(z[META_KEY]) if META_KEY in z.files else "{}") or {}
+        if cuant:  # de una en una desde el fichero: nunca está todo en RAM a la vez
+            from .cuant import cargar
+            params = cargar(z, cuant)
+        else:
+            params = dequantize({k: z[k] for k in z.files if k != META_KEY})
     cfg = meta.get("cfg") or dict(DEFAULTS_FALLBACK)
     # ints stay ints; "arch" is a string and a real float (moe_balance = 0.01)
     # must survive the roundtrip too, or int() turns it into 0.
     cfg = {k: _as_int_or_value(v) for k, v in cfg.items()}
-    params = dequantize(arrays)
-    missing = set(init_params(cfg).keys()) - set(params.keys())
+    missing = set(init_params({**cfg, **DIMINUTO}).keys()) - set(params.keys())
     if missing:
         raise ValueError(f"checkpoint {path} lacks parameters: {sorted(missing)[:6]}")
     return params, cfg, meta

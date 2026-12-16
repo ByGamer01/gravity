@@ -24,6 +24,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
 from gravity import model as M  # noqa: E402
+from gravity.cuant import tipo_pedido  # noqa: E402
 from gravity.io import load  # noqa: E402
 from gravity.sample import BOT_MARK, USER_MARK  # noqa: E402
 from gravity.tokenizer import encode  # noqa: E402
@@ -61,7 +62,7 @@ def main(argv=None) -> int:
     preguntas = json.loads(EXAMEN.read_text(encoding="utf-8"))
 
     for w in args.weights:
-        params, cfg, _ = load(w)
+        params, cfg, _ = load(w, cuant=tipo_pedido())
         r = examinar(params, cfg, preguntas)
         detalle = "  ".join(f"{t} {v:.0%}" for t, v in r.items() if t != "total")
         print(f"{Path(w).name}: {r['total']:.0%} de {len(preguntas)}  ({detalle})")

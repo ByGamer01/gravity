@@ -20,6 +20,7 @@ from . import model as M
 from .autopiloto import extraer_rutas, limpiar_correccion, parece_correccion
 from .modos import MODOS
 from .data import read_bytes
+from .cuant import aplicar, tipo_pedido
 from .io import describe, load, resolve_weights, save
 from .sample import BOT_MARK, USER_MARK
 from .tareas import interpretar
@@ -104,7 +105,7 @@ class Sesion:
                  auto=True, hilo=True, umbral=None, pasos=None, evolve_al_salir=True,
                  modo=None, preguntable=False, plano=False, alarmas_en_cola=False):
         self.weights = str(resolve_weights(weights))
-        self.params, self.cfg, self.meta = load(self.weights)
+        self._cargar()
         self.out = out if out is not None else sys.stdout
         self.err = err if err is not None else sys.stderr
         self.temperature = temperature
@@ -572,7 +573,7 @@ class Sesion:
                     f"learning {len(raw)/1024:.1f} kB, {pasos} steps…"))
         try:
             params, cfg, veredicto = aprender(
-                self.params, self.cfg, raw, replay,
+                self.flotantes or load(self.weights)[0], self.cfg, raw, replay,
                 steps=pasos, lr=1e-4, ratio=0.2, tolerance=0.05,
             )
         except SystemExit as exc:  # material demasiado pequeño para el examen
@@ -583,7 +584,8 @@ class Sesion:
                   f"{t('repaso', 'review')} {antes['replay_bpb']:.3f} → {despues['replay_bpb']:.3f} "
                   f"({despues['replay_bpb'] - antes['replay_bpb']:+.3f})")
         if veredicto["accepted"]:
-            self.params, self.cfg = params, cfg
+            self.flotantes, self.cfg = params, cfg
+            self.params = aplicar(dict(params))
             self.pendiente = True
             self.echo(t("  aceptado: está en memoria; /guardar lo escribe en el checkpoint",
                         "  accepted: it's in memory; /save writes it to the checkpoint"))
@@ -591,11 +593,16 @@ class Sesion:
             self.echo(t("  rechazado: los pesos se quedan como estaban", "  rejected: the weights stay as they were"))
         return "seguir"
 
+    def _cargar(self):
+        """Pesos para hablar, en int8/int4 si GRAVITY_CUANT lo pide; aprender vuelve a leer los float."""
+        self.params, self.cfg, self.meta = load(self.weights, cuant=tipo_pedido())
+        self.flotantes = None  # lo aprendido sin guardar, en float
+
     def _guardar(self) -> str:
         if not self.pendiente:
             self.echo(t("no hay nada nuevo que guardar", "nothing new to save"))
             return "seguir"
-        save(self.weights, self.params, self.cfg, meta=self.meta)
+        save(self.weights, self.flotantes, self.cfg, meta=self.meta)
         self.pendiente = False
         self.echo(t(f"guardado en {self.weights}", f"saved to {self.weights}"))
         return "seguir"
@@ -634,10 +641,10 @@ class Sesion:
             "--lr", "1e-4", "--replace", "--log", str(Path(self.weights).parent / "evolve-log.jsonl"),
         ])
         if codigo == 0:
-            self.params, self.cfg, self.meta = load(self.weights)
+            self._cargar()
             self.echo(t(f"ronda aceptada y guardada en {self.weights}", f"round accepted and saved to {self.weights}"))
         else:
-            self.params, self.cfg, self.meta = load(self.weights)
+            self._cargar()
             self.echo(t("ronda rechazada: los pesos no se tocan", "round rejected: the weights are untouched"))
         return "seguir"
 
