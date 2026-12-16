@@ -107,6 +107,8 @@ What that means for the target device, **a Raspberry Pi with 2 GB**:
 - **Training compute is the limit on quality.** Bigger only helps if the model sees enough text; see [Training](#train-your-own-gravity).
 - **Below 27 MB of RAM is not possible with this implementation**: that is the Python + NumPy floor, not Gravity's.
 
+The first step past that plan is already in the repo: [`weights/gravity-d512.npz`](weights/README.md#el-gravity-grande-a-medio-entrenar), with 37 M parameters, trained on 1.2 GB of text. It is a **half-trained** checkpoint (step 12,000 of 56,000, 2.039 bits/byte) and does not answer coherently yet. On the Mac it uses 383 MB of RAM and writes about 107 bytes/s. The default model does not change.
+
 ## Remembering you straight away
 
 Learning in the weights is slow and the exam may reject it; a personal assistant has to remember now. Before calling the model, Gravity checks its memory (`gravity/recuerdos.py`, in `~/.gravity/recuerdos.json`, only on your machine). The commands are in Spanish, like the model:

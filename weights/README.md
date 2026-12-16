@@ -81,6 +81,26 @@ Con 15.000 pasos cada uno, la versión densa es mejor y más pequeña. El MoE se
 
 A este tamaño el medio por ciento de validación no paga el coste; lo que KDA aporta es contexto largo con estado constante, y el contexto de Gravity hoy son 128 bytes. Los detalles, en el [README principal](../README.md#kimi-k3-pieza-a-pieza).
 
+## El Gravity grande, a medio entrenar
+
+`gravity-d512.npz` es un checkpoint del Gravity grande, entrenado en una T4 de Colab con unos 1,2 GB de texto abierto: Wikipedia en español e inglés, Cosmopedia, SmolTalk, GSM8K, FineMath, diálogos de código, OpenAssistant y Aya. **No está terminado**: se cortó en el paso 12.000 de 56.000 previstos, cuando se perdió la sesión de Colab. Todavía no escribe frases con sentido; está aquí para probarlo y para retomar el entrenamiento desde él. El modelo por defecto sigue siendo `gravity.npz`.
+
+| | por defecto | grande (paso 12.000) |
+|---|---|---|
+| Parámetros | 775.400 | **37.259.008** |
+| Arquitectura | KDA (K3) + MoE, 2 capas, `d_model` 128 | KDA (K3) + MoE de 16 expertos (top-2), 8 capas, `d_model` 512 |
+| Contexto | 1024 bytes | 512 bytes |
+| Peso en disco (int8) | 588 kB | 31 MB |
+| Visto en entrenamiento | — | 147 M bytes de un corpus de 1,2 GB |
+| Validación | — | 2,039 bits/byte (sobre su propio corpus mezclado, no comparable con las cifras de arriba) |
+| RAM de pico (Mac, CPU) | 44 MB | 383 MB |
+| Generación (Mac, CPU) | ≈ 1.000 bytes/s | ≈ 107 bytes/s |
+
+```bash
+python -m gravity --weights weights/gravity-d512.npz --max-tokens 120 "<usuario> hola
+<gravity>"
+```
+
 ## Licencia
 
 MIT, igual que el código. Puedes usarlo, copiarlo, modificarlo y volver a entrenarlo; se agradece mención a Shacortes y ByGamer01.
