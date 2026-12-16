@@ -26,14 +26,14 @@ def test_banner_names_the_model_and_points_at_the_commands(tmp_path):
     texto = sesion.banner()
     assert "Gravity CLI" in texto
     assert "parámetros" in texto
-    assert "/modo" in texto
+    assert "/mode" in texto
 
 
 def test_help_lists_the_commands(tmp_path):
     sesion, out = make_session(tmp_path)
-    sesion.linea("/ayuda")
-    assert "/aprender" in out.getvalue()
-    assert "/corregir" in out.getvalue()
+    sesion.linea("/help")
+    assert "/learn" in out.getvalue()
+    assert "/fix" in out.getvalue()
 
 
 def test_unknown_command_says_so_instead_of_generating(tmp_path):
@@ -44,7 +44,7 @@ def test_unknown_command_says_so_instead_of_generating(tmp_path):
 
 def test_exit_ends_the_session(tmp_path):
     sesion, _ = make_session(tmp_path)
-    assert sesion.linea("/salir") == "salir"
+    assert sesion.linea("/exit") == "salir"
     assert sesion.linea("/q") == "salir"
 
 
@@ -56,13 +56,13 @@ def test_a_message_gets_an_answer(tmp_path):
 
 def test_parameters_command_shows_and_changes_the_settings(tmp_path):
     sesion, out = make_session(tmp_path)
-    sesion.linea("/parametros")
+    sesion.linea("/params")
     assert "temperatura" in out.getvalue()
-    sesion.linea("/parametros temperatura 0.3")
+    sesion.linea("/params temperature 0.3")
     assert sesion.temperature == pytest.approx(0.3)
-    sesion.linea("/parametros temperatura alto")
+    sesion.linea("/params temperature alto")
     assert "no es un número" in out.getvalue()
-    sesion.linea("/parametros tokens 64")
+    sesion.linea("/params tokens 64")
     assert sesion.max_tokens == 64
 
 
@@ -70,7 +70,7 @@ def test_learn_refuses_text_too_small_to_examine(tmp_path):
     sesion, out = make_session(tmp_path)
     corto = tmp_path / "corto.txt"
     corto.write_text("dos palabras", encoding="utf-8")
-    sesion.linea(f"/aprender {corto}")
+    sesion.linea(f"/learn {corto}")
     assert "hacen falta" in out.getvalue()
     assert sesion.pendiente is False
 
@@ -88,7 +88,7 @@ def test_learn_rejected_leaves_the_weights_alone(tmp_path, monkeypatch):
         }
 
     monkeypatch.setattr(learn, "aprender", falso)
-    sesion.linea(f"/aprender {grande}")
+    sesion.linea(f"/learn {grande}")
     assert "rechazado" in out.getvalue()
     assert sesion.pendiente is False
 
@@ -108,12 +108,12 @@ def test_learn_accepted_waits_for_save(tmp_path, monkeypatch):
         }
 
     monkeypatch.setattr(learn, "aprender", falso)
-    sesion.linea(f"/aprender {grande}")
+    sesion.linea(f"/learn {grande}")
     assert "aceptado" in out.getvalue()
     assert sesion.pendiente is True
-    assert Path(sesion.weights).read_bytes() == antes  # nothing written without /guardar
+    assert Path(sesion.weights).read_bytes() == antes  # nothing written without /save
 
-    sesion.linea("/guardar")
+    sesion.linea("/save")
     assert "guardado" in out.getvalue()
     assert sesion.pendiente is False
     _, cfg, _ = load(sesion.weights)
@@ -129,7 +129,7 @@ def test_correct_records_the_pair(tmp_path, monkeypatch):
         return visto
 
     monkeypatch.setattr(corregir, "apuntar", falso)
-    sesion.linea('/corregir quién eres --bien "soy Gravity" --mal "un caballero"')
+    sesion.linea('/fix quién eres --right "soy Gravity" --wrong "un caballero"')
     assert visto["pregunta"] == "quién eres"
     assert visto["buena"] == "soy Gravity"
     assert visto["mala"] == "un caballero"
@@ -140,11 +140,11 @@ def test_run_reads_lines_from_a_file_and_stops(tmp_path, capsys):
     base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
                 meta={"name": "gravity"})
     guion = tmp_path / "sesion.txt"
-    guion.write_text("/ayuda\n/parametros\n/salir\n", encoding="utf-8")
-    assert repl.run(["--weights", str(base), "--entrada", str(guion), "--no-stats"]) == 0
+    guion.write_text("/help\n/params\n/exit\n", encoding="utf-8")
+    assert repl.run(["--weights", str(base), "--input", str(guion), "--no-stats"]) == 0
     salida = capsys.readouterr().out
     assert "Gravity" in salida
-    assert "/aprender" in salida
+    assert "/learn" in salida
     assert "temperatura" in salida
 
 def test_banner_with_colour_does_not_crash(tmp_path):
@@ -209,7 +209,7 @@ def test_clean_cuts_full_and_partial_markers():
 
 def test_exit_with_trailing_text_also_exits(tmp_path):
     sesion, _ = make_session(tmp_path)
-    assert sesion.linea("/salir auto") == "salir"
+    assert sesion.linea("/exit auto") == "salir"
 
 
 def test_remembers_the_last_turns_that_fit(tmp_path):
@@ -222,7 +222,7 @@ def test_remembers_the_last_turns_that_fit(tmp_path):
     contexto = sesion._contexto()
     assert "tres" in contexto and "dos" in contexto and "uno" not in contexto
     assert contexto.startswith(repl.USER_MARK)
-    sesion.linea("/limpiar")
+    sesion.linea("/clear")
     assert sesion.memoria == []
 
 

@@ -28,8 +28,8 @@ def main(argv=None) -> int:
     ap.add_argument("--ctx", type=int, default=128)
     ap.add_argument("--d-model", dest="d", type=int, default=128)
     ap.add_argument("--layers", type=int, default=2)
-    ap.add_argument("--pasos", type=int, default=3)
-    ap.add_argument("--expertos", type=int, default=8)
+    ap.add_argument("--steps", dest="pasos", type=int, default=3)
+    ap.add_argument("--experts", dest="expertos", type=int, default=8)
     a = ap.parse_args(argv)
     cfg = dict(M.DEFAULTS, vocab=256, ctx=a.ctx, d_model=a.d, d_ff=4 * a.d, n_layer=a.layers,
                n_head=4, arch="k3", kda_heads=max(a.d // 32, 4), kda_dim=32, moe=1,

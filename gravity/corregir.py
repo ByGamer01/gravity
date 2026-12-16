@@ -1,7 +1,7 @@
 """Learn from a specific mistake: the model was wrong, here is the right answer, remember it.
 
-    python -m gravity corregir "¿quién eres?" \\
-        --mal "soy un caballero andante" --bien "soy Gravity, un modelo local"
+    python -m gravity fix "¿quién eres?" \\
+        --wrong "soy un caballero andante" --right "soy Gravity, un modelo local"
 
 What it does, in order:
 
@@ -9,7 +9,7 @@ What it does, in order:
    and the right one. That file is the failure log: it can be read and counted.
 2. Writes the correction as a conversation pair to `data/chat/correcciones.txt`,
    which is training text like any other.
-3. With `--aplicar`, trains on it **behind the usual guard** (`aprender`): if it
+3. With `--apply`, trains on it **behind the usual guard** (`aprender`): if it
    does not improve on the new text or degrades the old, the weights are left
    untouched and this is reported.
 
@@ -70,18 +70,18 @@ def apuntar(pregunta: str, mala: str, buena: str, errores: Path = ERRORES,
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="gravity corregir", description=__doc__,
+    ap = argparse.ArgumentParser(prog="gravity fix", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("pregunta", help="what was said to the model")
-    ap.add_argument("--mal", default="", help="what it replied (the wrong answer)")
-    ap.add_argument("--bien", required=True, help="what it should have replied")
-    ap.add_argument("--aplicar", action="store_true",
+    ap.add_argument("--wrong", dest="mal", default="", help="what it replied (the wrong answer)")
+    ap.add_argument("--right", dest="bien", required=True, help="what it should have replied")
+    ap.add_argument("--apply", dest="aplicar", action="store_true",
                     help="train on it now, with the usual exam")
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--lr", type=float, default=1e-4,
                     help="deliberately low: a correction must not rewrite the model")
     ap.add_argument("--ratio", type=float, default=0.2, help="weight of the new material")
-    ap.add_argument("--solo-ultima-capa", dest="solo_ultima", action="store_true",
+    ap.add_argument("--last-layer-only", dest="solo_ultima", action="store_true",
                     help="train only the last layer: the answer changes sooner and less is "
                          "forgotten")
     ap.add_argument("--weights", default=None)
@@ -92,7 +92,7 @@ def main(argv=None):
     print(f"  registro: {ERRORES}")
 
     if not args.aplicar:
-        print("  (sin --aplicar: queda escrito y se usará en la próxima pasada de `learn`)")
+        print("  (sin --apply: queda escrito y se usará en la próxima pasada de `learn`)")
         return 0
 
     from .data import read_bytes

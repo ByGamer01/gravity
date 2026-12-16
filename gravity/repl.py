@@ -30,17 +30,17 @@ from .idioma import t
 
 AYUDA_ES = """comandos
 
-  /ayuda                     esto
-  /modelo                    qué hay cargado (pesos, parámetros, medidas)
-  /parametros                ver los ajustes; /parametros temperatura 0.6 para cambiarlos
-  /aprender <ruta> [--pasos N]   aprender un fichero o carpeta, con el examen de olvido
-  /guardar                   escribir en disco lo aprendido (solo si el examen lo aceptó)
-  /corregir <pregunta> --bien "<respuesta>" [--mal "<lo que dijo>"]
+  /help                      esto
+  /model                     qué hay cargado (pesos, parámetros, medidas)
+  /params                    ver los ajustes; /params temperature 0.6 para cambiarlos
+  /learn <ruta> [--steps N]  aprender un fichero o carpeta, con el examen de olvido
+  /save                      escribir en disco lo aprendido (solo si el examen lo aceptó)
+  /fix <pregunta> --right "<respuesta>" [--wrong "<lo que dijo>"]
                              apuntar un fallo y la respuesta correcta
-  /mejorar                   una ronda de automejora (`gravity evolve`), con su examen
+  /evolve                    una ronda de automejora (`gravity evolve`), con su examen
   /stats                     enseñar u ocultar el pie con bytes/s
-  /limpiar                   borrar la pantalla
-  /salir                     terminar (o Ctrl-D)
+  /clear                     borrar la pantalla
+  /exit                      terminar (o Ctrl-D)
 
 Recordatorios, sin comandos: «recuérdame en 10 minutos que…», «temporizador de
 5 minutos», «avísame a las 18:30 de…», «qué tengo pendiente», «borra los recordatorios».
@@ -54,7 +54,7 @@ AYUDA_EN = """commands
   /params                    show the settings; /params temperature 0.6 to change them
   /learn <path> [--steps N]  learn a file or folder, with the forgetting test
   /save                      write what it learned to disk (only if the test accepted it)
-  /fix <question> --bien "<answer>" [--mal "<what it said>"]
+  /fix <question> --right "<answer>" [--wrong "<what it said>"]
                              note a mistake and the right answer
   /evolve                    one self-improvement round (`gravity evolve`), with its test
   /stats                     show or hide the bytes/s footer
@@ -63,7 +63,7 @@ AYUDA_EN = """commands
 
 Anything that doesn't start with "/" goes to the model."""
 
-SALIR = {"salir", "quit", "q", "exit"}
+SALIR = {"quit", "q", "exit"}
 INTERACTIVO = "interactivo"
 
 
@@ -356,7 +356,7 @@ class Sesion:
             self.echo(self._tenue(pie))
 
         if not respuesta:
-            self.echo(t("(no ha dicho nada; probad con /parametros temperatura 0.9)",
+            self.echo(t("(no ha dicho nada; probad con /params temperatura 0.9)",
                         "(it said nothing; try /params temperature 0.9)"))
 
         self._ultima_respuesta = respuesta
@@ -410,7 +410,7 @@ class Sesion:
         return bits(vacio) - bits(list(prompt_ids))
 
     def _atajo(self, mensaje: str) -> str | None:
-        """«apaga la luz» → the MCP tool mapped in ~/.gravity/atajos.json."""
+        """«apaga la luz» → the MCP tool mapped in ~/.gravity/shortcuts.json."""
         from .mcp import atajo
 
         a = atajo(mensaje)
@@ -419,7 +419,7 @@ class Sesion:
             return None
 
         return self._llamar_mcp(
-            a.get("servidor", ""), a.get("herramienta", ""), a.get("argumentos", {})
+            a.get("server", ""), a.get("tool", ""), a.get("arguments", {})
         )
 
     def _llamar_mcp(self, servidor: str, herramienta: str, argumentos: dict) -> str:
@@ -520,11 +520,11 @@ class Sesion:
         if orden.lstrip("/") in SALIR:
             return "salir"
 
-        if orden in ("/ayuda", "/help", "/?"):
+        if orden in ("/help", "/?"):
             self.echo(t(AYUDA_ES, AYUDA_EN))
             return "seguir"
 
-        if orden in ("/modelo", "/model", "/info"):
+        if orden in ("/model", "/info"):
             self.echo(f"{self.weights}\n  {describe(self.cfg)}")
 
             for clave in ("val_bpb", "corpus_bytes", "learn_steps", "correcciones"):
@@ -536,31 +536,31 @@ class Sesion:
                             f"  in plan it would have learned: {self.auto.plan_bytes/1024:.1f} kB"))
 
             if self.pendiente:
-                self.echo(t("  (hay aprendizaje sin guardar: /guardar)",
+                self.echo(t("  (hay aprendizaje sin guardar: /save)",
                             "  (there is unsaved learning: /save)"))
 
             return "seguir"
 
-        if orden in ("/parametros", "/params"):
+        if orden == "/params":
             return self._parametros(resto)
 
-        if orden in ("/aprender", "/learn"):
+        if orden == "/learn":
             return self._aprender(resto)
 
-        if orden in ("/guardar", "/save"):
+        if orden == "/save":
             return self._guardar()
 
-        if orden in ("/corregir", "/fix"):
+        if orden == "/fix":
             return self._corregir(resto)
 
-        if orden in ("/mejorar", "/evolve"):
+        if orden == "/evolve":
             return self._mejorar(resto)
 
-        if orden in ("/modo", "/mode"):
+        if orden == "/mode":
             self.cambiar_modo(resto.split()[0] if resto else "")
             return "seguir"
 
-        if orden.lstrip("/") in ("auto", "plan", "bypass", "lectura", "preguntar"):
+        if orden.lstrip("/") in ("auto", "plan", "bypass", "read-only", "ask"):
             self.cambiar_modo(orden.lstrip("/"))
             return "seguir"
 
@@ -572,13 +572,13 @@ class Sesion:
             self.echo(f"stats: {t('sí', 'on') if self.stats else t('no', 'off')}")
             return "seguir"
 
-        if orden in ("/limpiar", "/clear"):
+        if orden == "/clear":
             self.memoria = []   # reset the model's context too
             self.out.write("\x1b[2J\x1b[H" if self.color else "\n" * 40)
             self.out.flush()
             return "seguir"
 
-        self.echo(t(f"no conozco «{orden}»; /ayuda para la lista",
+        self.echo(t(f"no conozco «{orden}»; /help para la lista",
                     f"unknown command “{orden}”; /help for the list"))
         return "seguir"
 
@@ -590,7 +590,7 @@ class Sesion:
 
         if not self.modo.shell:
             self.echo(t(f"el modo {self.modo.etiqueta} no ejecuta comandos; "
-                        "/modo auto para permitirlo",
+                        "/mode auto para permitirlo",
                         f"{self.modo.etiqueta} mode doesn't run commands; /mode auto to allow it"))
             return "seguir"
 
@@ -643,17 +643,17 @@ class Sesion:
         valor = partes[1] if len(partes) > 1 else None
 
         if valor is None:
-            self.echo(t("uso: /parametros temperatura 0.6", "usage: /params temperature 0.6"))
+            self.echo(t("uso: /params temperature 0.6", "usage: /params temperature 0.6"))
             return "seguir"
 
         try:
-            if nombre in ("temperatura", "temperature"):
+            if nombre == "temperature":
                 self.temperature = max(0.05, min(2.0, float(valor)))
             elif nombre in ("top_k", "topk"):
                 self.top_k = max(1, int(valor))
             elif nombre in ("tokens", "max_tokens"):
                 self.max_tokens = max(8, int(valor))
-            elif nombre in ("seed", "semilla"):
+            elif nombre == "seed":
                 self.seed = int(valor)
             else:
                 self.echo(t(f"no sé qué es «{nombre}»", f"don't know what “{nombre}” is"))
@@ -672,7 +672,7 @@ class Sesion:
         i = 0
 
         while i < len(partes):
-            if partes[i] in ("--pasos", "--steps") and i + 1 < len(partes):
+            if partes[i] in ("--steps", "--steps") and i + 1 < len(partes):
                 pasos = int(partes[i + 1])
                 i += 2
                 continue
@@ -681,7 +681,7 @@ class Sesion:
             i += 1
 
         if not rutas:
-            self.echo(t("uso: /aprender <fichero o carpeta> [--pasos N]",
+            self.echo(t("uso: /learn <fichero o carpeta> [--steps N]",
                         "usage: /learn <file or folder> [--steps N]"))
             return "seguir"
 
@@ -719,7 +719,7 @@ class Sesion:
             self.flotantes, self.cfg = params, cfg
             self.params = aplicar(dict(params))
             self.pendiente = True
-            self.echo(t("  aceptado: está en memoria; /guardar lo escribe en el checkpoint",
+            self.echo(t("  aceptado: está en memoria; /save lo escribe en el checkpoint",
                         "  accepted: it's in memory; /save writes it to the checkpoint"))
         else:
             self.echo(t("  rechazado: los pesos se quedan como estaban",
@@ -728,7 +728,7 @@ class Sesion:
         return "seguir"
 
     def _cargar(self):
-        """Inference weights, int8/int4 if GRAVITY_CUANT requests it.
+        """Inference weights, int8/int4 if GRAVITY_QUANT requests it.
 
         Learning re-reads the float weights.
         """
@@ -749,22 +749,22 @@ class Sesion:
     def _corregir(self, resto: str) -> str:
         partes = shlex.split(resto) if resto else []
 
-        if not partes or "--bien" not in partes:
-            self.echo(t('uso: /corregir quién eres --bien "soy Gravity" [--mal "lo que dijo"]',
-                        'usage: /fix who are you --bien "I am Gravity" [--mal "what it said"]'))
+        if not partes or "--right" not in partes:
+            self.echo(t('uso: /fix quién eres --right "soy Gravity" [--wrong "lo que dijo"]',
+                        'usage: /fix who are you --right "I am Gravity" [--wrong "what it said"]'))
             return "seguir"
 
         bien = (
-            partes[partes.index("--bien") + 1]
-            if partes.index("--bien") + 1 < len(partes)
+            partes[partes.index("--right") + 1]
+            if partes.index("--right") + 1 < len(partes)
             else ""
         )
         mal = (
-            partes[partes.index("--mal") + 1]
-            if "--mal" in partes and partes.index("--mal") + 1 < len(partes)
+            partes[partes.index("--wrong") + 1]
+            if "--wrong" in partes and partes.index("--wrong") + 1 < len(partes)
             else ""
         )
-        pregunta = " ".join(p for p in partes[: partes.index("--bien")] if p != "--mal")
+        pregunta = " ".join(p for p in partes[: partes.index("--right")] if p != "--wrong")
 
         if not pregunta or not bien:
             self.echo(t("faltan la pregunta o la respuesta buena",
@@ -776,7 +776,7 @@ class Sesion:
         apuntar(pregunta, mal, bien)
         self.echo(t(f"apuntado: «{pregunta}» → «{bien}»",
                     f"noted: “{pregunta}” → “{bien}”"))
-        self.echo(t("  está en data/chat/correcciones.txt y entra en el próximo /aprender",
+        self.echo(t("  está en data/chat/correcciones.txt y entra en el próximo /learn",
                     "  it's in data/chat/correcciones.txt and goes into the next /learn"))
         return "seguir"
 
@@ -784,7 +784,7 @@ class Sesion:
         pasos = 40
         partes = resto.split()
 
-        if len(partes) >= 2 and partes[0] in ("--pasos", "--steps"):
+        if len(partes) >= 2 and partes[0] in ("--steps", "--steps"):
             pasos = max(5, int(partes[1]))
 
         from .evolve import main as evolve_main
@@ -853,19 +853,19 @@ def run(argv=None) -> int:
     ap.add_argument("--max-tokens", dest="max_tokens", type=int, default=200)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--no-stats", dest="stats", action="store_false")
-    ap.add_argument("--entrada", default=None,
+    ap.add_argument("--input", dest="entrada", default=None,
                     help="read lines from this file instead of the keyboard")
     ap.add_argument("--no-auto", dest="auto", action="store_false",
                     help="no automatic learning or correcting (plain CLI)")
-    ap.add_argument("--auto-pasos", type=int, default=120,
+    ap.add_argument("--auto-steps", dest="auto_pasos", type=int, default=120,
                     help="steps per automatic learning pass")
-    ap.add_argument("--auto-umbral", type=int, default=1500,
+    ap.add_argument("--auto-threshold", dest="auto_umbral", type=int, default=1500,
                     help="bytes of user input before attempting to learn")
-    ap.add_argument("--sin-automejora", dest="evolve_al_salir", action="store_false",
+    ap.add_argument("--no-evolve", dest="evolve_al_salir", action="store_false",
                     help="do not launch an evolve round on exit")
-    ap.add_argument("--modo", default=None,
+    ap.add_argument("--mode", dest="modo", default=None,
                     help="auto (default), preguntar, plan, lectura or bypass")
-    ap.add_argument("-p", "--plano", action="store_true",
+    ap.add_argument("-p", "--plain", dest="plano", action="store_true",
                     help="plain output: no banner, colors or decorations (Raspberry Pi, SSH)")
     args = ap.parse_args(argv)
     entrada = None

@@ -46,7 +46,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", default=str(Path.home() / "flutter"))
     ap.add_argument("--out", default="data/dart")
-    ap.add_argument("--val-porcentaje", type=float, default=2.0)
+    ap.add_argument("--val-percent", dest="val_porcentaje", type=float, default=2.0)
     args = ap.parse_args(argv)
     raiz = Path(args.root).expanduser()
 

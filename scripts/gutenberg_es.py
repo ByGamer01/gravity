@@ -1,7 +1,7 @@
 """Public-domain books in Spanish (Project Gutenberg, via Gutendex).
 
     python scripts/gutenberg_es.py                     # -> data/gutenberg-es/
-    python scripts/gutenberg_es.py --paginas 20
+    python scripts/gutenberg_es.py --pages 20
 
 Gravity's exam is the last 64 kB of `data/mixto` (the end of Don Quixote).
 Gutenberg contains Don Quixote, so any book containing a piece of that exam is
@@ -48,9 +48,10 @@ def contaminado(texto: str, muestras: list[str]) -> bool:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--paginas", type=int, default=30, help="Gutendex pages of 32 books each")
+    ap.add_argument("--pages", dest="paginas", type=int, default=30,
+                    help="Gutendex pages of 32 books each")
     ap.add_argument("--out", default=str(RAIZ / "data" / "gutenberg-es"))
-    ap.add_argument("--idioma", default="es", help="es or en")
+    ap.add_argument("--language", dest="idioma", default="es", help="es or en")
     args = ap.parse_args(argv)
     out = Path(args.out)
 
