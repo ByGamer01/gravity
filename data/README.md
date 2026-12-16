@@ -1,45 +1,46 @@
-# Datos de entrenamiento
+# Training data
 
-## `data/seed/` (va en el repo, ~2,1 MB)
+## `data/seed/` (in the repo, ~2.1 MB)
 
-| Fichero | Qué es | Licencia |
+| File | What it is | Licence |
 |---|---|---|
-| `quijote.txt` | *El ingenioso hidalgo don Quijote de la Mancha*, Miguel de Cervantes (1605/1615), sin la cabecera de Project Gutenberg | Dominio público (texto de [Project Gutenberg #2000](https://www.gutenberg.org/ebooks/2000)) |
-| `moderno.txt` | Texto propio, escrito para este proyecto: frases cortas y repetitivas en español moderno que le dan voz al modelo y sirven de ejemplo de "material nuevo" | MIT, igual que el repo |
+| `quijote.txt` | *El ingenioso hidalgo don Quijote de la Mancha*, Miguel de Cervantes (1605/1615), without the Project Gutenberg header | Public domain (text from [Project Gutenberg #2000](https://www.gutenberg.org/ebooks/2000)) |
+| `moderno.txt` | Original text written for this project: short, repetitive sentences in modern Spanish that give the model a voice and serve as an example of "new material" | MIT, same as the repo |
 
-## `data/chat/` (31 kB, para el modelo conversacional)
+## `data/chat/` (31 kB, for the conversational model)
 
-118 pares de pregunta y respuesta en español, con marcas de turno:
+118 question–answer pairs in Spanish, with turn markers:
 
 ```text
 <usuario> hola
 <gravity> hola. soy gravity, una ia pequeña y local. ¿qué necesitas?
 ```
 
-Van veinte copias con el orden rotado (209 kB) porque con menos peso el
-modelo aprende las marcas `<usuario>` y `<gravity>` pero no la asociación
-pregunta → respuesta: se midió y salía Quijote. El checkpoint
-`gravity-chat.npz` es el modelo base continuado **solo** con esta carpeta
-(1.200 pasos, 0,08 bits/byte: se lo sabe de memoria) y por eso responde.
-Fuera de los 118 pares improvisa con lo que aprendió antes, y a veces se nota.
+The folder holds twenty copies in rotated order (209 kB) because with less
+weight the model learns the `<usuario>` and `<gravity>` markers but not the
+question → answer association: this was measured, and the output was Quijote.
+The `gravity-chat.npz` checkpoint is the base model continued **only** on this
+folder (1,200 steps, 0.08 bits/byte: it knows it by heart), which is why it
+answers. Outside the 118 pairs it improvises with what it learned before, and
+sometimes it shows.
 
-`quijote.txt` se regenera con `python data/download.py --force`.
-No se redistribuye el eBook de Gutenberg, solo el texto de Cervantes, que está
-en dominio público.
+`quijote.txt` is regenerated with `python data/download.py --force`.
+The Gutenberg eBook is not redistributed, only Cervantes' text, which is in
+the public domain.
 
-## Añadir tu propio corpus
+## Adding your own corpus
 
-Cualquier carpeta con `.txt` o `.md` vale:
+Any folder with `.txt` or `.md` files works:
 
 ```bash
-python -m gravity train --data mis-libros/ --steps 8000
-python -m gravity learn --data mis-notas/ --weights weights/gravity.npz
+python -m gravity train --data my-books/ --steps 8000
+python -m gravity learn --data my-notes/ --weights weights/gravity.npz
 ```
 
-Consejos para un modelo de 0,6 M de parámetros:
+Tips for a 0.6 M-parameter model:
 
-- 1–5 MB de texto ya dan resultados legibles; más datos no arreglan un modelo
-  demasiado pequeño, solo lo saturan.
-- Mejor texto repetitivo y de estilo uniforme que una mezcla de veinte estilos.
-- Los ficheros se concatenan con una línea en blanco entre ellos: el modelo ve
-  el corpus como un único flujo de bytes.
+- 1–5 MB of text already gives readable results; more data does not fix a
+  model that is too small, it only saturates it.
+- Repetitive text with a uniform style works better than a mix of twenty styles.
+- Files are concatenated with a blank line between them: the model sees the
+  corpus as a single stream of bytes.

@@ -1,19 +1,19 @@
-"""Construye un corpus de Dart para enseñarle a Gravity el idioma.
+"""Build a Dart corpus to teach Gravity the language.
 
-Fuente limpia de licencia y ya presente en la máquina: el **SDK de Dart** y el
-**framework de Flutter**, ambos BSD-3-Clause, más los paquetes de
-`flutter/packages`. Nada de código propietario: si un fichero viene de otro
-sitio, no entra.
+A cleanly licensed source already present locally: the **Dart SDK** and the
+**Flutter framework**, both BSD-3-Clause, plus the packages in
+`flutter/packages`. No proprietary code: a file from anywhere else is not
+included.
 
-    python scripts/corpus_dart.py                 # usa ~/flutter
+    python scripts/corpus_dart.py                 # uses ~/flutter
     python scripts/corpus_dart.py --root ~/flutter --out data/dart
 
-La separación entre entrenamiento y validación es **por fichero y estable**
-(hash del nombre), no por trozos: así la validación nunca es la continuación
-de una línea que el modelo ya vio.
+The train/validation split is **per file and stable** (hash of the name), not
+per chunk: validation is never the continuation of a line the model has
+already seen.
 
-Se quitan las cabeceras de licencia (las comparten los 3.382 ficheros y se
-comerían el corpus) y los ficheros generados (`.g.dart`, `.freezed.dart`).
+License headers are stripped (all 3,382 files share them and they would
+swamp the corpus), as are generated files (`.g.dart`, `.freezed.dart`).
 """
 
 from __future__ import annotations
@@ -27,14 +27,18 @@ SKIP_PARTS = ("/build/", "/.dart_tool/", "/test/generated")
 
 
 def limpia(texto: str) -> str:
-    """Quita la cabecera de licencia que abre cada fichero del SDK."""
+    """Strip the license header at the top of every SDK file."""
     lineas = texto.splitlines()
     i = 0
+
     while i < len(lineas) and lineas[i].lstrip().startswith("//"):
         i += 1
+
     cabecera = "\n".join(lineas[:i]).lower()
+
     if "copyright" in cabecera or "bsd" in cabecera or "license" in cabecera:
         lineas = lineas[i:]
+
     return "\n".join(lineas).strip("\n")
 
 
@@ -42,31 +46,39 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", default=str(Path.home() / "flutter"))
     ap.add_argument("--out", default="data/dart")
-    ap.add_argument("--val-porcentaje", type=float, default=2.0)
+    ap.add_argument("--val-percent", dest="val_porcentaje", type=float, default=2.0)
     args = ap.parse_args(argv)
-
     raiz = Path(args.root).expanduser()
+
     if not raiz.exists():
         raise SystemExit(f"no encuentro {raiz}; pasa --root")
 
     ficheros = []
+
     for carpeta in ("bin/cache/dart-sdk/lib", "packages"):
         for f in sorted((raiz / carpeta).rglob("*.dart")):
             ruta = str(f)
+
             if f.name.endswith(SKIP_SUFFIX) or any(p in ruta for p in SKIP_PARTS):
                 continue
-            if f.stat().st_size > 400_000:  # ficheros monstruo: ruido, no idioma
+
+            if f.stat().st_size > 400_000:  # huge files: noise, not language
                 continue
+
             ficheros.append(f)
 
     tren, val, bytes_tren, bytes_val = [], [], 0, 0
+
     for f in ficheros:
         texto = limpia(f.read_text(encoding="utf-8", errors="replace"))
+
         if len(texto) < 500:
             continue
-        # separación estable por nombre relativo a la raíz
+
+        # stable split by path relative to the root
         marca = hashlib.blake2b(str(f.relative_to(raiz)).encode(), digest_size=8).digest()
         es_val = (int.from_bytes(marca, "big") % 1000) < args.val_porcentaje * 10
+
         if es_val:
             val.append(texto)
             bytes_val += len(texto.encode())

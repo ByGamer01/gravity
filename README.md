@@ -102,12 +102,37 @@ Measured with [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) and `gravit
 
 What that means for the target device, **a Raspberry Pi with 2 GB**:
 
-- **RAM is not the limit.** Leaving ~800 MB for the OS, Vosk (50–300 MB) and the window server, ~1.2 GB remains for the model: up to ~250 M parameters in float32, and 125 M (~550 MB) with room to spare. An inference engine in C or Rust that kept the weights in int8 would fit four times more.
+- **RAM is not the limit.** Leaving ~800 MB for the OS, Vosk (50–300 MB) and the window server, ~1.2 GB remains for the model. Gravity keeps the weights in int8 in RAM (see [below](#int8-and-int4-weights-like-llamacpp)), so that is ~1 B parameters, or ~1.9 B in int4; a 0.5 B model is ~560 MB in int8 and ~310 MB in int4.
 - **Speed is the limit on the device.** In Gravity a token is a byte, so 2,000 tokens/s is ~400 words per second. A person reads ~5 words per second and a speech synthesizer says ~15 bytes per second, so 100–200 B/s is plenty for a voice assistant. Writing the inference loop in C or Rust (like llama.cpp) would remove the Python overhead and is expected to give 5–10×.
 - **Training compute is the limit on quality.** Bigger only helps if the model sees enough text; see [Training](#train-your-own-gravity).
 - **Below 27 MB of RAM is not possible with this implementation**: that is the Python + NumPy floor, not Gravity's.
 
-The first step past that plan is already in the repo: [`weights/gravity-d512.npz`](weights/README.md#el-gravity-grande-a-medio-entrenar), with 37 M parameters, trained on 1.2 GB of text. It is a **half-trained** checkpoint (step 12,000 of 56,000, 2.039 bits/byte) and does not answer coherently yet. On the Mac it uses 383 MB of RAM and writes about 107 bytes/s. The default model does not change.
+The first step past that plan is already in the repo: [`weights/gravity-d512.npz`](weights/README.md#the-large-gravity-partly-trained), with 37 M parameters, trained on 1.2 GB of text. It is a **half-trained** checkpoint (step 12,000 of 56,000, 2.039 bits/byte) and does not answer coherently yet. On the Mac it uses 109 MB of RAM in int8 (221 MB in float32) and writes about 110–140 bytes/s. The default model does not change.
+
+### int8 and int4 weights, like llama.cpp
+
+Gravity does what llama.cpp and the GGUF files do: the weights stay **in int8 or int4 in RAM** and are multiplied **as integers**, never turned into float32. Every weight matrix, the byte table `wte` and the position table `wpe` included, is stored in blocks of 32 values with one scale per block (the `Q8_0` and `Q4_0` formats). Only the 1-D vectors (normalisation gains and biases, under 0.1 % of the weights) stay in float32, as in a GGUF. The input of each matrix product is also quantized to int8 per block, and each block is an integer dot product written in C ([`gravity/cuant.c`](gravity/cuant.c)) with ARM NEON: two `vdotq_s32` per block on CPUs with dot-product instructions (Raspberry Pi 5, Apple), widening multiplies on the Pi 4, plain C elsewhere. Four output columns are computed at once with separate accumulators, as ggml does.
+
+The C file compiles itself the first time with the system's `cc` (Raspberry Pi OS ships it) and is cached in `~/.cache/gravity/`; without a compiler Gravity warns and stays in float32. Loading reads one array at a time from the `.npz`, so the whole model is never in float32, and learning (`/learn`, the autopilot, `serve /learn`) reads the float weights from disk only while it trains.
+
+```bash
+python -m gravity sample ...                    # int8 (Q8_0): the default
+GRAVITY_QUANT=q4 python -m gravity sample ...   # int4 (Q4_0): half the RAM again
+GRAVITY_QUANT=f32 python -m gravity sample ...  # float32, as before
+```
+
+Measured on an Apple M6 (200 bytes generated; RAM is the whole process, ~36 MB of which is Python + NumPy):
+
+| Model | Format | Peak RAM | Bytes/s | Choice exam | Held-out *Quijote* |
+|---|---|---|---|---|---|
+| `gravity-d512.npz` (37 M) | float32 | 221 MB | 108 | 70 % | 2.017 bpb |
+| | **int8** | **109 MB** | 112 | 70 % | 2.016 bpb |
+| | int4 | 91 MB | 143 | 70 % | 2.026 bpb |
+| `gravity.npz` (0.8 M) | float32 | 46 MB | 1,190 | 65 % | 1.697 bpb |
+| | **int8** | 43 MB | 658 | 65 % | 1.698 bpb |
+| | int4 | 43 MB | 723 | 57 % | 1.807 bpb |
+
+int8 costs nothing measurable. int4 is fine on the 37 M model and hurts the tiny one, as expected: the fewer the weights, the more each rounding error counts. On the Mac, NumPy's float32 uses Apple's matrix coprocessor, so the integer kernel only ties or wins on the bigger model; a Raspberry Pi has no such coprocessor, and that is where integer dot products pay off. The tiny model is slower in int8 because each product is so small that the call into C costs more than the arithmetic. Not yet measured on a physical Pi.
 
 ## Remembering you straight away
 
@@ -142,13 +167,13 @@ The correction also goes into the autopilot's material, so over time it reaches 
 ## Learning from its mistakes, one by one
 
 ```bash
-python -m gravity corregir "¿quién eres?" \
-    --mal "soy un caballero andante" --bien "soy Gravity, un modelo local"
+python -m gravity fix "¿quién eres?" \
+    --wrong "soy un caballero andante" --right "soy Gravity, un modelo local"
 ```
 
-That records the mistake in `weights/errores.jsonl` (question, wrong answer, right answer) and writes the correction as a dialogue pair in `data/chat/correcciones.txt`, which is training text like any other. With `--aplicar` it is trained on the spot, behind the same exam as always.
+That records the mistake in `weights/errores.jsonl` (question, wrong answer, right answer) and writes the correction as a dialogue pair in `data/chat/correcciones.txt`, which is training text like any other. With `--apply` it is trained on the spot, behind the same exam as always.
 
-With `--solo-ultima-capa` only the last layer moves. On the shipped model that is the only thing that changes the answer («¿para qué sirve Troko?» → «Troko es un robot de escritorio…»), but it costs 0.06–0.08 bits/byte of replay and the brake (0.05) rejects it: with 0.66 M parameters, putting a single fact into the weights always makes it forget something. That is what the memory above is for.
+With `--last-layer-only` only the last layer moves. On the shipped model that is the only thing that changes the answer («¿para qué sirve Troko?» → «Troko es un robot de escritorio…»), but it costs 0.06–0.08 bits/byte of replay and the brake (0.05) rejects it: with 0.66 M parameters, putting a single fact into the weights always makes it forget something. That is what the memory above is for.
 
 Two decisions that are not about style:
 
@@ -161,9 +186,9 @@ Two decisions that are not about style:
 | a quarter (`--ratio 0.25`) | 2.021 → 1.926 bpb | +0.050 | accepted, at the limit |
 | a fifth (default) | 2.291 → 2.189 bpb | +0.039 | **accepted, with margin** |
 
-That is why `learn` and `corregir --aplicar` use `lr 1·10⁻⁴`, 200 steps and a fifth of new material. `learn` reads `data/chat/correcciones.txt` by default (`--correcciones` for another path), so corrections are learned without passing them by hand.
+That is why `learn` and `fix --apply` use `lr 1·10⁻⁴`, 200 steps and a fifth of new material. `learn` reads `data/chat/correcciones.txt` by default (`--corrections` for another path), so corrections are learned without passing them by hand.
 
-What is learned shows in the form, not in the wisdom. After `gravity corregir "quien eres" --bien "soy Gravity, un modelo pequeno que vive en tu ordenador"` and one pass of `learn`, the base model answered that question with `seiscientos cuarenta y cuatro mil` and the trained one with `soy gravity, un modelo de lenguaje diminuto…` (2.347 → 2.308 bits/byte on the pair itself). It still does not generalise, but it stops answering with the *Quijote*.
+What is learned shows in the form, not in the wisdom. After `gravity fix "quien eres" --right "soy Gravity, un modelo pequeno que vive en tu ordenador"` and one pass of `learn`, the base model answered that question with `seiscientos cuarenta y cuatro mil` and the trained one with `soy gravity, un modelo de lenguaje diminuto…` (2.347 → 2.308 bits/byte on the pair itself). It still does not generalise, but it stops answering with the *Quijote*.
 
 A real bug that came out of this and is fixed: `learn` used to train **in place**, so a rejected round left the weights touched in memory, and the server kept serving them even though they were not saved. It now copies before training, pinned by `test_learning_never_mutates_the_weights_it_was_given`.
 
@@ -172,10 +197,10 @@ A real bug that came out of this and is fixed: `learn` used to train **in place*
 ### Learning by itself, from a folder
 
 ```bash
-python -m gravity serve --aprender --vigilar ~/mis-notas --out weights/gravity.npz
+python -m gravity serve --learn --watch ~/mis-notas --out weights/gravity.npz
 ```
 
-Every `--cada` seconds it looks at that folder and learns new files (`.txt`, `.md`, `.dart`, `.py`, `.ts`, `.js`, `.json`, `.csv`, over 2 kB). Everything goes to the same log: `weights/learn-log.jsonl`.
+Every `--every` seconds it looks at that folder and learns new files (`.txt`, `.md`, `.dart`, `.py`, `.ts`, `.js`, `.json`, `.csv`, over 2 kB). Everything goes to the same log: `weights/learn-log.jsonl`.
 
 **It learns with a brake.** Each file is split into material and exam; if after training it does not know the new material better, or the old text gets worse by more than 0.05 bits/byte, **the weights are not touched** and the reason is logged. Measured: 2.330 → 2.089 bits/byte on the new text, and the replay of the old text also improved.
 
@@ -200,7 +225,8 @@ $ curl -s localhost:8000/learn -H 'Content-Type: application/json' \
 
 - `GET /health`: model, architecture, parameters and RAM.
 - `POST /generate`: text; with `?chat=1` it uses the dialogue markers and trims at the next turn.
-- `POST /learn`: only if started with `--aprender`, and it goes through the same exam.
+- `POST /v1/chat/completions`: OpenAI Chat Completions format, so any OpenAI client works by setting its `base_url` to the server (no streaming; `system` messages are ignored).
+- `POST /learn`: only if started with `--learn`, and it goes through the same exam.
 - `--token secret` requires `Authorization: Bearer secret`; by default it listens on localhost only.
 
 With that, an agent like [`crew`](https://github.com/ByGamer01/crew) or any script can use Gravity as one more local tool.
@@ -250,7 +276,7 @@ gravity "Hola, Gravity."        # and from any folder
 
 On Windows, WSL2 works the same as Linux.
 
-Optional extras: `pip install -e '.[voz]'` (voice), `'.[torch]'` (faster GPU training), `'.[gpu]'` (CuPy), `'.[dev]'` (tests).
+Optional extras: `pip install -e '.[voice]'`, `'.[torch]'` (faster GPU training), `'.[gpu]'` (CuPy), `'.[dev]'` (tests).
 
 ### `gravity` versus `python -m gravity`
 
@@ -264,9 +290,9 @@ Installed with `pip install -e .`, the `gravity` command works from any folder a
 python -m gravity                             # open the full-screen TUI
 python -m gravity -t                          # the line-by-line CLI (logo, model and `>`)
 python -m gravity ui --web                    # the window, in the browser
-python -m gravity ui --movil                  # the same window, for your phone (with a key)
+python -m gravity ui --mobile                 # the same window, for your phone (with a key)
 python -m gravity telegram --chats <id>       # talk to it and get reminders on Telegram
-python -m gravity voz                         # talk to it out loud, like Alexa
+python -m gravity voice                       # talk to it out loud, like Alexa
 python -m gravity mcp                         # MCP server over stdio, for Claude and other AIs
 python -m gravity -p                          # no screen: plain text only (Raspberry, SSH)
 python -m gravity "En un lugar" --max-tokens 200 --temperature 0.8 --top-k 40
@@ -340,10 +366,10 @@ With the [Colab CLI](https://pypi.org/project/google-colab-cli/) there is no bro
 
 ```bash
 colab new -s gravity --gpu A100          # or T4: slower, ~7x cheaper per hour
-colab ssh -s gravity -- 'git clone https://github.com/ByGamer01/gravity.git && cd gravity && bash scripts/colab.sh perfil'
-colab ssh -s gravity -- 'cd gravity && DATOS_ARGS="--razonamiento-mb 400 --mates-mb 50 --dialogo 0.5" bash scripts/colab.sh datos'
-colab ssh -s gravity -- 'cd gravity && bash scripts/colab.sh traducir'
-colab ssh -s gravity -- 'cd gravity && MODULO=gravity.torch_train EXTRA="--fp16 --compile" D=512 L=8 bash scripts/colab.sh entrenar'
+colab ssh -s gravity -- 'git clone https://github.com/ByGamer01/gravity.git && cd gravity && bash scripts/colab.sh profile'
+colab ssh -s gravity -- 'cd gravity && DATA_ARGS="--reasoning-mb 400 --math-mb 50 --dialogue 0.5" bash scripts/colab.sh data'
+colab ssh -s gravity -- 'cd gravity && bash scripts/colab.sh translate'
+colab ssh -s gravity -- 'cd gravity && MODULE=gravity.torch_train EXTRA="--fp16 --compile" D=512 L=8 bash scripts/colab.sh train'
 colab stop -s gravity    # the machine spends compute units while it exists
 ```
 
@@ -360,11 +386,11 @@ Two things learned the hard way: **a Colab session dies after 24 hours** and tak
 | OpenAssistant oasst2, Aya (Spanish and English parts) | Apache 2.0 | question-and-answer dialogue |
 | Cosmopedia v2 (`smollm-corpus`) | ODC-By | textbook-style explanations |
 | self-oss-instruct, CodeAlpaca, CodeFeedback | ODC-By, CC BY 4.0, Apache 2.0 | programming dialogue |
-| SmolTalk: smol-magpie-ultra, smol-constraints, everyday-conversations (`--razonamiento-mb`) | Apache 2.0 | multi-turn conversation, following instructions |
-| GSM8K, solved step by step (with `--razonamiento-mb`) | MIT | reasoning through arithmetic word problems |
-| FineMath 4+ (`--mates-mb`) | ODC-By | maths explained |
+| SmolTalk: smol-magpie-ultra, smol-constraints, everyday-conversations (`--reasoning-mb`) | Apache 2.0 | multi-turn conversation, following instructions |
+| GSM8K, solved step by step (with `--reasoning-mb`) | MIT | reasoning through arithmetic word problems |
+| FineMath 4+ (`--math-mb`) | ODC-By | maths explained |
 
-Every dialogue is converted to Gravity's turn format (`<usuario> …` / `<gravity> …`, several turns allowed, always ending on Gravity). Answers that claim to be another assistant (ChatGPT, OpenAssistant, Claude…) are dropped: Gravity is called Gravity. Dialogue is repeated until it weighs `--dialogo` of the total (15 % by default, 50 % for the conversation-focused run). The validation tail of `data/mixto` (the end of the *Quijote*) never appears in training: any document containing a piece of it is discarded, so `val_bpb` stays comparable with the shipped 1.832.
+Every dialogue is converted to Gravity's turn format (`<usuario> …` / `<gravity> …`, several turns allowed, always ending on Gravity). Answers that claim to be another assistant (ChatGPT, OpenAssistant, Claude…) are dropped: Gravity is called Gravity. Dialogue is repeated until it weighs `--dialogue` of the total (15 % by default, 50 % for the conversation-focused run). The validation tail of `data/mixto` (the end of the *Quijote*) never appears in training: any document containing a piece of it is discarded, so `val_bpb` stays comparable with the shipped 1.832.
 
 There are no Spanish reasoning datasets on the Hub with a declared licence, so [`scripts/traducir.py`](scripts/traducir.py) translates GSM8K and SmolTalk conversations with **Qwen2.5-7B-Instruct** (Apache 2.0) on vLLM; on a T4, the `-AWQ` int4 version fits in 15 GB. Whole conversations are translated at once so the thread is kept, and a translation is kept only if it has the same turns in the same order, no CJK characters (Qwen sometimes drifts into Chinese) and a sane length.
 
@@ -373,7 +399,7 @@ There are no Spanish reasoning datasets on the Hub with a declared licence, so [
 Bits per byte say how well a model writes, not whether it knows what is true. [`scripts/examen.py`](scripts/examen.py) asks the 40 questions in [`data/examen/eleccion.json`](data/examen/eleccion.json): knowledge, maths, logic, common sense and conversation, each with a right answer and a wrong one of almost identical form ("La capital de Francia es París." / "… es Roma."). The model "chooses" the one that costs it fewer bits after the question. Chance is 50 %.
 
 ```bash
-python scripts/examen.py --weights weights/gravity.npz other.npz --respuestas
+python scripts/examen.py --weights weights/gravity.npz other.npz --answers
 ```
 
 | Model | Total | Knowledge | Maths | Logic | Common sense | Conversation |
@@ -427,7 +453,7 @@ This is **not** a model that improves itself without you. It is supervised learn
 
 ## The CLI: `gravity`
 
-Typing `gravity` opens a full-screen TUI ([`gravity/tui.py`](gravity/tui.py)): the little moon, the model's numbers, the effort level and a `❯` box to write in. The first time, it asks for a theme (dark, light, blue or your terminal's), warns that it can be wrong and asks you to trust the folder; shift+tab changes mode, `/esfuerzo` sets how much it says and `/tema` the look. It speaks English or Spanish ([`gravity/idioma.py`](gravity/idioma.py)). `gravity -t` is the classic line-by-line CLI, `gravity -p` opens it with no decoration (Raspberry, SSH), and `gravity ui --web` opens the browser window. If there is no terminal (a pipe, a script), it gives one reply and exits.
+Typing `gravity` opens a full-screen TUI ([`gravity/tui.py`](gravity/tui.py)): the little moon, the model's numbers, the effort level and a `❯` box to write in. The first time, it asks for a theme (dark, light, blue or your terminal's), warns that it can be wrong and asks you to trust the folder; shift+tab changes mode, `/effort` sets how much it says and `/theme` the look. It speaks English or Spanish ([`gravity/idioma.py`](gravity/idioma.py)). `gravity -t` is the classic line-by-line CLI, `gravity -p` opens it with no decoration (Raspberry, SSH), and `gravity ui --web` opens the browser window. If there is no terminal (a pipe, a script), it gives one reply and exits.
 
 In the line CLI the logo is a moon in space, drawn with coloured blocks in the terminal itself, next to who you are, how many parameters the model has, which weights it loaded and which backend it runs on (this capture is from the previous 128-byte model):
 
@@ -444,24 +470,24 @@ $ gravity -t
 ··
 
 │ Modo auto: aprende, guarda lo que pasa el examen y se mejora al salir
-│ Cambia con /modo, o arranca con --modo plan · gravity ui abre la ventana
+│ Cambia con /mode, o arranca con --mode plan · gravity ui abre la ventana
 │ Ctrl+C vacía la línea; dos veces seguidas sale · Ctrl+D también
 > Toma mis notas: /tmp/notas-demo.txt
 · me quedo con /tmp/notas-demo.txt
 vale, lo dejamos.
-> /salir
+> /exit
 · aprendido: 2.888 → 1.499 bpb (repaso +0.029)
 ```
 
 ### What it does without commands
 
-That example is real and measured: the model picks the path out of the message, reads it and **learns by itself**, with no `/aprender` involved.
+That example is real and measured: the model picks the path out of the message, reads it and **learns by itself**, with no `/learn` involved.
 
 - **It learns from you.** What you write accumulates; past ~1.5 kB it runs a pass of `learn` (200 gentle steps, with the usual replay). If the exam accepts it, the checkpoint is saved then; if not, it says so and touches nothing. A path that exists inside a message ("toma mis notas: /path/x.md") goes in as material directly.
 - **It learns from its mistakes.** If you correct it on the fly («no, es…», «mal», «te equivocaste»), it writes the question, the wrong answer and yours to `weights/errores.jsonl` and `data/chat/correcciones.txt`, and that is learned in the next pass. The wrong answer never enters the gradient.
 - **It improves itself.** When a session with at least four turns closes, it starts a round of `evolve` in the background (with its verifier and its exam); the next session opens with the improved checkpoint, or the same one if the round was rejected.
 
-The conversation is never blocked: the pass runs in a thread and its notices (`· aprendido: …`) appear at the start of the next turn. To turn it off: `--no-auto`, `--sin-automejora`, `--auto-pasos N`, `--auto-umbral bytes`, or `GRAVITY_AUTO_EVOLVE=0`.
+The conversation is never blocked: the pass runs in a thread and its notices (`· aprendido: …`) appear at the start of the next turn. To turn it off: `--no-auto`, `--no-evolve`, `--auto-steps N`, `--auto-threshold bytes`, or `GRAVITY_AUTO_EVOLVE=0`.
 
 ### Modes: how much it does without asking
 
@@ -470,20 +496,20 @@ Like an agent with permissions, but over the only things Gravity can touch: its 
 | Mode | Learns | Saves the checkpoint | Self-improves on exit | Runs `!command` |
 |---|---|---|---|---|
 | `auto` (default) | yes, past ~1.5 kB | if the exam accepts | with 4+ turns | yes |
-| `preguntar` (ask) | yes | asks first | asks first | asks first |
+| `ask` | yes | asks first | asks first | asks first |
 | `plan` | no; says what it would learn | no | no | no |
-| `lectura` (read-only) | no | no | no | no |
+| `read-only` | no | no | no | no |
 | `bypass` | yes, with every message | as soon as the exam accepts | always | yes, without asking |
 
-The mode is remembered between sessions in `~/.gravity/ajustes.json`; `--modo plan` (or `preguntar`, `lectura`, `bypass`) starts with another one without changing what is saved. Typing the name alone (`auto`, `plan`…) or `/modo plan` switches it; a sentence that merely *starts* with that word still goes to the model.
+The mode is remembered between sessions in `~/.gravity/settings.json`; `--mode plan` (or `ask`, `read-only`, `bypass`) starts with another one without changing what is saved. Typing the name alone (`auto`, `plan`…) or `/mode plan` switches it; a sentence that merely *starts* with that word still goes to the model.
 
-**`!command`** runs a command in your shell (`!ls`, `!pytest -q`) and pastes the output; the model never writes it, you do. In `plan` and `lectura` it is closed, in `preguntar` it asks, in `auto`/`bypass` it runs. Careful with `bypass`: there is no net there.
+**`!command`** runs a command in your shell (`!ls`, `!pytest -q`) and pastes the output; the model never writes it, you do. In `plan` and `read-only` it is closed, in `ask` it asks, in `auto`/`bypass` it runs. Careful with `bypass`: there is no net there.
 
 No mode skips the forgetting exam: `bypass` decides **when** learning is attempted, not **whether** what was learned is good. If replay gets worse by more than 0.05 bits/byte, nothing is saved, not even in `bypass`.
 
 ### No screen: `gravity -p`
 
-For a Raspberry Pi, an SSH session without colours or a service feeding it lines on standard input. `-p` (or `--plano`) prints no banner, no colours, no echo and no bytes-per-second footer: **only the output**.
+For a Raspberry Pi, an SSH session without colours or a service feeding it lines on standard input. `-p` (or `--plain`) prints no banner, no colours, no echo and no bytes-per-second footer: **only the output**.
 
 ```console
 $ printf 'quien eres\n' | gravity -p
@@ -494,37 +520,37 @@ soy una inteligencia artificial pequeña, de pesos abiertos y sin nube.
 
 | Command | What it does |
 |---|---|
-| `/ayuda` | list of commands |
-| `/modelo` | what is loaded: weights, parameters, `val_bpb` |
-| `/parametros` | see or change `temperatura`, `top_k`, `tokens`, `seed` |
-| `/aprender <path> [--pasos N]` | a manual pass; the result stays **in memory** until `/guardar` |
-| `/guardar` | write the checkpoint by hand |
-| `/corregir <question> --bien "…"` | record a mistake without waiting for the heuristic |
-| `/mejorar` | a round of `evolve` now, not on exit |
+| `/help` | list of commands |
+| `/model` | what is loaded: weights, parameters, `val_bpb` |
+| `/params` | see or change `temperatura`, `top_k`, `tokens`, `seed` |
+| `/learn <path> [--steps N]` | a manual pass; the result stays **in memory** until `/save` |
+| `/save` | write the checkpoint by hand |
+| `/fix <question> --right "…"` | record a mistake without waiting for the heuristic |
+| `/evolve` | a round of `evolve` now, not on exit |
 | `/mcp` | MCP servers and their tools (see below) |
-| `/stats`, `/limpiar`, `/salir` | speed footer, clear screen, quit |
+| `/stats`, `/clear`, `/exit` | speed footer, clear screen, quit |
 
-**Ctrl-C clears the line; twice in a row ends the session.** Ctrl-D and `/salir` also exit. History is kept in `~/.gravity/historial` (`$GRAVITY_HOME` to move it). The session does not reload by itself: if you train from another terminal, reopen it to load the new weights.
+**Ctrl-C clears the line; twice in a row ends the session.** Ctrl-D and `/exit` also exit. History is kept in `~/.gravity/historial` (`$GRAVITY_HOME` to move it). The session does not reload by itself: if you train from another terminal, reopen it to load the new weights.
 
 ## The window: `gravity ui --web`
 
 `gravity ui --web` serves the interface on `127.0.0.1:8765` and opens the browser: a chat window with the model inside, no Electron, no npm, nothing to install beyond NumPy.
 
-The window is one page ([`gravity/ui.py`](gravity/ui.py), HTML, CSS and JS embedded) with the chat, a mode selector that really changes behaviour, a technical header (parameters, `val_bpb`, backend) and the notices of what it does by itself. Its API is `GET /api/estado`, `GET /api/avisos` (due reminders), `POST /api/chat` and `POST /api/modo`, on `http.server`. By default it only listens on `127.0.0.1`.
+The window is one page ([`gravity/ui.py`](gravity/ui.py), HTML, CSS and JS embedded) with the chat, a mode selector that really changes behaviour, a technical header (parameters, `val_bpb`, backend) and the notices of what it does by itself. Its API is `GET /api/status`, `GET /api/notices` (due reminders), `POST /api/chat` and `POST /api/mode`, on `http.server`. By default it only listens on `127.0.0.1`.
 
 **On GPU inference, plainly:** the engine is NumPy, and there is a CuPy backend that uses an NVIDIA GPU if present (`GRAVITY_BACKEND=cupy`). On a Mac with Apple Silicon there is no GPU path in this project: NumPy runs on the CPU.
 
-### From your phone: `gravity ui --movil`
+### From your phone: `gravity ui --mobile`
 
 The Raspberry (or the laptop) stays at home and you talk to Gravity from your phone, on the same Wi-Fi:
 
 ```console
-$ gravity ui --movil -p
+$ gravity ui --mobile -p
 Gravity en http://127.0.0.1:8765/?k=<KEY> | backend=numpy (CPU) | modo auto
 Desde el móvil (misma wifi): http://<YOUR_RASPBERRY_IP>:8765/?k=<KEY>
 ```
 
-Open the second URL on your phone and it is the same window, adapted to a small screen. The key (`?k=…`) is made up at every start, or set with `--clave`, and the page sends it on every call (`X-Gravity-Clave`). **No key, no answer**: the API returns 401. There is no way to open it to the network without a key, because in `auto` Gravity learns from what it is told and saves its weights: anyone on your Wi-Fi could retrain it.
+Open the second URL on your phone and it is the same window, adapted to a small screen. The key (`?k=…`) is made up at every start, or set with `--key`, and the page sends it on every call (`X-Gravity-Key`). **No key, no answer**: the API returns 401. There is no way to open it to the network without a key, because in `auto` Gravity learns from what it is told and saves its weights: anyone on your Wi-Fi could retrain it.
 
 Peak RAM with the phone chatting and a timer set: **52 MB** for the window server, **47 MB** for the CLI with autopilot and reminders (Apple Silicon laptop, ARM64 like a Pi 4/5; not measured on a physical Pi). It does not leave your network (no tunnels, no third-party servers) and it is not encrypted: it is HTTP on your home Wi-Fi. To use it from outside, put it behind your VPN (WireGuard or Tailscale) rather than opening a port on the router.
 
@@ -554,7 +580,7 @@ hecho: te aviso a las 19:03 (en 30 s): temporizador de 30 segundos
 {"mcpServers": {"gravity": {"command": "gravity", "args": ["mcp"]}}}
 ```
 
-It offers two tools: `hablar` (like writing to it: memory, «no lo sé», reminders) and `memoria` (its `MEMORY.md`).
+It offers two tools: `chat` (like writing to it: memory, «no lo sé», reminders) and `memory` (its `MEMORY.md`).
 
 **Gravity using MCP servers**: put them in `~/.gravity/mcp.json`, in the same format as Claude. To let the Raspberry use your computer, the server is launched on the computer over SSH, with your usual SSH key (nothing goes in the repo):
 
@@ -571,27 +597,27 @@ A model this size cannot choose tools by itself, so you ask explicitly…
 > /mcp pc list_directory {"path": "<FOLDER_YOU_SHARE>"}
 ```
 
-…or with **shortcuts** from a sentence to a tool in `~/.gravity/atajos.json`, like Alexa routines (they work by voice too):
+…or with **shortcuts** from a sentence to a tool in `~/.gravity/shortcuts.json`, like Alexa routines (they work by voice too):
 
 ```json
-{"apaga la luz": {"servidor": "casa", "herramienta": "luz", "argumentos": {"on": false}}}
+{"apaga la luz": {"server": "casa", "tool": "luz", "arguments": {"on": false}}}
 ```
 
-In `lectura` mode it uses no tools. There are templates in [`ejemplos/`](ejemplos/) with every `< >` placeholder explained: copy them to your `~/.gravity` and fill them in there, never in the repo, because they contain your machine names and paths.
+In `read-only` mode it uses no tools. There are templates in [`ejemplos/`](ejemplos/) with every `< >` placeholder explained: copy them to your `~/.gravity` and fill them in there, never in the repo, because they contain your machine names and paths.
 
-### With voice, like Alexa: `gravity voz`
+### With voice, like Alexa: `gravity voice`
 
 ```bash
 pip install vosk sounddevice          # hearing, offline
 sudo apt install espeak-ng            # speaking (or Piper, a better voice: --piper voice.onnx)
-gravity voz                           # «Gravity, ¿qué tengo pendiente?»
-gravity voz --palabra troko           # another wake word
-gravity voz --escrito                 # no microphone: you type, it answers out loud
+gravity voice                         # «Gravity, ¿qué tengo pendiente?»
+gravity voice --wake-word troko       # another wake word
+gravity voice --typed                 # no microphone: you type, it answers out loud
 ```
 
 The Spanish Vosk model (`vosk-model-small-es-0.42`, about 40 MB, from [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models)) goes unzipped into `~/.gravity/vosk`. The wake word is looked for in what Vosk recognises; if you only say "Gravity", it answers «dime» and listens to the next sentence for 8 seconds. Due reminders are spoken too. Everything happens on the device: neither audio nor text leaves it.
 
-**Voice from another device:** `gravity ui --voz` adds `POST /api/voz`: it takes 16 kHz 16-bit mono PCM (max 15 s, key required), transcribes it with Vosk and returns the spoken answer as WAV; what was heard and what was answered travel in the `X-Gravity-Texto` and `X-Gravity-Respuesta` headers.
+**Voice from another device:** `gravity ui --voice` adds `POST /api/voice`: it takes 16 kHz 16-bit mono PCM (max 15 s, key required), transcribes it with Vosk and returns the spoken answer as WAV; what was heard and what was answered travel in the `X-Gravity-Text` and `X-Gravity-Reply` headers.
 
 ### On Telegram: `gravity telegram`
 
@@ -773,9 +799,9 @@ gravity/               the package
   tui.py               the full-screen TUI
   repl.py, logo.py     the line CLI
   idioma.py            English or Spanish interface
-  modos.py             auto / preguntar / plan / lectura / bypass
+  modos.py             auto / ask / plan / read-only / bypass
   autopiloto.py        learning and self-improvement without commands
-  ui.py                the window, the phone and /api/voz
+  ui.py                the window, the phone and /api/voice
   tareas.py            reminders and timers
   mcp.py               MCP server and client
   voz.py               voice: Vosk to hear, Piper/espeak/say to speak

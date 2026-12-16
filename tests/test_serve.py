@@ -1,4 +1,4 @@
-"""El servicio HTTP: que otra IA pueda usarlo, y que /learn respete el freno."""
+"""The HTTP service: usable by another AI, and /learn respects the guard."""
 
 import json
 import threading
@@ -21,13 +21,15 @@ TEXTO = ("Gravity es un modelo local pequeño que aprende de lo que le das. "
 def servicio(tmp_path):
     from http.server import ThreadingHTTPServer
 
-    pesos = save(tmp_path / "gravity.npz", model.init_params(TINY, 0), TINY, meta={"name": "gravity"})
+    pesos = save(tmp_path / "gravity.npz", model.init_params(TINY, 0), TINY,
+                 meta={"name": "gravity"})
     motor = Motor(pesos, aprender=True, out=tmp_path / "aprendido.npz",
                   log=tmp_path / "learn.jsonl", steps=3)
     servidor = ThreadingHTTPServer(("127.0.0.1", 0), _handler(motor, None))
     hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
     hilo.start()
     base = f"http://127.0.0.1:{servidor.server_address[1]}"
+
     try:
         yield base, motor, tmp_path
     finally:
@@ -44,6 +46,7 @@ def _get(url):
 def _post(url, payload):
     data = json.dumps(payload).encode()
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.load(r)
 
@@ -85,9 +88,11 @@ def test_learn_reports_the_exam_and_only_saves_when_accepted(servicio):
     out = _post(base + "/learn", {"text": TEXTO, "steps": 5})
     assert "before" in out and "after" in out
     assert isinstance(out["accepted"], bool)
+
     if out["accepted"]:
         assert (tmp / "aprendido.npz").exists()
         assert out["after"]["new_bpb"] < out["before"]["new_bpb"]
+
     log = (tmp / "learn.jsonl").read_text().strip().splitlines()
     assert json.loads(log[-1])["source"] == "serve"
 
@@ -95,18 +100,22 @@ def test_learn_reports_the_exam_and_only_saves_when_accepted(servicio):
 def test_token_is_required_when_configured(tmp_path):
     from http.server import ThreadingHTTPServer
 
-    pesos = save(tmp_path / "gravity.npz", model.init_params(TINY, 0), TINY, meta={"name": "gravity"})
+    pesos = save(tmp_path / "gravity.npz", model.init_params(TINY, 0), TINY,
+                 meta={"name": "gravity"})
     motor = Motor(pesos, aprender=False, log=tmp_path / "l.jsonl", steps=1)
     servidor = ThreadingHTTPServer(("127.0.0.1", 0), _handler(motor, "secreto"))
     hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
     hilo.start()
     base = f"http://127.0.0.1:{servidor.server_address[1]}"
+
     try:
         with pytest.raises(urllib.error.HTTPError) as sin:
             _get(base + "/health")
+
         assert sin.value.code == 401
 
         req = urllib.request.Request(base + "/health", headers={"Authorization": "Bearer secreto"})
+
         with urllib.request.urlopen(req, timeout=10) as r:
             assert json.load(r)["ok"] is True
     finally:
@@ -118,15 +127,18 @@ def test_token_is_required_when_configured(tmp_path):
 def test_learn_is_closed_without_the_flag(tmp_path):
     from http.server import ThreadingHTTPServer
 
-    pesos = save(tmp_path / "gravity.npz", model.init_params(TINY, 0), TINY, meta={"name": "gravity"})
+    pesos = save(tmp_path / "gravity.npz", model.init_params(TINY, 0), TINY,
+                 meta={"name": "gravity"})
     motor = Motor(pesos, aprender=False, log=tmp_path / "l.jsonl", steps=1)
     servidor = ThreadingHTTPServer(("127.0.0.1", 0), _handler(motor, None))
     hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
     hilo.start()
     base = f"http://127.0.0.1:{servidor.server_address[1]}"
+
     try:
         with pytest.raises(urllib.error.HTTPError) as cerrado:
             _post(base + "/learn", {"text": TEXTO})
+
         assert cerrado.value.code == 403
     finally:
         servidor.shutdown()
@@ -135,16 +147,17 @@ def test_learn_is_closed_without_the_flag(tmp_path):
 
 
 def test_watcher_learns_new_files_once(tmp_path):
-    """El vigilante aprende cada fichero nuevo una vez, y no repite."""
+    """The watcher learns each new file once and does not repeat."""
     from gravity.serve import revisar_carpeta
 
-    pesos = save(tmp_path / "gravity.npz", model.init_params(TINY, 0), TINY, meta={"name": "gravity"})
+    pesos = save(tmp_path / "gravity.npz", model.init_params(TINY, 0), TINY,
+                 meta={"name": "gravity"})
     motor = Motor(pesos, aprender=True, out=tmp_path / "o.npz", log=tmp_path / "l.jsonl", steps=2)
     carpeta = tmp_path / "notas"
     carpeta.mkdir()
     (carpeta / "a.md").write_text(TEXTO, encoding="utf-8")
-    (carpeta / "pequeno.txt").write_text("hola", encoding="utf-8")   # < 2 kB: se ignora
-    (carpeta / "binario.exe").write_bytes(b"\x00\x01" * 4000)        # extensión fuera de la lista
+    (carpeta / "pequeno.txt").write_text("hola", encoding="utf-8")  # < 2 kB: ignored
+    (carpeta / "binario.exe").write_bytes(b"\x00\x01" * 4000)  # extension not allow-listed
 
     vistos = set()
     primera = revisar_carpeta(motor, carpeta, vistos)
@@ -159,7 +172,7 @@ def test_chat_completions_speaks_openai(servicio):
     base, _, _ = servicio
     out = _post(base + "/v1/chat/completions", {
         "model": "gravity",
-        "messages": [{"role": "system", "content": "ignorado"},
+        "messages": [{"role": "system", "content": "ignored"},
                      {"role": "user", "content": "hola"},
                      {"role": "assistant", "content": "buenas"},
                      {"role": "user", "content": [{"type": "text", "text": "¿qué tal?"}]}],
@@ -170,7 +183,8 @@ def test_chat_completions_speaks_openai(servicio):
     assert msg["role"] == "assistant" and isinstance(msg["content"], str)
     assert "<usuario>" not in msg["content"] and "<gravity>" not in msg["content"]
     assert out["choices"][0]["finish_reason"] in ("stop", "length")
-    assert out["usage"]["total_tokens"] == out["usage"]["prompt_tokens"] + out["usage"]["completion_tokens"]
+    usage = out["usage"]
+    assert usage["total_tokens"] == usage["prompt_tokens"] + usage["completion_tokens"]
 
 
 @pytest.mark.parametrize("payload", [

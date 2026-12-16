@@ -26,9 +26,9 @@ def test_viable_rejects_a_copy_of_the_prompt():
 
 def test_load_pairs_parses_the_dialogue_corpus():
     pairs = evolve.load_pairs("data/chat")
-    # 118 de base más las que el usuario añada con `gravity corregir`
+    # 118 built in, plus any the user adds with `gravity fix`
     assert len(pairs) >= 118
-    # sin orden fijo: `correcciones.txt` vive en la misma carpeta y entra aquí también
+    # no fixed order: `correcciones.txt` lives in the same folder and is loaded too
     assert "hola" in [q for q, _ in pairs]
     assert all(a and q for q, a in pairs)
 
@@ -63,7 +63,7 @@ def test_cli_rejects_a_round_that_keeps_nothing(tmp_path):
     assert not (tmp_path / "out.npz").exists()
 
 def test_one_round_never_mutates_the_weights_it_was_given():
-    """Una ronda rechazada no debe tocar los pesos con los que empezó."""
+    """A rejected round must not modify the weights it started from."""
     params = model.init_params(TINY, 0)
     cfg = dict(TINY)
     antes = {k: v.copy() for k, v in params.items()}

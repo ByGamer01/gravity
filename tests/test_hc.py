@@ -1,9 +1,9 @@
-"""mHC (DeepSeek V4): corrientes residuales y matrices doblemente estocásticas.
+"""mHC (DeepSeek V4): residual streams and doubly stochastic matrices.
 
-Se comprueba en float64 contra diferencias finitas, pieza por pieza y en el
-modelo entero. Lo que NO se comprueba aquí es que mejore la calidad: con 2
-capas no hay profundidad para que la restricción de Birkhoff signifique algo, y
-eso solo se puede contestar entrenando.
+Checked in float64 against finite differences, piece by piece and on the whole
+model. What is NOT checked here is whether it improves quality: with 2 layers
+there is not enough depth for the Birkhoff constraint to matter, and that can
+only be answered by training.
 """
 
 import numpy as np
@@ -38,6 +38,7 @@ def _check(arr, grad, loss_of, h=1e-6, per=5, seed=0):
     flat = arr.reshape(-1)
     rng = np.random.default_rng(seed)
     worst = 0.0
+
     for j in rng.choice(flat.size, size=min(per, flat.size), replace=False):
         old = flat[j]
         flat[j] = old + h
@@ -46,6 +47,7 @@ def _check(arr, grad, loss_of, h=1e-6, per=5, seed=0):
         lm = loss_of()
         flat[j] = old
         worst = max(worst, _rel((lp - lm) / (2 * h), float(np.asarray(grad).reshape(-1)[j])))
+
     return worst
 
 
@@ -53,8 +55,8 @@ def test_sinkhorn_output_is_doubly_stochastic():
     rng = np.random.default_rng(0)
     logits = rng.standard_normal((4, 4)) * 2
     B, _ = hc.sinkhorn(logits, iters=12)
-    assert np.allclose(B.sum(-1), 1.0, atol=1e-4)   # filas
-    assert np.allclose(B.sum(-2), 1.0, atol=1e-9)   # columnas (la última pasada es por columnas)
+    assert np.allclose(B.sum(-1), 1.0, atol=1e-4)   # rows
+    assert np.allclose(B.sum(-2), 1.0, atol=1e-9)   # columns (the last pass normalises columns)
     assert B.min() >= 0.0
 
 
@@ -92,6 +94,7 @@ def test_post_mix_gradients():
     _, cache = hc.post_forward(H, y, B, post_w)
     dH, dy, dB, dpost = hc.post_backward(weight, cache)
     loss_of = lambda: float((hc.post_forward(H, y, B, post_w)[0] * weight).sum())  # noqa: E731
+
     for name, arr, grad in (("H", H, dH), ("y", y, dy), ("B", B, dB), ("post_w", post_w, dpost)):
         assert _check(arr, grad, loss_of) < 1e-5, name
 
@@ -100,8 +103,10 @@ def test_full_model_with_mhc_matches_finite_differences():
     cfg = TINY
     params = {k: v.astype(np.float64) for k, v in model.init_params(cfg, 0).items()}
     rng = np.random.default_rng(4)
+
     for k in params:
         params[k] = params[k] + rng.standard_normal(params[k].shape) * 0.05
+
     idx = rng.integers(0, 256, size=(2, cfg["ctx"]))
     tgt = rng.integers(0, 256, size=(2, cfg["ctx"]))
     loss, grads = model.loss_and_grads(params, cfg, idx, tgt)
@@ -109,8 +114,10 @@ def test_full_model_with_mhc_matches_finite_differences():
     assert set(grads) == set(params)
     loss_of = lambda: float(model.forward(params, cfg, idx, tgt)[0])  # noqa: E731
     worst = 0.0
+
     for name, arr in params.items():
         worst = max(worst, _check(arr, grads[name], loss_of, seed=5))
+
     assert worst < 1e-3, worst
 
 
@@ -138,7 +145,7 @@ def test_mhc_save_load_roundtrip(tmp_path):
 
 
 def test_default_model_has_no_mhc():
-    """El modelo publicado sigue siendo el bloque de K3 sin corrientes extra."""
+    """The published model is still the K3 block without extra streams."""
     cfg = dict(model.DEFAULTS, arch="k3", kda_heads=4, kda_dim=32,
                moe=1, n_experts=8, moe_topk=2, d_latent=48, d_ff_expert=48, d_ff_shared=128)
     assert not cfg.get("hyper")
@@ -153,6 +160,7 @@ def test_mhc_trains_without_nan(steps):
     params = model.init_params(cfg, 0)
     opt = AdamW(params, lr=1e-3)
     rng = np.random.default_rng(6)
+
     for _ in range(steps):
         idx = rng.integers(0, 256, size=(2, cfg["ctx"]))
         tgt = rng.integers(0, 256, size=(2, cfg["ctx"]))

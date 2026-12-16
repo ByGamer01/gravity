@@ -1,4 +1,4 @@
-"""Lo que Gravity hace sin comandos: aprender de ti, de tus correcciones y mejorarse."""
+"""What Gravity does without commands: learn from the user, from corrections, and improve itself."""
 
 import io
 from pathlib import Path
@@ -13,7 +13,8 @@ TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_hea
 
 
 def make_session(tmp_path, **kwargs):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     salida = io.StringIO()
     return repl.Sesion(base, out=salida, color=False, stats=False, **kwargs), salida
 
@@ -27,24 +28,25 @@ def veredicto(aceptado=True):
 
 
 # --------------------------------------------------------------------- #
-# heurísticas
+# heuristics
 # --------------------------------------------------------------------- #
-def test_parece_correccion_reconoce_la_queja():
+def test_looks_like_correction_detects_complaint():
     for texto in ("no, es una ia", "No es eso", "mal, se dice gravity",
                   "te equivocaste", "en realidad soy gravity", "eso no es cierto"):
         assert autopiloto.parece_correccion(texto), texto
+
     for texto in ("hola", "¿cómo estás?", "cuéntame un cuento", "norte"):
         assert not autopiloto.parece_correccion(texto), texto
 
 
-def test_limpiar_correccion_quita_la_queja():
+def test_clean_correction_strips_complaint():
     assert autopiloto.limpiar_correccion("no, es que soy Gravity") == "soy Gravity"
     assert autopiloto.limpiar_correccion("no, es soy Gravity") == "soy Gravity"
     assert autopiloto.limpiar_correccion("te equivocaste: soy Gravity") == "soy Gravity"
     assert autopiloto.limpiar_correccion("soy Gravity") == "soy Gravity"
 
 
-def test_extraer_rutas_solo_devuelve_lo_que_existe(tmp_path):
+def test_extract_paths_returns_only_existing(tmp_path):
     real = tmp_path / "notas.txt"
     real.write_text("algo", encoding="utf-8")
     rutas = autopiloto.extraer_rutas(f"aprende de {real} y de /no/existe.txt")
@@ -52,9 +54,9 @@ def test_extraer_rutas_solo_devuelve_lo_que_existe(tmp_path):
 
 
 # --------------------------------------------------------------------- #
-# la pasada automática
+# the automatic pass
 # --------------------------------------------------------------------- #
-def test_no_lanza_pasada_sin_material_suficiente(tmp_path, monkeypatch):
+def test_no_pass_without_enough_material(tmp_path, monkeypatch):
     sesion, salida = make_session(tmp_path, hilo=False, umbral=10_000, pasos=2)
     llamado = []
     monkeypatch.setattr(learn, "aprender", lambda *a, **k: llamado.append(1))
@@ -63,12 +65,13 @@ def test_no_lanza_pasada_sin_material_suficiente(tmp_path, monkeypatch):
     assert sesion.auto is not None and len(sesion.auto.material) > 0
 
 
-def test_pasada_aceptada_guarda_el_checkpoint_sin_comando(tmp_path, monkeypatch):
+def test_accepted_pass_saves_checkpoint_without_command(tmp_path, monkeypatch):
     sesion, salida = make_session(tmp_path, hilo=False, umbral=48, pasos=3)
     antes = Path(sesion.weights).read_bytes()
-    monkeypatch.setattr(learn, "aprender",
-                        lambda params, cfg, raw, replay, **k: ({k2: v + 0.5 for k2, v in params.items()},
-                                                               cfg, veredicto(True)))
+    monkeypatch.setattr(
+        learn, "aprender",
+        lambda params, cfg, raw, replay, **k: ({k2: v + 0.5 for k2, v in params.items()},
+                                               cfg, veredicto(True)))
     sesion.linea("esta frase es bastante larga para pasar el umbral de aprendizaje")
     assert "aprendido" in salida.getvalue()
     assert Path(sesion.weights).read_bytes() != antes
@@ -76,7 +79,7 @@ def test_pasada_aceptada_guarda_el_checkpoint_sin_comando(tmp_path, monkeypatch)
     assert cfg["d_model"] == TINY["d_model"]
 
 
-def test_pasada_rechazada_no_escribe_nada(tmp_path, monkeypatch):
+def test_rejected_pass_writes_nothing(tmp_path, monkeypatch):
     sesion, salida = make_session(tmp_path, hilo=False, umbral=48, pasos=3)
     antes = Path(sesion.weights).read_bytes()
     monkeypatch.setattr(learn, "aprender",
@@ -87,9 +90,9 @@ def test_pasada_rechazada_no_escribe_nada(tmp_path, monkeypatch):
 
 
 # --------------------------------------------------------------------- #
-# aprender de un error, sin escribir /corregir
+# learning from a mistake without typing /fix
 # --------------------------------------------------------------------- #
-def test_corregirle_a_mano_apunta_la_correccion_sola(tmp_path, monkeypatch):
+def test_manual_correction_is_recorded_automatically(tmp_path, monkeypatch):
     sesion, salida = make_session(tmp_path, hilo=False, umbral=10_000)
     visto = {}
     monkeypatch.setattr(corregir, "apuntar",
@@ -103,14 +106,17 @@ def test_corregirle_a_mano_apunta_la_correccion_sola(tmp_path, monkeypatch):
     assert "apuntado el fallo" in salida.getvalue()
 
 
-def test_sin_auto_no_hay_nada_escondido(tmp_path):
+def test_without_auto_nothing_hidden_happens(tmp_path):
     sesion, _ = make_session(tmp_path, auto=False)
     assert sesion.auto is None
     sesion.linea("esta frase larga no debería guardarse en ningún sitio")
-    assert sesion._ultima_pregunta  # la conversación sí ocurre
+    assert sesion._ultima_pregunta  # the conversation still happens
 
-def test_cerrar_no_lanza_automejora_en_modo_sincrono(tmp_path, monkeypatch):
-    """Sin hilo no hay procesos sueltos: los tests y el modo --entrada no deben lanzar nada."""
+def test_close_does_not_spawn_self_improvement_in_sync_mode(tmp_path, monkeypatch):
+    """Without a thread there are no stray processes.
+
+    Tests and --input mode must not spawn anything.
+    """
     arrancado = []
     monkeypatch.setattr(autopiloto.subprocess, "Popen", lambda *a, **k: arrancado.append(a))
     sesion, _ = make_session(tmp_path, hilo=False, umbral=10_000)

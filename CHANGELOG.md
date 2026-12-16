@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+**Breaking:** every command, flag, mode, slash command, MCP tool, setting and API route is now in English with no Spanish aliases (e.g. `gravity fix`, `gravity voice`, `--mode ask`, `/exit`, `~/.gravity/settings.json`), `scripts/conversar.py --ai vibe` lets Mistral Vibe write the conversation data, and code comments, docstrings, test names, secondary READMEs and the Colab notebook are in English, while the model's Spanish data, phrase rules and messages are unchanged, and `serve` adds an OpenAI-compatible `/v1/chat/completions` endpoint.
+
 ## [0.0.1] - 2026-12-16
 
 First public version: a 588 kB byte-level Spanish model with 1024-byte context that trains and runs on CPU, with chat, memory, reminders, voice, Telegram, MCP and a local web server, and learns from new notes only when an exam confirms it got better.
