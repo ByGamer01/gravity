@@ -131,8 +131,8 @@ def banner(weights: str, cfg: dict, meta: dict | None = None, modo: str = "auto"
 
     for texto in (
         t(f"Modo {modo}: {resumen}", f"{modo} mode: {resumen}"),
-        t("Cambia con /modo, o arranca con --modo plan",
-          "Change it with /mode, or start with --modo plan"),
+        t("Cambia con /mode, o arranca con --mode plan",
+          "Change it with /mode, or start with --mode plan"),
         t("Ctrl+C vacía la línea; dos veces seguidas sale · Ctrl+D también",
           "Ctrl+C clears the line; twice in a row exits · Ctrl+D too"),
     ):

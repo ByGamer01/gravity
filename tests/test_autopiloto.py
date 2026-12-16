@@ -90,7 +90,7 @@ def test_rejected_pass_writes_nothing(tmp_path, monkeypatch):
 
 
 # --------------------------------------------------------------------- #
-# learning from a mistake without typing /corregir
+# learning from a mistake without typing /fix
 # --------------------------------------------------------------------- #
 def test_manual_correction_is_recorded_automatically(tmp_path, monkeypatch):
     sesion, salida = make_session(tmp_path, hilo=False, umbral=10_000)
@@ -115,7 +115,7 @@ def test_without_auto_nothing_hidden_happens(tmp_path):
 def test_close_does_not_spawn_self_improvement_in_sync_mode(tmp_path, monkeypatch):
     """Without a thread there are no stray processes.
 
-    Tests and --entrada mode must not spawn anything.
+    Tests and --input mode must not spawn anything.
     """
     arrancado = []
     monkeypatch.setattr(autopiloto.subprocess, "Popen", lambda *a, **k: arrancado.append(a))

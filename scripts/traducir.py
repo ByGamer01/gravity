@@ -2,7 +2,7 @@
 
     pip install vllm datasets          # on Colab, with a GPU
     python scripts/traducir.py --out data/grande/traducido-es.txt --smoltalk 40000
-    python scripts/traducir.py --modelo Qwen/Qwen2.5-7B-Instruct-AWQ   # T4: int4, fits in 15 GB
+    python scripts/traducir.py --model Qwen/Qwen2.5-7B-Instruct-AWQ   # T4: int4, fits in 15 GB
 
 Translates, one whole conversation at a time (so it keeps the thread), the
 GSM8K step-by-step solutions and part of SmolTalk with Qwen2.5-7B-Instruct
@@ -53,8 +53,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(RAIZ / "data" / "grande" / "traducido-es.txt"))
     ap.add_argument("--smoltalk", type=int, default=40000, help="SmolTalk conversations")
-    ap.add_argument("--lote", type=int, default=4000)
-    ap.add_argument("--modelo", default=MODELO,
+    ap.add_argument("--batch", dest="lote", type=int, default=4000)
+    ap.add_argument("--model", dest="modelo", default=MODELO,
                     help="another Apache 2.0 Qwen2.5, e.g. the -AWQ one for the T4")
     args = ap.parse_args(argv)
 

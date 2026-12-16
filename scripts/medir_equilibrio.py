@@ -10,7 +10,7 @@ of Don Quixote, which they have not seen:
   * validation bits/byte, to check that spreading load costs no quality.
 
     python scripts/medir_equilibrio.py
-    python scripts/medir_equilibrio.py --pasos 1500 --gamma 0.001 0.01
+    python scripts/medir_equilibrio.py --steps 1500 --gamma 0.001 0.01
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ def entrenar(gamma, train, val, pasos, lr, seed):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pasos", type=int, default=600)
+    ap.add_argument("--steps", dest="pasos", type=int, default=600)
     ap.add_argument("--lr", type=float, default=3e-3)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--gamma", type=float, nargs="+", default=[0.0, 0.01])

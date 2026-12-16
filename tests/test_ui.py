@@ -51,7 +51,7 @@ def test_page_is_served_with_the_chat(servidor):
 
 def test_status_reports_model_backend_and_modes(servidor):
     url, _ = servidor
-    _, cuerpo = pedir(url, "/api/estado")
+    _, cuerpo = pedir(url, "/api/status")
     datos = json.loads(cuerpo)
     assert "params=" in datos["modelo"]
     assert "backend=" in datos["backend"]
@@ -61,7 +61,7 @@ def test_status_reports_model_backend_and_modes(servidor):
 
 def test_chat_answers_without_polluting_the_terminal(servidor):
     url, interfaz = servidor
-    _, cuerpo = pedir(url, "/api/chat", {"mensaje": "hola"})
+    _, cuerpo = pedir(url, "/api/chat", {"message": "hola"})
     datos = json.loads(cuerpo)
     assert isinstance(datos["respuesta"], str)
     assert datos["respuesta"].strip()
@@ -71,7 +71,7 @@ def test_chat_answers_without_polluting_the_terminal(servidor):
 
 def test_switch_mode_from_the_page(servidor):
     url, interfaz = servidor
-    _, cuerpo = pedir(url, "/api/modo", {"modo": "plan"})
+    _, cuerpo = pedir(url, "/api/mode", {"mode": "plan"})
     datos = json.loads(cuerpo)
     assert datos["modo"] == "plan"
     assert interfaz.sesion.modo.nombre == "plan"
@@ -102,12 +102,12 @@ def test_run_with_p_prints_no_decorations(tmp_path, capsys):
     base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
                 meta={"name": "gravity"})
     guion = tmp_path / "sesion.txt"
-    guion.write_text("/ayuda\n/salir\n", encoding="utf-8")
-    assert repl.run(["--weights", str(base), "--entrada", str(guion), "-p"]) == 0
+    guion.write_text("/help\n/exit\n", encoding="utf-8")
+    assert repl.run(["--weights", str(base), "--input", str(guion), "-p"]) == 0
     salida = capsys.readouterr().out
     assert "\x1b[" not in salida          # no colour at all
     assert "Gravity —" not in salida      # no banner
-    assert "/aprender" in salida          # but the content is there
+    assert "/learn" in salida          # but the content is there
 
 def test_plain_gravity_opens_the_tui(monkeypatch):
     from gravity import __main__ as entrada
@@ -118,7 +118,7 @@ def test_plain_gravity_opens_the_tui(monkeypatch):
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("sys.stdout.isatty", lambda: True)
     assert entrada.main([]) == 0
-    assert entrada.main(["--tema", "azul"]) == 0
+    assert entrada.main(["--theme", "blue"]) == 0
     assert llamado["tui"] == []
 
 
@@ -190,7 +190,7 @@ def test_busy_port_falls_back_to_a_free_one(monkeypatch, capsys):
 
     monkeypatch.setattr(ui, "crear_servidor", crear)
     monkeypatch.setattr(ui.webbrowser, "open", lambda url: True)
-    assert ui.main(["--puerto", "8765"]) == 0
+    assert ui.main(["--port", "8765"]) == 0
     assert llamadas == [8765, 0]
     assert "ocupado" in capsys.readouterr().out
 
@@ -216,7 +216,7 @@ def test_with_key_api_requires_it_but_page_does_not(tmp_path):
         cabeceras = {"Content-Type": "application/json"}
 
         if clave is not None:
-            cabeceras["X-Gravity-Clave"] = clave
+            cabeceras["X-Gravity-Key"] = clave
 
         cuerpo = json.dumps(datos).encode() if datos is not None else None
 
@@ -229,10 +229,10 @@ def test_with_key_api_requires_it_but_page_does_not(tmp_path):
 
     try:
         assert llamar("/") == 200
-        assert llamar("/api/estado") == 401
-        assert llamar("/api/estado", "otra") == 401
-        assert llamar("/api/chat", None, {"mensaje": "!echo hola"}) == 401
-        assert llamar("/api/estado", "s3cr3t") == 200
+        assert llamar("/api/status") == 401
+        assert llamar("/api/status", "otra") == 401
+        assert llamar("/api/chat", None, {"message": "!echo hola"}) == 401
+        assert llamar("/api/status", "s3cr3t") == 200
     finally:
         httpd.shutdown()
         httpd.server_close()

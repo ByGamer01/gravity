@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Code comments, docstrings, test names, secondary READMEs and the Colab notebook are now in English, `scripts/conversar.py --ia vibe` lets Mistral Vibe write the conversation data, and the code follows a documented layout style (blank lines around blocks, 100-column lines), with no change in behaviour or in the model's Spanish data, rules and messages.
+**Breaking:** every command, flag, mode, slash command, MCP tool, setting and API route is now in English with no Spanish aliases (e.g. `gravity fix`, `gravity voice`, `--mode ask`, `/exit`, `~/.gravity/settings.json`), `scripts/conversar.py --ai vibe` lets Mistral Vibe write the conversation data, and code comments, docstrings, test names, secondary READMEs and the Colab notebook are in English, while the model's Spanish data, phrase rules and messages are unchanged.
 
 ## [0.0.1] - 2026-12-16
 

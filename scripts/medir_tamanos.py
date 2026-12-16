@@ -82,8 +82,8 @@ def crear(d_model, n_layer, d_ff, n_head) -> int:
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--bytes", type=int, default=32, help="bytes to generate per case")
-    ap.add_argument("--crear", nargs=4, type=int, help=argparse.SUPPRESS)
-    ap.add_argument("--escribir", type=int, help=argparse.SUPPRESS)
+    ap.add_argument("--create", dest="crear", nargs=4, type=int, help=argparse.SUPPRESS)
+    ap.add_argument("--write", dest="escribir", type=int, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
     if args.crear:
@@ -105,10 +105,10 @@ def main(argv=None):
 
     for nombre, dm, nl, dff, nh in CASOS:
         creado = subprocess.run(
-            [sys.executable, __file__, "--crear", str(dm), str(nl), str(dff), str(nh)],
+            [sys.executable, __file__, "--create", str(dm), str(nl), str(dff), str(nh)],
             capture_output=True, text=True, check=True)
         info = json.loads(creado.stdout.strip().splitlines()[-1])
-        escrito = subprocess.run([sys.executable, __file__, "--escribir", str(args.bytes)],
+        escrito = subprocess.run([sys.executable, __file__, "--write", str(args.bytes)],
                                  capture_output=True, text=True, check=True)
         res = json.loads(escrito.stdout.strip().splitlines()[-1])
         print(f"{nombre:<20}{info['params']:>12,}{info['kb']:>8.0f}k"

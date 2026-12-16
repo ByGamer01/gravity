@@ -26,7 +26,7 @@ def test_viable_rejects_a_copy_of_the_prompt():
 
 def test_load_pairs_parses_the_dialogue_corpus():
     pairs = evolve.load_pairs("data/chat")
-    # 118 built in, plus any the user adds with `gravity corregir`
+    # 118 built in, plus any the user adds with `gravity fix`
     assert len(pairs) >= 118
     # no fixed order: `correcciones.txt` lives in the same folder and is loaded too
     assert "hola" in [q for q, _ in pairs]

@@ -1,13 +1,13 @@
 """The TUI: bare `gravity` takes over the whole terminal.
 
     gravity                 # the TUI
-    gravity --tema azul     # another theme (oscuro, claro, azul, terminal)
+    gravity --theme blue    # another theme (dark, light, blue, terminal)
     gravity -t              # the plain line-based CLI
     gravity -p              # plain mode, no screen (Raspberry Pi, SSH)
 
 On first run it asks for theme and language (English by default), warns that
 it can be wrong and asks to trust the folder; everything is stored in
-~/.gravity/ajustes.json. /tema and /idioma reopen the selectors.
+~/.gravity/settings.json. /theme and /language reopen the selectors.
 Layout: welcome header with the moon at the top, the conversation in the middle
 (PgUp/PgDn), the input box and a mode line at the bottom. Built on `curses`
 from the standard library. The session is the same `repl.Sesion` as the CLI,
@@ -32,14 +32,14 @@ SALIR_CTRL_D = "\x04"
 # 256-color codes: background, text, dim, accent, user input and borders.
 # `luna` overrides PALETA when the cream color would not show on that background.
 TEMAS = {
-    "oscuro": {"titulo": "Oscuro", "nota": "gris casi negro", "title": "Dark",
+    "dark": {"titulo": "Oscuro", "nota": "gris casi negro", "title": "Dark",
                "note": "almost-black grey", "fondo": 234, "texto": 252,
                "tenue": 245, "acento": 111, "usuario": 117, "borde": 239, "luna": {}},
-    "claro": {"titulo": "Claro", "nota": "fondo blanco, letra oscura", "title": "Light",
+    "light": {"titulo": "Claro", "nota": "fondo blanco, letra oscura", "title": "Light",
               "note": "white background, dark text", "fondo": 255, "texto": 236,
               "tenue": 244, "acento": 25, "usuario": 31, "borde": 250,
               "luna": {"#": "179", "%": "137", ".": "136", "+": "250"}},
-    "azul": {"titulo": "Azul", "nota": "azul noche", "title": "Blue", "note": "midnight blue",
+    "blue": {"titulo": "Azul", "nota": "azul noche", "title": "Blue", "note": "midnight blue",
              "fondo": 17, "texto": 189,
              "tenue": 104, "acento": 117, "usuario": 159, "borde": 61, "luna": {"+": "60"}},
     "terminal": {"titulo": "Terminal", "nota": "los colores de tu terminal", "title": "Terminal",
@@ -57,27 +57,23 @@ LUNITA = [
     " +  ##%  .",
 ]
 
-# Shown when typing «/»: Sesion commands plus TUI-specific ones, in both
-# languages (Sesion accepts both names for each).
+# Shown when typing «/»: Sesion commands plus TUI-specific ones (command, Spanish, English).
 COMANDOS = [
-    ("/ayuda", "todos los comandos, con su uso", "/help", "every command, with its usage"),
-    ("/modelo", "qué hay cargado", "/model", "what's loaded"),
-    ("/modo", "cambiar de modo (o shift+tab)", "/mode", "change mode (or shift+tab)"),
-    ("/esfuerzo", "cuánto habla: bajo, medio o alto", "/effort",
-     "how much it says: low, medium or high"),
-    ("/tema", "cambiar el aspecto", "/theme", "change the look"),
-    ("/idioma", "español o inglés", "/language", "English or Spanish"),
-    ("/aprender", "aprender un fichero o carpeta, con su examen", "/learn",
+    ("/help", "todos los comandos, con su uso", "every command, with its usage"),
+    ("/model", "qué hay cargado", "what's loaded"),
+    ("/mode", "cambiar de modo (o shift+tab)", "change mode (or shift+tab)"),
+    ("/effort", "cuánto habla: low, medium o high", "how much it says: low, medium or high"),
+    ("/theme", "cambiar el aspecto", "change the look"),
+    ("/language", "español o inglés", "English or Spanish"),
+    ("/learn", "aprender un fichero o carpeta, con su examen",
      "learn a file or folder, with its test"),
-    ("/guardar", "escribir en disco lo aprendido", "/save", "write what it learned to disk"),
-    ("/corregir", "apuntar un fallo y la respuesta buena", "/fix",
-     "note a mistake and the right answer"),
-    ("/mejorar", "una ronda de automejora", "/evolve", "one self-improvement round"),
-    ("/parametros", "ver o cambiar temperatura, top_k…", "/params",
-     "see or change temperature, top_k…"),
-    ("/stats", "enseñar u ocultar la velocidad", "/stats", "show or hide the speed"),
-    ("/limpiar", "borrar la charla", "/clear", "clear the conversation"),
-    ("/salir", "terminar", "/exit", "quit"),
+    ("/save", "escribir en disco lo aprendido", "write what it learned to disk"),
+    ("/fix", "apuntar un fallo y la respuesta buena", "note a mistake and the right answer"),
+    ("/evolve", "una ronda de automejora", "one self-improvement round"),
+    ("/params", "ver o cambiar temperatura, top_k…", "see or change temperature, top_k…"),
+    ("/stats", "enseñar u ocultar la velocidad", "show or hide the speed"),
+    ("/clear", "borrar la charla", "clear the conversation"),
+    ("/exit", "terminar", "quit"),
 ]
 MENU_MAX = 8
 
@@ -87,17 +83,12 @@ def sugerencias(texto: str) -> list[tuple[str, str]]:
     if not texto.startswith("/") or " " in texto:
         return []
 
-    lista = [(t(es, en), t(que_es, que_en)) for es, que_es, en, que_en in COMANDOS]
+    lista = [(orden, t(que_es, que_en)) for orden, que_es, que_en in COMANDOS]
     return [c for c in lista if c[0].startswith(texto.lower())]
 
 
 # For a model this small, effort means how long it may talk: bytes per reply.
-ESFUERZOS = {"bajo": 80, "medio": 200, "alto": 400}
-NIVELES_EN = {"bajo": "low", "medio": "medium", "alto": "high"}
-
-
-def nivel(clave: str) -> str:
-    return t(clave, NIVELES_EN[clave])
+ESFUERZOS = {"low": 80, "medium": 200, "high": 400}
 
 
 def aplicar_tema(pantalla, nombre: str) -> dict:
@@ -107,7 +98,7 @@ def aplicar_tema(pantalla, nombre: str) -> dict:
     if not curses.has_colors():
         return defaultdict(int)
 
-    tema = TEMAS.get(nombre, TEMAS["oscuro"])
+    tema = TEMAS.get(nombre, TEMAS["dark"])
 
     def c(n: int) -> int:  # on 8-color terminals, out-of-range colors fall back to the default
         return n if n < curses.COLORS else -1
@@ -256,7 +247,7 @@ class Tui:
         self.editor = Editor()
         self.subido = 0
         self.estado = ""
-        self.esfuerzo = "medio"
+        self.esfuerzo = "medium"
         self.elegido = 0
         self.preguntas: queue.Queue = queue.Queue()
         charla.pintar = self.pintar
@@ -303,7 +294,7 @@ class Tui:
                 filas = [self._titulo(), [],
                          [(t("Elige cómo se ve en la terminal",
                              "Choose how it looks in your terminal"), e["texto"] | negrita)],
-                         [(t("Lo cambias cuando quieras con /tema",
+                         [(t("Lo cambias cuando quieras con /theme",
                              "Change it any time with /theme"), e["tenue"])], []]
 
                 for j, nombre in enumerate(nombres):
@@ -360,7 +351,7 @@ class Tui:
                 e, negrita = self.e, curses.A_BOLD
                 filas = [self._titulo(), [],
                          [(t("Elige el idioma", "Choose your language"), e["texto"] | negrita)],
-                         [(t("Lo cambias cuando quieras con /idioma",
+                         [(t("Lo cambias cuando quieras con /language",
                              "Change it any time with /language"), e["tenue"])], []]
 
                 for j, codigo in enumerate(codigos):
@@ -398,7 +389,7 @@ class Tui:
                "before letting it run commands with !.").split("\n")),
             (t("Aprende de lo que le escribes.", "It learns from what you write."),
              t("En modo auto guarda lo que pasa el examen de olvido;\n"
-               "con /modo plan no toca nada y solo te dice lo que haría.",
+               "con /mode plan no toca nada y solo te dice lo que haría.",
                "In auto mode it keeps what passes the forgetting test;\n"
                "in /mode plan it touches nothing and just tells you "
                "what it would do.").split("\n")),
@@ -510,8 +501,8 @@ class Tui:
 
         derecha = [[],
                    [("Gravity", e["texto"] | negrita), (f" v{__version__}", e["tenue"])],
-                   [(t(f"Modelo local con esfuerzo {nivel(self.esfuerzo)}",
-                       f"Local model with {nivel(self.esfuerzo)} effort"), e["tenue"])],
+                   [(t(f"Modelo local con esfuerzo {self.esfuerzo}",
+                       f"Local model with {self.esfuerzo} effort"), e["tenue"])],
                    [(carpeta, e["tenue"])]]
         filas = [[("  ", 0), *fila_luna(fila, e), ("  ", 0), *texto]
                  for fila, texto in zip(LUNITA, derecha)]
@@ -522,7 +513,7 @@ class Tui:
                 f"{s.modo.etiqueta.capitalize()} mode: {s.modo.descripcion}."),
               e["texto"] | negrita)],
             [("  │ ", e["acento"]),
-             (t("Cambia con shift+tab o /modo · /esfuerzo dice cuánto habla · /tema el aspecto",
+             (t("Cambia con shift+tab o /mode · /effort dice cuánto habla · /theme el aspecto",
                 "Change it with shift+tab or /mode · /effort sets how much it says · "
                 "/theme the look"), e["tenue"])],
             [("  │ ", e["acento"]),
@@ -569,7 +560,7 @@ class Tui:
                            f"↑ {self.subido} rows · PgDn goes down"), e["tenue"])],
                        w)
 
-        esfuerzo = f" {nivel(self.esfuerzo)} · {t('/esfuerzo', '/effort')}  "
+        esfuerzo = f" {self.esfuerzo} · {t('/effort', '/effort')}  "
         _segmentos(self.p, y0, w - len(esfuerzo) - 1,
                    [("●", e["acento"]), (esfuerzo, e["tenue"])], w)
 
@@ -609,7 +600,7 @@ class Tui:
                (t(" (shift+tab para cambiar)", " (shift+tab to cycle)"), e["tenue"])]
 
         if s.pendiente:
-            pie.append((t(" · sin guardar: /guardar", " · unsaved: /save"), e["acento"]))
+            pie.append((t(" · sin guardar: /save", " · unsaved: /save"), e["acento"]))
 
         pie.append((t(" · Ctrl+C dos veces sale", " · Ctrl+C twice exits"), e["tenue"]))
         _segmentos(self.p, alto - 1, 0, pie, w)
@@ -654,19 +645,18 @@ class Tui:
     def cambiar_esfuerzo(self, elegido: str = "") -> None:
         """With no level, cycle to the next; with a level, set it. Persisted."""
         niveles = list(ESFUERZOS)
-        elegido = {v: k for k, v in NIVELES_EN.items()}.get(elegido, elegido)
 
         if not elegido:
             elegido = niveles[(niveles.index(self.esfuerzo) + 1) % len(niveles)]
 
         if elegido not in ESFUERZOS:
             self.charla.write(f"· {t('esfuerzo', 'effort')} "
-                              f"{', '.join(nivel(n) for n in niveles)}\n")
+                              f"{', '.join(niveles)}\n")
             return
 
         self.esfuerzo = elegido
         self.sesion.max_tokens = ESFUERZOS[elegido]
-        _guardar("esfuerzo", elegido)
+        _guardar("effort", elegido)
 
     def siguiente_modo(self) -> None:
         """Shift+Tab: switch to the next mode without cluttering the conversation."""
@@ -764,22 +754,22 @@ class Tui:
             self.subido = 0
             orden, _, resto = linea.strip().lower().partition(" ")
 
-            if orden in ("/limpiar", "/clear"):
+            if orden == "/clear":
                 self.charla.limpiar()
                 self.sesion.memoria = []
                 continue
 
-            if orden in ("/tema", "/theme"):
-                _guardar("tema", self.elegir_tema())
+            if orden == "/theme":
+                _guardar("theme", self.elegir_tema())
                 self.e = aplicar_tema(self.p, self.tema)
                 continue
 
-            if orden in ("/esfuerzo", "/effort"):
+            if orden == "/effort":
                 self.cambiar_esfuerzo(resto.strip())
                 continue
 
-            if orden in ("/idioma", "/language"):
-                _guardar("idioma", self.elegir_idioma())
+            if orden == "/language":
+                _guardar("language", self.elegir_idioma())
                 continue
 
             self.charla.write(f"❯ {linea}\n")
@@ -832,10 +822,10 @@ def run(argv=None) -> int:
 
     ap = argparse.ArgumentParser(prog="gravity", description="Gravity in the terminal")
     ap.add_argument("--weights", default=None)
-    ap.add_argument("--modo", default=None,
+    ap.add_argument("--mode", dest="modo", default=None,
                     help="auto (default), preguntar, plan, lectura or bypass")
-    ap.add_argument("--tema", choices=list(TEMAS), default=None)
-    ap.add_argument("--esfuerzo", choices=list(ESFUERZOS), default=None)
+    ap.add_argument("--theme", dest="tema", choices=list(TEMAS), default=None)
+    ap.add_argument("--effort", dest="esfuerzo", choices=list(ESFUERZOS), default=None)
     args = ap.parse_args(argv)
 
     try:
@@ -846,8 +836,8 @@ def run(argv=None) -> int:
         return 2
 
     ajustes = leer_ajustes()
-    esfuerzo = args.esfuerzo or ajustes.get("esfuerzo")
-    esfuerzo = esfuerzo if esfuerzo in ESFUERZOS else "medio"
+    esfuerzo = args.esfuerzo or ajustes.get("effort")
+    esfuerzo = esfuerzo if esfuerzo in ESFUERZOS else "medium"
     charla = Charla()
     sesion = Sesion(args.weights, out=charla, err=charla, color=False, modo=modo,
                     preguntable=True, max_tokens=ESFUERZOS[esfuerzo])
@@ -861,26 +851,26 @@ def run(argv=None) -> int:
         except curses.error:
             pass
 
-        tema = args.tema or ajustes.get("tema")
-        tui = Tui(pantalla, sesion, charla, tema if tema in TEMAS else "oscuro")
+        tema = args.tema or ajustes.get("theme")
+        tui = Tui(pantalla, sesion, charla, tema if tema in TEMAS else "dark")
         tui.esfuerzo = esfuerzo
 
         if tema not in TEMAS:
-            _guardar("tema", tui.elegir_tema())
+            _guardar("theme", tui.elegir_tema())
 
-        if ajustes.get("idioma") not in IDIOMAS:
-            _guardar("idioma", tui.elegir_idioma())
+        if ajustes.get("language") not in IDIOMAS:
+            _guardar("language", tui.elegir_idioma())
 
-        if not ajustes.get("avisado"):
+        if not ajustes.get("warned"):
             tui.avisos()
-            _guardar("avisado", True)
+            _guardar("warned", True)
 
-        if carpeta not in ajustes.get("confianza", []):
+        if carpeta not in ajustes.get("trusted", []):
             if not tui.confiar(carpeta, es_casa):
                 return 1
 
             if not es_casa:
-                _guardar("confianza", [*leer_ajustes().get("confianza", []), carpeta])
+                _guardar("trusted", [*leer_ajustes().get("trusted", []), carpeta])
 
         tui.e = aplicar_tema(pantalla, tui.tema)
         sesion._confirmar = tui.confirmar

@@ -1,7 +1,7 @@
 """Spanish voice-assistant conversations, written by another AI (Antigravity or Mistral Vibe).
 
-    python scripts/conversar.py --out data/chat/voz.txt --llamadas 2000 --hilos 4
-    python scripts/conversar.py --ia vibe --out data/chat/voz.txt   # with Mistral Vibe
+    python scripts/conversar.py --out data/chat/voz.txt --calls 2000 --threads 4
+    python scripts/conversar.py --ai vibe --out data/chat/voz.txt   # with Mistral Vibe
 
 Each `agy -p` (or `vibe -p`) call requests a handful of conversations on a random topic
 (home, cooking, reminders, quick questions…) in the corpus format:
@@ -95,10 +95,11 @@ def llamar(tema: str, n: int, carpeta: str, ia: str = "agy") -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
-    ap.add_argument("--llamadas", type=int, default=500)
-    ap.add_argument("--por-llamada", type=int, default=20, help="conversations requested per call")
-    ap.add_argument("--hilos", type=int, default=4)
-    ap.add_argument("--ia", choices=["agy", "vibe"], default="agy",
+    ap.add_argument("--calls", dest="llamadas", type=int, default=500)
+    ap.add_argument("--per-call", dest="por_llamada", type=int, default=20,
+                    help="conversations requested per call")
+    ap.add_argument("--threads", dest="hilos", type=int, default=4)
+    ap.add_argument("--ai", dest="ia", choices=["agy", "vibe"], default="agy",
                     help="who writes: Antigravity or Mistral Vibe")
 
     # carpeta: the AI works in an empty folder, away from the repo

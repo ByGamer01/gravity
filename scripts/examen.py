@@ -1,7 +1,7 @@
 """Multiple-choice exam: does it know, reason and converse, or just write nicely?
 
     python scripts/examen.py --weights weights/gravity.npz
-    python scripts/examen.py --weights a.npz b.npz --respuestas
+    python scripts/examen.py --weights a.npz b.npz --answers
 
 Each question in `data/examen/eleccion.json` has a right answer and a wrong
 one of nearly identical form ("es París" / "es Roma"). The winner is whichever
@@ -59,7 +59,7 @@ def examinar(params, cfg, preguntas) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", nargs="+", default=[str(RAIZ / "weights" / "gravity.npz")])
-    ap.add_argument("--respuestas", action="store_true",
+    ap.add_argument("--answers", dest="respuestas", action="store_true",
                     help="show what it answers for one question of each type")
     args = ap.parse_args(argv)
     preguntas = json.loads(EXAMEN.read_text(encoding="utf-8"))
