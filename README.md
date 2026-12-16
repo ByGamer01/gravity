@@ -88,7 +88,7 @@ Two things that get confused:
 - **More data does not make the model bigger.** Size is set by `d_model`, `n_layer` and the expert widths; the corpus does not touch those numbers. More text improves what the model knows at that size, not its size.
 - **The file is not the RAM.** `weights/gravity.npz` is int8, but loading dequantizes it to float32: **4 bytes per parameter** in memory. Underneath there is a fixed floor of ~27 MB for Python + NumPy, paid once.
 
-Measured with [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) and `gravity bench` on a MacBook. RAM does not depend on how busy the machine is; speed does.
+Measured with [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) and `gravity bench` on an Apple Silicon laptop (CPU only). RAM does not depend on how busy the machine is; speed does.
 
 | Size | Parameters | File (int8) | Peak RAM | Writing speed |
 |---|---|---|---|---|
@@ -297,7 +297,7 @@ python -m gravity train --data my-books/ --steps 15000 --batch 24 \
   --d-model 128 --n-layer 2 --ctx 128 --lr 6e-3
 ```
 
-It takes as long as your CPU takes. On the MacBook where the shipped model was trained: 46 M tokens in ~33 minutes. Every `--eval-every` steps it evaluates, keeps the best checkpoint and logs everything to a `.log.jsonl` you can plot with no tools.
+It takes as long as your CPU takes. On the Apple Silicon laptop where the shipped model was trained (CPU only): 46 M tokens in ~33 minutes. Every `--eval-every` steps it evaluates, keeps the best checkpoint and logs everything to a `.log.jsonl` you can plot with no tools.
 
 ### With a GPU through CuPy (Colab, NVIDIA)
 
@@ -433,7 +433,7 @@ In the line CLI the logo is a moon in space, drawn with coloured blocks in the t
 
 ```console
 $ gravity -t
-··    ··                  Gravity CLI 0.1.0
+··    ··                  Gravity CLI 0.0.1
       ██████▓▓      ··    user@machine
     ██████████▓▓  ··      660.712 parámetros · 2 capas · ctx 128 · KDA + LatentMoE
   ████████████▓▓          gravity.npz · 589 kB · backend=numpy (CPU) · 1.832 bpb
@@ -526,7 +526,7 @@ Desde el móvil (misma wifi): http://<YOUR_RASPBERRY_IP>:8765/?k=<KEY>
 
 Open the second URL on your phone and it is the same window, adapted to a small screen. The key (`?k=…`) is made up at every start, or set with `--clave`, and the page sends it on every call (`X-Gravity-Clave`). **No key, no answer**: the API returns 401. There is no way to open it to the network without a key, because in `auto` Gravity learns from what it is told and saves its weights: anyone on your Wi-Fi could retrain it.
 
-Peak RAM with the phone chatting and a timer set: **52 MB** for the window server, **47 MB** for the CLI with autopilot and reminders (MacBook, ARM64 like a Pi 4/5; not measured on a physical Pi). It does not leave your network (no tunnels, no third-party servers) and it is not encrypted: it is HTTP on your home Wi-Fi. To use it from outside, put it behind your VPN (WireGuard or Tailscale) rather than opening a port on the router.
+Peak RAM with the phone chatting and a timer set: **52 MB** for the window server, **47 MB** for the CLI with autopilot and reminders (Apple Silicon laptop, ARM64 like a Pi 4/5; not measured on a physical Pi). It does not leave your network (no tunnels, no third-party servers) and it is not encrypted: it is HTTP on your home Wi-Fi. To use it from outside, put it behind your VPN (WireGuard or Tailscale) rather than opening a port on the router.
 
 ### Reminders and timers
 
@@ -691,7 +691,7 @@ The detail: **`k` and `q` are normalised to unit norm**. With unnormalised keys,
 
 ### Why this block and not the dense one
 
-Same corpus (`data/seed`, 2.1 MB) and the same budget of **18.4 M bytes** for both, on the MacBook (CPU, NumPy):
+Same corpus (`data/seed`, 2.1 MB) and the same budget of **18.4 M bytes** for both, on an Apple Silicon laptop (CPU, NumPy):
 
 | | dense (3 layers) | **KDA (2 layers), chosen** |
 |---|---|---|
@@ -812,7 +812,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs them on Python 
 - **No knowledge of the world.** Its corpus is a novel and some sentences of our own; 55 % on the choice exam, near chance.
 - **Generation is slow on small hardware in Python**: thousands of bytes per second for the shipped model on a laptop, and 7× slower for a 15.8 M model. A C or Rust inference loop is the fix.
 - **Training on the Pi itself is possible but slow.** Better to train on a computer or Colab and copy the `.npz`.
-- **Not measured on a physical Raspberry Pi** in this repository; all RAM and speed numbers are from a MacBook.
+- **Not measured on a physical Raspberry Pi** in this repository; all RAM and speed numbers are from an Apple Silicon laptop.
 
 ## Roadmap
 

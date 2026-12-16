@@ -12,7 +12,7 @@ Un modelo de lenguaje diminuto en español, entrenado desde cero con [`gravity`]
 | Vocabulario | 256 (bytes, sin tokenizer) |
 | Pesos | `gravity.npz`, int8 con escala por tensor, **588 kB** |
 | Entrenamiento | 15.000 pasos × 24 secuencias × 128 bytes = **46,1 M tokens** (21 pasadas sobre 2,1 MB de texto) |
-| Tiempo de entrenamiento | **29,8 min** en un MacBook Pro (CPU, NumPy) |
+| Tiempo de entrenamiento | **29,8 min** en un portátil Apple Silicon (CPU, NumPy) |
 | Pérdida de validación | 1,195 → **1,725 bits/byte** |
 | Perplejidad por byte | ≈ 3,3 |
 | RAM en inferencia | **≈ 54 MB** de pico |

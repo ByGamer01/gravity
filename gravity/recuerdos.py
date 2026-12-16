@@ -4,7 +4,7 @@ Aprender en los pesos (`aprender`, el autopiloto) es lento y a veces el examen
 lo rechaza; un asistente personal tiene que acordarse ya. Esto es la otra mitad:
 reglas fijas, como la agenda, que se miran antes de llamar al modelo.
 
-    me llamo David                 ->  ¿cómo me llamo?
+    me llamo Lucía                 ->  ¿cómo me llamo?
     mi color favorito es el azul   ->  ¿cuál es mi color favorito?
     recuerda que Toby es mi perro  ->  ¿qué sabes de mí?
     (le corriges: «no, es …»)      ->  la misma pregunta otra vez da lo corregido

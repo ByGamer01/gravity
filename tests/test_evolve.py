@@ -21,7 +21,7 @@ def test_viable_rejects_short_unfinished_or_looping_text():
 
 
 def test_viable_rejects_a_copy_of_the_prompt():
-    assert not evolve.viable("me llamo david.", "me llamo david")
+    assert not evolve.viable("me llamo lucía.", "me llamo lucía")
 
 
 def test_load_pairs_parses_the_dialogue_corpus():
