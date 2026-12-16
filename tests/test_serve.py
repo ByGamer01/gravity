@@ -1,4 +1,4 @@
-"""El servicio HTTP: que otra IA pueda usarlo, y que /learn respete el freno."""
+"""The HTTP service: usable by another AI, and /learn respects the guard."""
 
 import json
 import threading
@@ -135,7 +135,7 @@ def test_learn_is_closed_without_the_flag(tmp_path):
 
 
 def test_watcher_learns_new_files_once(tmp_path):
-    """El vigilante aprende cada fichero nuevo una vez, y no repite."""
+    """The watcher learns each new file once and does not repeat."""
     from gravity.serve import revisar_carpeta
 
     pesos = save(tmp_path / "gravity.npz", model.init_params(TINY, 0), TINY, meta={"name": "gravity"})
@@ -143,8 +143,8 @@ def test_watcher_learns_new_files_once(tmp_path):
     carpeta = tmp_path / "notas"
     carpeta.mkdir()
     (carpeta / "a.md").write_text(TEXTO, encoding="utf-8")
-    (carpeta / "pequeno.txt").write_text("hola", encoding="utf-8")   # < 2 kB: se ignora
-    (carpeta / "binario.exe").write_bytes(b"\x00\x01" * 4000)        # extensión fuera de la lista
+    (carpeta / "pequeno.txt").write_text("hola", encoding="utf-8")   # < 2 kB: ignored
+    (carpeta / "binario.exe").write_bytes(b"\x00\x01" * 4000)        # extension not in the allow list
 
     vistos = set()
     primera = revisar_carpeta(motor, carpeta, vistos)

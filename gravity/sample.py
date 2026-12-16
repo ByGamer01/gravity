@@ -115,15 +115,15 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--no-stats", dest="stats", action="store_false")
     ap.add_argument("--chat", action="store_true",
-                    help="formato de conversación: <usuario> ... / <gravity> ... (mismo modelo)")
+                    help="chat format: <usuario> ... / <gravity> ... (same model)")
     args = ap.parse_args(argv)
 
-    # Un solo modelo: --chat cambia el formato del mensaje, no el fichero.
+    # One model: --chat changes the message format, not the file.
     args.weights = str(resolve_weights(args.weights))
     prompt = " ".join(args.prompt)
     if not prompt and sys.stdin.isatty():
-        # La sesión interactiva vive en `repl.py`; aquí solo se delega, para que
-        # `python -m gravity` y `python -m gravity sample` abran lo mismo.
+        # The interactive session lives in `repl.py`; this only delegates, so that
+        # `python -m gravity` and `python -m gravity sample` open the same thing.
         from .repl import main as run_cli
 
         return run_cli([

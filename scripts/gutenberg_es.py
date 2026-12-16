@@ -1,12 +1,12 @@
-"""Libros en español de dominio público (Project Gutenberg, vía Gutendex).
+"""Public-domain books in Spanish (Project Gutenberg, via Gutendex).
 
     python scripts/gutenberg_es.py                     # -> data/gutenberg-es/
     python scripts/gutenberg_es.py --paginas 20
 
-El examen de Gravity son los últimos 64 kB de `data/mixto` (el final del
-Quijote). Gutenberg tiene el Quijote, así que cualquier libro que contenga un
-trozo de ese examen se descarta: si no, el modelo estudiaría las respuestas y
-el `val_bpb` dejaría de compararse con el del modelo publicado.
+Gravity's exam is the last 64 kB of `data/mixto` (the end of Don Quixote).
+Gutenberg contains Don Quixote, so any book containing a piece of that exam is
+discarded: otherwise the model would study the answers and its `val_bpb`
+would no longer be comparable with the published model's.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 HDR = re.compile(r"\*\*\* ?START OF (THE|THIS) PROJECT GUTENBERG EBOOK.*?\*\*\*", re.S | re.I)
 FTR = re.compile(r"\*\*\* ?END OF (THE|THIS) PROJECT GUTENBERG EBOOK.*", re.S | re.I)
 EXAMEN_BYTES = 65536
-# Gutendex responde 403 al agente por defecto de urllib.
+# Gutendex answers 403 to urllib's default user agent.
 CABECERAS = {"User-Agent": "Mozilla/5.0 (compatible; gravity-dataset/1.0)"}
 
 
@@ -31,7 +31,7 @@ def abrir(url: str, timeout: int):
 
 
 def muestras_del_examen(n=40, largo=120) -> list[str]:
-    """Trozos del examen que, si aparecen en un libro, lo delatan."""
+    """Exam snippets that give a book away if they appear in it."""
     sys.path.insert(0, str(RAIZ))
     from gravity.data import read_bytes
 
@@ -48,9 +48,9 @@ def contaminado(texto: str, muestras: list[str]) -> bool:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--paginas", type=int, default=30, help="páginas de 32 libros de Gutendex")
+    ap.add_argument("--paginas", type=int, default=30, help="Gutendex pages of 32 books each")
     ap.add_argument("--out", default=str(RAIZ / "data" / "gutenberg-es"))
-    ap.add_argument("--idioma", default="es", help="es o en")
+    ap.add_argument("--idioma", default="es", help="es or en")
     args = ap.parse_args(argv)
 
     out = Path(args.out)
@@ -64,7 +64,7 @@ def main(argv=None) -> int:
         try:
             with abrir(url, 60) as r:
                 datos = json.load(r)
-        except Exception as exc:  # noqa: BLE001 — sin red o API caída: se dice y se sigue
+        except Exception as exc:  # noqa: BLE001 — no network or API down: report it and continue
             print("no pude pedir", url, "->", exc)
             break
         libros += datos.get("results", [])

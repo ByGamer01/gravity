@@ -1,16 +1,16 @@
-"""Entrenar el bloque K3 con PyTorch: la misma función, mucho más deprisa en GPU.
+"""Train the K3 block with PyTorch: the same function, much faster on GPU.
 
     pip install torch
     python -m gravity.torch_train --data data/grande data/mixto --d-model 384 ...
 
-Los argumentos son los de `gravity.train`, más `--device` (cuda, mps o cpu).
-El modelo es el mismo que `gravity/k3.py`: KDA con regla delta, Stable LatentMoE
-con SiTU-GLU y el equilibrado sin pérdida auxiliar de DeepSeek V3. Los pesos
-llevan los mismos nombres y se guardan en el mismo .npz, así que la Raspberry
-sigue usando solo NumPy: PyTorch hace falta para entrenar, no para hablar.
+Arguments are those of `gravity.train`, plus `--device` (cuda, mps or cpu).
+The model is the same as `gravity/k3.py`: KDA with the delta rule, Stable LatentMoE
+with SiTU-GLU and DeepSeek V3's auxiliary-loss-free balancing. Weights have the
+same names and are saved to the same .npz, so the Raspberry Pi still uses only
+NumPy: PyTorch is needed for training, not for inference.
 
-tests/test_torch.py comprueba que la pérdida y los gradientes coinciden con los
-de NumPy, que están verificados con diferencias finitas.
+tests/test_torch.py checks that the loss and gradients match the NumPy ones,
+which are verified with finite differences.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ B1, B2 = float(BETA1), float(BETA2)
 
 
 # --------------------------------------------------------------------------- #
-# el bloque K3, operación por operación como en k3.py
+# the K3 block, op by op as in k3.py
 # --------------------------------------------------------------------------- #
 def rmsnorm(x, g):
     return x * torch.rsqrt((x * x).mean(-1, keepdim=True) + EPS) * g
@@ -54,18 +54,18 @@ def _l2(x):
 
 
 def kda(p, k, x, cfg, C=16):
-    """KDA por bloques de C tokens: la misma función que el bucle de k3.py.
+    """Chunked KDA over blocks of C tokens: the same function as the loop in k3.py.
 
-    Dentro de un bloque, con L_t = Σ log α (acumulado por canal) y el estado S0
-    con el que entra el bloque, la regla delta se despliega en
-        u = (I + diag(β)·A)⁻¹ · diag(β) · (v − (k⊙e^L)·S0)     (A estrictamente inferior)
+    Within a chunk, with L_t = Σ log α (cumulative per channel) and the state S0
+    entering the chunk, the delta rule unrolls into
+        u = (I + diag(β)·A)⁻¹ · diag(β) · (v − (k⊙e^L)·S0)     (A strictly lower)
         o_t = (q_t⊙e^{L_t})·S0 + Σ_{r≤t} P_tr u_r
         S_fin = e^{L_C}⊙S0 + Σ_r (k_r⊙e^{L_C−L_r}) u_rᵀ
-    con A_rj = Σ_i k_ri k_ji e^{L_ri−L_ji} y P_tr = Σ_i q_ti k_ri e^{L_ti−L_ri}. Los
-    exponentes son siempre ≤ 0, así que nada desborda aunque α llegue a casi
-    cero (y llega: ver el README). Solo queda un bucle de T/C pasos entre bloques.
+    with A_rj = Σ_i k_ri k_ji e^{L_ri−L_ji} and P_tr = Σ_i q_ti k_ri e^{L_ti−L_ri}. The
+    exponents are always ≤ 0, so nothing overflows even when α gets close to
+    zero (and it does: see the README). Only a loop of T/C steps across chunks remains.
     """
-    with torch.autocast(x.device.type, enabled=False):  # exp y solve_triangular, en float32
+    with torch.autocast(x.device.type, enabled=False):  # exp and solve_triangular in float32
         return _kda(p, k, x.float() if x.dtype in (torch.bfloat16, torch.float16) else x, cfg, C)
 
 
@@ -77,7 +77,7 @@ def _kda(p, k, x, cfg, C):
     la = torch.nn.functional.logsigmoid(x @ p[k + "a_w"] + p[k + "a_b"]).reshape(B, T, H, dk)
     beta = torch.sigmoid(x @ p[k + "b_w"] + p[k + "b_b"]).reshape(B, T, H)
     pad = (-T) % C
-    if pad:  # tokens de relleno al final: α=1, β=0, no tocan nada de lo anterior
+    if pad:  # padding tokens at the end: α=1, β=0, they do not affect anything before them
         q, kk, v, la = (torch.nn.functional.pad(t, (0, 0, 0, 0, 0, pad)) for t in (q, kk, v, la))
         beta = torch.nn.functional.pad(beta, (0, 0, 0, pad))
     n = (T + pad) // C
@@ -105,11 +105,11 @@ def _kda(p, k, x, cfg, C):
 
 
 def decaimientos(kk, q, L, s=16):
-    """A (estricta) y P (inclusiva) de un bloque sin el tensor C×C×dk entero.
+    """A (strict) and P (inclusive) for a chunk without materializing the full C×C×dk tensor.
 
-    Por pares solo dentro de cada sub-bloque de `s`; entre sub-bloques, el
-    decaimiento se parte en la frontera m (último L del sub-bloque anterior):
-    e^{L_r−L_j} = e^{L_r−m}·e^{m−L_j}, los dos factores ≤ 1, y queda un matmul.
+    Pairwise only within each sub-block of `s`; across sub-blocks, the decay is
+    split at the boundary m (last L of the previous sub-block):
+    e^{L_r−L_j} = e^{L_r−m}·e^{m−L_j}, both factors ≤ 1, leaving a single matmul.
     """
     C, dk = L.shape[-2], L.shape[-1]
     s = s if C % s == 0 else C
@@ -120,7 +120,7 @@ def decaimientos(kk, q, L, s=16):
     unos = torch.ones(s, s, dtype=torch.bool, device=L.device)
     Ad = torch.einsum("...ri,...ji,...rji->...rj", ks, ks, Ed) * unos.tril(-1)
     Pd = torch.einsum("...ri,...ji,...rji->...rj", qs, ks, Ed) * unos.tril()
-    ojo = torch.eye(S, dtype=L.dtype, device=L.device)[:, None, :, None]  # bloques diagonales
+    ojo = torch.eye(S, dtype=L.dtype, device=L.device)[:, None, :, None]  # diagonal blocks
     A = (Ad[..., :, :, None, :] * ojo).reshape(*pre, C, C)
     P = (Pd[..., :, :, None, :] * ojo).reshape(*pre, C, C)
     if S > 1:
@@ -128,7 +128,7 @@ def decaimientos(kk, q, L, s=16):
         izq = torch.exp(Ls - m[..., :, None, :])
         antes = torch.arange(C, device=L.device)[None, :] < (torch.arange(S, device=L.device) * s)[:, None]
         der = torch.exp((m[..., :, None, :] - L[..., None, :, :]).clamp(max=0)) \
-            * kk[..., None, :, :] * antes[..., None]  # (…,S,C,dk): solo j de sub-bloques anteriores
+            * kk[..., None, :, :] * antes[..., None]  # (…,S,C,dk): only j from earlier sub-blocks
         A = A + ((ks * izq) @ der.transpose(-1, -2)).reshape(*pre, C, C)
         P = P + ((qs * izq) @ der.transpose(-1, -2)).reshape(*pre, C, C)
     return A, P
@@ -142,19 +142,19 @@ def moe(p, k, x, cfg):
     lat = x2 @ p[k + "down_w"] + p[k + "down_b"]
     logits = x2 @ p[k + "router_w"]
     bias = p.get(k + "route_bias")
-    # DeepSeek V3: el sesgo decide quién entra en el top-k, no cuánto pesa.
+    # DeepSeek V3: the bias decides who enters the top-k, not how much they weigh.
     elegir = logits if bias is None else logits + bias
     part = elegir.detach().topk(K, -1).indices
     wsel = torch.softmax(logits.gather(-1, part), -1)
-    # Todos los expertos en un solo bmm: cada uno recibe sus tokens en una fila
-    # de `hueco` plazas (las de sobra van a cero y no se recogen). Es exacto, no
-    # descarta tokens: el hueco es la carga del experto más usado.
+    # All experts in a single bmm: each gets its tokens in a row of `hueco`
+    # slots (unused slots are zero and not gathered). Exact, no tokens dropped:
+    # the capacity equals the load of the busiest expert.
     flat = part.reshape(-1)
     orden = flat.argsort(stable=True)
     e_s = flat[orden]
     tok_s = orden // K
     cuenta = torch.bincount(flat, minlength=N)
-    hueco = int(cuenta.max())  # una sola espera a la GPU por capa, no una por experto
+    hueco = int(cuenta.max())  # one GPU sync per layer, not one per expert
     pos = torch.arange(e_s.numel(), device=x.device) - (cuenta.cumsum(0) - cuenta)[e_s]
     buf = lat.new_zeros(N, hueco, lat.shape[-1]).index_put((e_s, pos), lat[tok_s])
     pesos = [torch.stack([p[k + f"e{e}.{n}"] for e in range(N)]) for n in ("gate_w", "up_w", "out_w")]
@@ -166,7 +166,7 @@ def moe(p, k, x, cfg):
 
 
 def forward(p, cfg, idx, targets=None, chunk=16):
-    """Devuelve (pérdida o None, logits, cargas de los expertos por capa)."""
+    """Returns (loss or None, logits, per-layer expert loads)."""
     if cfg.get("arch") != "k3" or cfg.get("hyper"):
         raise SystemExit("torch_train solo entrena el bloque K3 sin mHC (--hyper 0)")
     T = idx.shape[1]
@@ -175,8 +175,8 @@ def forward(p, cfg, idx, targets=None, chunk=16):
     for k in (f"l{i}." for i in range(cfg["n_layer"])):
         xn = rmsnorm(h, p[k + "ln1_g"])
         if torch.is_grad_enabled():
-            # Los tensores de decaimiento por bloque pesan B·T·C·dk: se recalculan
-            # en el paso hacia atrás en vez de guardarlos (6 capas no caben).
+            # The per-chunk decay tensors are B·T·C·dk in size: recompute them in
+            # the backward pass instead of storing them (6 layers do not fit).
             h = h + checkpoint(kda, p, k, xn, cfg, chunk, use_reentrant=False)
         else:
             h = h + kda(p, k, xn, cfg, chunk)
@@ -191,7 +191,7 @@ def forward(p, cfg, idx, targets=None, chunk=16):
 
 
 def equilibrar(p, cfg, cargas):
-    """Un paso del equilibrado sin pérdida auxiliar: γ·sign(carga media − carga)."""
+    """One step of auxiliary-loss-free balancing: γ·sign(mean load − load)."""
     gamma = cfg.get("moe_balance", 0.0)
     if not gamma:
         return
@@ -201,13 +201,13 @@ def equilibrar(p, cfg, cargas):
 
 
 # --------------------------------------------------------------------------- #
-# pesos: NumPy <-> torch con los mismos nombres
+# weights: NumPy <-> torch with the same names
 # --------------------------------------------------------------------------- #
 def a_torch(params, device, dtype=torch.float32):
     p = {}
     for name, v in params.items():
         t = torch.tensor(np.asarray(to_numpy(v)), dtype=dtype, device=device)
-        # route_bias no se aprende por gradiente: lo mueve `equilibrar`.
+        # route_bias is not learned by gradient: `equilibrar` updates it.
         p[name] = t if name.endswith("route_bias") else t.requires_grad_()
     return p
 
@@ -217,7 +217,7 @@ def a_numpy(p):
 
 
 # --------------------------------------------------------------------------- #
-# entrenamiento
+# training
 # --------------------------------------------------------------------------- #
 def dispositivo(nombre=None):
     if nombre:
@@ -242,13 +242,13 @@ def evaluar(p, cfg, corpus, dev, batch=8, iters=6, mixta=None, chunk=16):
 
 def train(args):
     dev = dispositivo(args.device)
-    # bf16 en A100/H100; fp16 en T4 (sin bf16), con escalado para que no se anulen gradientes
+    # bf16 on A100/H100; fp16 on T4 (no bf16), with loss scaling to avoid gradient underflow
     mixta = (torch.bfloat16 if args.bf16 else torch.float16 if args.fp16 else None) if dev.type == "cuda" else None
     escala = torch.amp.GradScaler("cuda", enabled=mixta is torch.float16)
     if dev.type == "cuda":
-        torch.backends.cuda.matmul.allow_tf32 = True  # float32 con núcleos tensoriales
+        torch.backends.cuda.matmul.allow_tf32 = True  # float32 on tensor cores
     if args.compile:
-        global kda  # forward la busca por nombre: así entra la versión compilada
+        global kda  # forward looks it up by name, so the compiled version is picked up
         kda = torch.compile(kda, dynamic=False)
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
@@ -265,7 +265,7 @@ def train(args):
         params = M.init_params(cfg, seed=args.seed)
     p = a_torch(params, dev)
     if cfg.get("nope"):
-        p["wpe"].requires_grad_(False)  # NoPE: las posiciones se quedan a cero, el orden lo da KDA
+        p["wpe"].requires_grad_(False)  # NoPE: positions stay at zero, KDA provides ordering
     entrenables = [v for v in p.values() if v.requires_grad]
     opt = torch.optim.AdamW(
         [{"params": [v for v in entrenables if v.ndim == 2], "weight_decay": args.weight_decay},
@@ -334,14 +334,14 @@ def train(args):
 
 def main(argv=None):
     ap = parser("gravity.torch_train", __doc__)
-    ap.add_argument("--device", default=None, help="cuda, mps o cpu (por defecto, el mejor que haya)")
-    ap.add_argument("--chunk", type=int, default=64, help="tokens por bloque de KDA")
+    ap.add_argument("--device", default=None, help="cuda, mps or cpu (default: best available)")
+    ap.add_argument("--chunk", type=int, default=64, help="tokens per KDA chunk")
     ap.add_argument("--compile", action="store_true",
-                    help="torch.compile de KDA: fusiona los decaimientos sin guardarlos (3x en A100)")
+                    help="torch.compile KDA: fuses the decays without storing them (3x on A100)")
     ap.add_argument("--fp16", action="store_true",
-                    help="como --bf16 pero en float16 con escalado de pérdida (T4 y GPUs sin bf16)")
+                    help="like --bf16 but float16 with loss scaling (T4 and GPUs without bf16)")
     ap.add_argument("--bf16", action="store_true",
-                    help="MoE y proyecciones en bfloat16 (solo CUDA); KDA sigue en float32")
+                    help="MoE and projections in bfloat16 (CUDA only); KDA stays in float32")
     train(ap.parse_args(argv))
 
 

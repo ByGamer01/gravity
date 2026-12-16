@@ -1,24 +1,24 @@
-"""Gravity por MCP, en los dos sentidos, solo con la biblioteca estándar.
+"""Gravity over MCP, in both directions, using only the standard library.
 
-**Servidor** — `gravity mcp`: otra IA (Claude, un IDE, un agente) usa Gravity
-como herramienta, por stdio. En la configuración de MCP de tu cliente:
+**Server** — `gravity mcp`: another AI (Claude, an IDE, an agent) uses Gravity
+as a tool over stdio. In the client's MCP configuration:
 
     {"mcpServers": {"gravity": {"command": "gravity", "args": ["mcp"]}}}
 
-Herramientas: `hablar` (lo mismo que escribirle: memoria, «no lo sé»,
-recordatorios), `memoria` (su MEMORY.md) y `herramientas` (las de los MCP que
-él mismo tiene conectados).
+Tools: `hablar` (same as messaging it: memory, «no lo sé», reminders),
+`memoria` (its MEMORY.md) and `herramientas` (those of the MCP servers it is
+itself connected to).
 
-**Cliente** — Gravity usa los MCP que pongas en `~/.gravity/mcp.json`, con el
-mismo formato que Claude. Para que use tu ordenador desde la Raspberry, lanza
-el servidor en el ordenador por SSH:
+**Client** — Gravity uses the MCP servers listed in `~/.gravity/mcp.json`, in the
+same format as Claude. To let it use a computer from the Raspberry Pi, launch
+the server on that computer over SSH:
 
     {"mcpServers": {"pc": {"command": "ssh",
-        "args": ["<TU_USUARIO>@<TU_ORDENADOR>", "npx", "-y", "@modelcontextprotocol/server-filesystem", "<CARPETA>"]}}}
+        "args": ["<USER>@<HOST>", "npx", "-y", "@modelcontextprotocol/server-filesystem", "<FOLDER>"]}}}
 
-Un modelo de este tamaño no sabe elegir herramientas solo, así que se las
-llama de forma explícita (`/mcp pc read_file {"path": "..."}`) o con atajos de
-frase a herramienta en `~/.gravity/atajos.json`, como las rutinas de Alexa:
+A model this size cannot pick tools by itself, so tools are called explicitly
+(`/mcp pc read_file {"path": "..."}`) or through phrase-to-tool shortcuts in
+`~/.gravity/atajos.json`, like Alexa routines:
 
     {"apaga la luz": {"servidor": "casa", "herramienta": "luz", "argumentos": {"on": false}}}
 """
@@ -37,10 +37,10 @@ CASA = Path(os.environ.get("GRAVITY_HOME", Path.home() / ".gravity"))
 
 
 # --------------------------------------------------------------------------- #
-# cliente
+# client
 # --------------------------------------------------------------------------- #
 class ClienteMCP:
-    """Un servidor MCP por stdio: JSON-RPC, un mensaje por línea."""
+    """An MCP server over stdio: JSON-RPC, one message per line."""
 
     def __init__(self, command: str, args=(), env=None, timeout: float = 60.0):
         self.proc = subprocess.Popen(
@@ -80,7 +80,7 @@ class ClienteMCP:
             try:
                 msg = json.loads(linea)
             except ValueError:
-                continue  # algún servidor escribe ruido por stdout: se ignora
+                continue  # some servers write noise to stdout: ignored
             if msg.get("id") == mid and ("result" in msg or "error" in msg):
                 return msg
         return {"error": {"message": "el servidor MCP se cerró"}}
@@ -102,7 +102,7 @@ class ClienteMCP:
 
 
 class Conexiones:
-    """Los MCP de `~/.gravity/mcp.json`, arrancados al usarlos por primera vez."""
+    """The MCP servers in `~/.gravity/mcp.json`, started on first use."""
 
     def __init__(self, ruta: Path | str | None = None):
         self.ruta = Path(ruta) if ruta else CASA / "mcp.json"
@@ -129,7 +129,7 @@ class Conexiones:
 
 
 def atajo(texto: str, ruta: Path | str | None = None) -> dict | None:
-    """La frase, sin tildes ni signos, ¿es un atajo de `atajos.json`?"""
+    """Is the sentence, ignoring accents and punctuation, a shortcut in `atajos.json`?"""
     from .recuerdos import clave
 
     try:
@@ -140,7 +140,7 @@ def atajo(texto: str, ruta: Path | str | None = None) -> dict | None:
 
 
 # --------------------------------------------------------------------------- #
-# servidor
+# server
 # --------------------------------------------------------------------------- #
 HERRAMIENTAS = [
     {"name": "hablar", "description": "Escribirle a Gravity, la IA local: responde, recuerda lo que le "
@@ -153,7 +153,7 @@ HERRAMIENTAS = [
 
 
 def atender(peticion: dict, interfaz) -> dict | None:
-    """Una petición JSON-RPC → su respuesta (None si era una notificación)."""
+    """A JSON-RPC request → its response (None for a notification)."""
     metodo, mid = peticion.get("method"), peticion.get("id")
     if mid is None:
         return None
@@ -187,7 +187,7 @@ def servir(entrada=None, salida=None, interfaz=None) -> int:
     from .ui import Interfaz
 
     salida = salida or sys.stdout
-    # Lo que el entrenamiento o los avisos impriman no puede ensuciar el protocolo.
+    # Anything training or reminders print must not corrupt the protocol stream.
     sys.stdout = sys.stderr
     interfaz = interfaz or Interfaz()
     try:
@@ -209,13 +209,13 @@ def servir(entrada=None, salida=None, interfaz=None) -> int:
 def main(argv=None) -> int:
     import argparse
 
-    ap = argparse.ArgumentParser(prog="gravity mcp", description="Gravity como servidor MCP por stdio")
+    ap = argparse.ArgumentParser(prog="gravity mcp", description="Gravity as an MCP server over stdio")
     ap.add_argument("--weights", default=None)
     args = ap.parse_args(argv)
     from .ui import Interfaz
 
     salida = sys.stdout
-    sys.stdout = sys.stderr  # nada de lo que imprima al cargar puede ir al protocolo
+    sys.stdout = sys.stderr  # nothing printed during loading may reach the protocol stream
     return servir(salida=salida, interfaz=Interfaz(weights=args.weights))
 
 

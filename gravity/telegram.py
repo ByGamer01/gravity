@@ -1,23 +1,23 @@
-"""Gravity por Telegram: hablarle desde el móvil y que te avise, estés donde estés.
+"""Gravity over Telegram: chat with it from a phone and get reminders anywhere.
 
-    export GRAVITY_TELEGRAM_TOKEN=<TOKEN_DE_BOTFATHER>  # ver ejemplos/gravity.env
-    gravity telegram                                # te dice tu chat id
-    gravity telegram --chats <TU_NUMERO_DE_CHAT>       # ya contesta, solo a ti
+    export GRAVITY_TELEGRAM_TOKEN=<BOTFATHER_TOKEN>    # see ejemplos/gravity.env
+    gravity telegram                                # replies with your chat id
+    gravity telegram --chats <YOUR_CHAT_ID>            # now answers, only to you
 
-Es la misma sesión que la ventana (`ui.Interfaz`): conversa, aprende de lo que
-le escribes con el mismo examen de olvido y entiende los recordatorios; cuando
-uno vence te llega como mensaje. Va por *long polling* (`getUpdates`), así que
-la Raspberry no abre ningún puerto: es ella la que llama a Telegram.
+It is the same session as the window (`ui.Interfaz`): it converses, learns from
+messages behind the same forgetting exam and understands reminders; when one
+comes due it arrives as a message. It uses *long polling* (`getUpdates`), so the
+Raspberry Pi opens no port: it is the one calling Telegram.
 
-Seguridad: a un bot le puede escribir cualquiera que dé con su nombre, y lo que
-recibe Gravity lo aprende. Por eso solo atiende a los chats de `--chats` (o
-`$GRAVITY_TELEGRAM_CHATS`); a cualquier otro le contesta su número de chat y
-nada más, para que tú decidas si lo añades. Sin chats autorizados no conversa
-con nadie. El token va por variable de entorno, no por la línea de órdenes,
-para que no aparezca en `ps`.
+Security: anyone who finds a bot's name can message it, and Gravity learns from
+what it receives. So it only serves the chats in `--chats` (or
+`$GRAVITY_TELEGRAM_CHATS`); any other chat just gets its chat id back, so the
+owner can decide whether to add it. With no authorized chats it talks to no one.
+The token is passed via environment variable, not the command line, so it does
+not show up in `ps`.
 
-Lo que viaja: tus mensajes y las respuestas pasan por los servidores de
-Telegram. El modelo y lo que aprende se quedan en la máquina.
+What leaves the machine: messages and replies go through Telegram's servers.
+The model and what it learns stay local.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ AYUDA = ("Soy Gravity, un modelo local. Escríbeme y contesto; también entiendo
 
 
 def llamar_api(token: str):
-    """Devuelve api(metodo, **params) -> result, contra la API real de Telegram."""
+    """Return api(metodo, **params) -> result, against the real Telegram API."""
 
     def api(metodo: str, **params):
         datos = json.dumps(params).encode("utf-8")
@@ -54,14 +54,14 @@ def llamar_api(token: str):
 
 
 class Bot:
-    """Un bucle de getUpdates contra una `Interfaz`. `api` se inyecta para probarlo."""
+    """A getUpdates loop against an `Interfaz`. `api` is injected for testing."""
 
     def __init__(self, api, interfaz, chats: set[int], espera: int = 25):
         self.api, self.interfaz, self.chats, self.espera = api, interfaz, set(chats), espera
         self.offset = 0
 
     def enviar(self, chat: int, texto: str) -> None:
-        # Telegram corta en 4096 caracteres; una respuesta de Gravity no llega, pero por si acaso.
+        # Telegram caps messages at 4096 characters; Gravity replies never get close, but just in case.
         self.api("sendMessage", chat_id=chat, text=(texto or "…")[:4000])
 
     def atender(self, mensaje: dict) -> None:
@@ -82,13 +82,13 @@ class Bot:
         self.enviar(chat, "\n".join(lineas))
 
     def avisar(self) -> None:
-        """Los recordatorios vencidos van a todos los chats autorizados."""
+        """Due reminders go to every authorized chat."""
         for aviso in self.interfaz.avisos()["avisos"]:
             for chat in self.chats:
                 self.enviar(chat, aviso)
 
     def una_vuelta(self, espera: int | None = None) -> int:
-        """Pide mensajes nuevos, los atiende y reparte avisos. Devuelve cuántos atendió."""
+        """Fetch new messages, handle them and dispatch reminders. Returns how many were handled."""
         novedades = self.api("getUpdates", offset=self.offset,
                              timeout=self.espera if espera is None else espera,
                              allowed_updates=["message"])
@@ -102,9 +102,9 @@ class Bot:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="gravity telegram",
-                                 description="Gravity como bot de Telegram (long polling)")
+                                 description="Gravity as a Telegram bot (long polling)")
     ap.add_argument("--chats", default=os.environ.get("GRAVITY_TELEGRAM_CHATS", ""),
-                    help="chat ids autorizados, separados por comas")
+                    help="authorized chat ids, comma-separated")
     ap.add_argument("--weights", default=None)
     ap.add_argument("--modo", default=None)
     args = ap.parse_args(argv)
@@ -133,7 +133,7 @@ def main(argv=None) -> int:
     print(f"Gravity en Telegram como @{yo.get('username')} | modo {interfaz.sesion.modo.nombre}"
           f" | chats: {', '.join(map(str, sorted(chats))) or 'ninguno (escríbele y te dirá tu id)'}",
           flush=True)
-    # Con recordatorios pendientes se pregunta más a menudo, para avisar a tiempo.
+    # Poll more often while reminders are pending, so they fire on time.
     bot = Bot(api, interfaz, chats)
     try:
         while True:

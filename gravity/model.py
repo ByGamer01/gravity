@@ -225,14 +225,14 @@ def init_params(cfg, seed=0):
     V, T, D, F, L = cfg["vocab"], cfg["ctx"], cfg["d_model"], cfg["d_ff"], cfg["n_layer"]
 
     def mat(n, m, scale):
-        if _SOLO_FORMAS:  # n_params: memoria sin tocar, el sistema no la llega a reservar
+        if _SOLO_FORMAS:  # n_params: untouched memory, never actually committed by the OS
             return onp.empty((n, m), onp.float32)
         return (rng.standard_normal((n, m)) * scale).astype(np.float32)
 
     p = {
         "wte": mat(V, D, 0.02),
-        # nope: sin posiciones aprendidas. Se quedan a cero y no se entrenan, así que
-        # el orden lo pone solo la recurrencia de KDA y el contexto no cuesta parámetros.
+        # nope: no learned positions. They stay at zero and are not trained, so
+        # order comes only from the KDA recurrence and context costs no parameters.
         "wpe": np.zeros((T, D), np.float32) if cfg.get("nope") else mat(T, D, 0.01),
         "lnf_g": np.ones(D, np.float32),
     }
@@ -272,7 +272,7 @@ def _init_k3_layer(cfg, rng, k):
     Fs = cfg["d_ff_shared"]
 
     def mat(n, m, scale):
-        if _SOLO_FORMAS:  # n_params: memoria sin tocar, el sistema no la llega a reservar
+        if _SOLO_FORMAS:  # n_params: untouched memory, never actually committed by the OS
             return onp.empty((n, m), onp.float32)
         return (rng.standard_normal((n, m)) * scale).astype(np.float32)
 
@@ -316,7 +316,7 @@ def _init_moe(cfg, rng):
     Fs = cfg["d_ff_shared"]
 
     def mat(n, m, scale):
-        if _SOLO_FORMAS:  # n_params: memoria sin tocar, el sistema no la llega a reservar
+        if _SOLO_FORMAS:  # n_params: untouched memory, never actually committed by the OS
             return onp.empty((n, m), onp.float32)
         return (rng.standard_normal((n, m)) * scale).astype(np.float32)
 
@@ -345,7 +345,7 @@ _SOLO_FORMAS = False
 def n_params(cfg):
     """Sum of every parameter the model actually allocates.
 
-    Sin rellenar las matrices: con un modelo de 0,5B, contar no debe costar 2 GB de RAM.
+    Without filling the matrices: for a 0.5B model, counting must not cost 2 GB of RAM.
     """
     global _SOLO_FORMAS
     _SOLO_FORMAS = True
@@ -444,11 +444,11 @@ def _forward_k3(params, cfg, idx, h, targets, mask):
 
 
 def _forward_k3_hc(params, cfg, idx, h, targets, mask):
-    """El bloque de K3 con mHC: `n` corrientes residuales en vez de una.
+    """The K3 block with mHC: `n` residual streams instead of one.
 
-    Cada subcapa lee una mezcla convexa de las corrientes y escribe su salida
-    repartida entre ellas; las corrientes se recombinan con una matriz
-    doblemente estocástica (Sinkhorn), que es lo que acota su norma espectral.
+    Each sublayer reads a convex mix of the streams and writes its output
+    spread across them; the streams are recombined with a doubly stochastic
+    matrix (Sinkhorn), which is what bounds their spectral norm.
     """
     from . import hc, k3
 
@@ -507,7 +507,7 @@ def _backward_k3_hc(params, cfg, cache, targets):
         k = f"l{i}."
         d = cache["layers"][i]
 
-        # segunda subcapa: H_out = post(H_in, z)
+        # second sublayer: H_out = post(H_in, z)
         dH_in, dz, dB2, dpost2 = hc.post_backward(dH, d["post2"])
         g[k + "post2_w"] = dpost2
         g[k + "mix2_z"] = hc.sinkhorn_backward(dB2, d["csink2"])
@@ -518,7 +518,7 @@ def _backward_k3_hc(params, cfg, cache, targets):
         g[k + "pre2_w"] = dpre2
         dH = dH_in + dH_pre2
 
-        # primera subcapa
+        # first sublayer
         dH_in, dy, dB1, dpost = hc.post_backward(dH, d["post"])
         g[k + "post_w"] = dpost
         g[k + "mix_z"] = hc.sinkhorn_backward(dB1, d["csink"])
@@ -691,8 +691,8 @@ def next_token(last, temperature=0.8, top_k=None, rng=None):
 
 
 def init_state(cfg, batch=1):
-    """Estado recurrente de KDA por capa. No crece con el contexto: dk x dk."""
-    from . import k3  # noqa: F401  (deja claro de dónde sale la forma)
+    """Per-layer KDA recurrent state. Does not grow with context: dk x dk."""
+    from . import k3  # noqa: F401  (makes clear where the shape comes from)
 
     H, dk = cfg["kda_heads"], cfg["kda_dim"]
     return {
@@ -702,11 +702,11 @@ def init_state(cfg, batch=1):
 
 
 def forward_step(params, cfg, tokens, state):
-    """Un byte más con el estado que ya había: O(1) por token, no O(T).
+    """One more byte on top of the existing state: O(1) per token, not O(T).
 
-    `tokens` es (B,) con la posición actual. Devuelve logits (B, vocab) y
-    actualiza `state` en el sitio. Solo existe para el bloque de K3: es el que
-    tiene memoria recurrente que arrastrar.
+    `tokens` is (B,) at the current position. Returns logits (B, vocab) and
+    updates `state` in place. Only exists for the K3 block: it is the one with
+    recurrent memory to carry.
     """
     from . import k3
 
@@ -736,7 +736,7 @@ def sample_stream(params, cfg, idx, max_new_tokens=64, temperature=0.8, top_k=No
     ids = [int(i) for i in onp.asarray(to_numpy(idx)).reshape(-1)]
 
     if cfg.get("arch") == "k3":
-        # Camino barato: el prefijo se pasa una vez y luego cada byte cuesta O(1).
+        # Cheap path: the prefix is run once and then each byte costs O(1).
         state = init_state(cfg, batch=1)
         last = None
         for i in ids:

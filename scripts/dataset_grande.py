@@ -1,42 +1,43 @@
-"""El dataset grande de Gravity: español (y algo de inglés), con licencias abiertas.
+"""Gravity's large dataset: Spanish (and some English), under open licenses.
 
     pip install datasets
     python scripts/dataset_grande.py                       # -> data/grande/
     python scripts/dataset_grande.py --wiki-mb 600 --dialogo 0.15
 
-Cuatro fuentes, cada una por lo que aporta:
+Four sources, each for what it contributes:
 
-  * **Wikipedia en español** (`wikimedia/wikipedia`, CC BY-SA 4.0): saber cosas.
-  * **Libros de Project Gutenberg** (dominio público, `scripts/gutenberg_es.py`):
-    escribir bien, frases largas, narración.
-  * **OpenAssistant oasst2** y **Aya** (Apache 2.0), solo la parte en español:
-    conversación de pregunta y respuesta, en el formato de Gravity
-    (`<usuario> …` / `<gravity> …`). Se quitan las respuestas que dicen ser
-    otro asistente (OpenAssistant, ChatGPT, Aya…): Gravity se llama Gravity.
-  * Los diálogos propios de `data/chat` siguen entrando por `data/mixto`.
+  * **Spanish Wikipedia** (`wikimedia/wikipedia`, CC BY-SA 4.0): knowledge.
+  * **Project Gutenberg books** (public domain, `scripts/gutenberg_es.py`):
+    good writing, long sentences, narration.
+  * **OpenAssistant oasst2** and **Aya** (Apache 2.0), Spanish subset only:
+    question-and-answer conversation, in Gravity's format
+    (`<usuario> …` / `<gravity> …`). Replies claiming to be another assistant
+    (OpenAssistant, ChatGPT, Aya…) are dropped: Gravity is called Gravity.
+  * The project's own dialogues in `data/chat` still come in via `data/mixto`.
 
-El examen —los últimos 64 kB de `data/mixto`, el final del Quijote— no puede
-aparecer en el entrenamiento: cualquier documento que contenga un trozo suyo
-se descarta, en todas las fuentes. Así el `val_bpb` del modelo nuevo se compara
-de verdad con el 1,832 del publicado.
+The exam (the last 64 kB of `data/mixto`, the end of Don Quixote) must not
+appear in training: any document containing a piece of it is discarded, from
+every source. That way the new model's `val_bpb` is truly comparable with the
+published model's 1.832.
 
-Código: diálogos de programación con licencias abiertas (self-oss-instruct,
-CodeAlpaca, CodeFeedback) y textos educativos en inglés (Cosmopedia v2).
+Code: programming dialogues under open licenses (self-oss-instruct,
+CodeAlpaca, CodeFeedback) and English educational text (Cosmopedia v2).
 
-Razonamiento (`--razonamiento-mb`, `--mates-mb`): conversaciones de varios
-turnos y con instrucciones de SmolTalk (smol-magpie-ultra, smol-constraints,
-everyday-conversations; Apache 2.0), problemas de GSM8K resueltos paso a paso
-(MIT) y explicaciones de matemáticas de FineMath (ODC-By). Todo en inglés: la
-versión en español sale de `scripts/traducir.py`, con Qwen2.5-7B (Apache 2.0),
-porque los GSM8K traducidos que hay en el Hub no declaran licencia.
+Reasoning (`--razonamiento-mb`, `--mates-mb`): multi-turn and
+instruction-following conversations from SmolTalk (smol-magpie-ultra,
+smol-constraints, everyday-conversations; Apache 2.0), GSM8K problems solved
+step by step (MIT) and math explanations from FineMath (ODC-By). All in
+English: the Spanish version comes from `scripts/traducir.py`, with
+Qwen2.5-7B (Apache 2.0), because the translated GSM8K sets on the Hub declare
+no license.
 
-Inglés: lo mismo en inglés (Wikipedia, Gutenberg, oasst2 y Aya en inglés),
-con menos peso que el español por defecto (`--wiki-en-mb 250` frente a
-`--wiki-mb 400`): Gravity lee bytes, así que aprende los dos sin tocar nada.
+English: the same sources in English (Wikipedia, Gutenberg, oasst2 and Aya),
+weighted below Spanish by default (`--wiki-en-mb 250` vs `--wiki-mb 400`):
+Gravity reads bytes, so it learns both with no changes.
 
-La conversación se repite hasta pesar `--dialogo` del total (por defecto 15 %):
-si no, 20 MB de diálogo se pierden entre cientos de MB de enciclopedia y el
-modelo deja de saber contestar.
+Conversation is repeated until it makes up `--dialogo` of the total (15 % by
+default): otherwise 20 MB of dialogue gets lost among hundreds of MB of
+encyclopedia and the model forgets how to answer.
 """
 
 from __future__ import annotations
@@ -58,7 +59,7 @@ MARCAS = ("<usuario>", "<gravity>")
 
 def limpio(texto: str) -> str:
     texto = texto.replace("\r\n", "\n").strip()
-    for m in MARCAS:  # nadie puede colar una marca de turno dentro del texto
+    for m in MARCAS:  # no turn marker may sneak into the text
         texto = texto.replace(m, "")
     return re.sub(r"\n{3,}", "\n\n", texto)
 
@@ -67,7 +68,7 @@ def par(pregunta: str, respuesta: str, largo: int = 3000) -> str | None:
     pregunta, respuesta = limpio(pregunta), limpio(respuesta)
     if not pregunta or not respuesta or OTRO_ASISTENTE.search(respuesta):
         return None
-    if len(respuesta) > largo:  # respuestas kilométricas: mejor fuera que cortadas
+    if len(respuesta) > largo:  # very long replies: better dropped than truncated
         return None
     return f"<usuario> {pregunta}\n<gravity> {respuesta}\n\n"
 
@@ -80,7 +81,7 @@ def wikipedia(destino: Path, megas: int, muestras, idioma: str = "es") -> int:
     with destino.open("w", encoding="utf-8") as f:
         for art in ds:
             texto = limpio(art["text"])
-            if len(texto) < 2000:  # esbozos y desambiguaciones: poco texto, mucho ruido
+            if len(texto) < 2000:  # stubs and disambiguation pages: little text, much noise
                 continue
             if contaminado(texto, muestras):
                 fuera += 1
@@ -103,7 +104,7 @@ def oasst(muestras, idioma: str = "es") -> list[str]:
     for f in filas:
         if f["role"] != "assistant" or f["lang"] != idioma:
             continue
-        if f.get("rank") not in (None, 0):  # la mejor respuesta de cada pregunta
+        if f.get("rank") not in (None, 0):  # the best reply to each question
             continue
         padre = por_id.get(f["parent_id"])
         if padre and padre["role"] == "prompter":
@@ -129,7 +130,7 @@ def aya(muestras, idioma: str = "es") -> list[str]:
 
 
 def cosmopedia(destino: Path, megas: int, muestras) -> int:
-    """Libros de texto sintéticos en inglés (smollm-corpus, ODC-By): explican bien."""
+    """Synthetic English textbooks (smollm-corpus, ODC-By): they explain well."""
     from datasets import load_dataset
 
     ds = load_dataset("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", split="train", streaming=True)
@@ -148,9 +149,9 @@ def cosmopedia(destino: Path, megas: int, muestras) -> int:
 
 
 def codigo(muestras, megas: int) -> list[str]:
-    """Pregunta de programación -> respuesta con código, como diálogo de Gravity.
+    """Programming question -> answer with code, as a Gravity dialogue.
 
-    self-oss-instruct (ODC-By), CodeAlpaca (CC BY 4.0) y CodeFeedback (Apache 2.0).
+    self-oss-instruct (ODC-By), CodeAlpaca (CC BY 4.0) and CodeFeedback (Apache 2.0).
     """
     from datasets import load_dataset
 
@@ -175,7 +176,7 @@ def codigo(muestras, megas: int) -> list[str]:
 
 
 def conversacion(mensajes, largo: int = 6000) -> str | None:
-    """Varios turnos -> `<usuario> …` / `<gravity> …`, acabando en Gravity."""
+    """Multiple turns -> `<usuario> …` / `<gravity> …`, ending on Gravity."""
     partes = []
     for m in mensajes:
         if m["role"] == "system":
@@ -211,7 +212,7 @@ def smoltalk(muestras, megas: int) -> list[str]:
 
 
 def resuelto(respuesta: str, frase: str = "The answer is") -> str:
-    """Solución de GSM8K sin las anotaciones de calculadora (<<2*3=6>>)."""
+    """GSM8K solution without the calculator annotations (<<2*3=6>>)."""
     pasos, _, final = respuesta.partition("####")
     pasos = re.sub(r"<<[^>]*>>", "", pasos).strip()
     return f"{pasos}\n{frase} {final.strip()}." if final.strip() else pasos
@@ -250,19 +251,19 @@ def finemath(destino: Path, megas: int, muestras) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(RAIZ / "data" / "grande"))
-    ap.add_argument("--wiki-mb", type=int, default=400, help="MB de Wikipedia en español")
+    ap.add_argument("--wiki-mb", type=int, default=400, help="MB of Spanish Wikipedia")
     ap.add_argument("--wiki-en-mb", type=int, default=250,
-                    help="MB de Wikipedia en inglés (0 = solo español)")
+                    help="MB of English Wikipedia (0 = Spanish only)")
     ap.add_argument("--libros-en-paginas", type=int, default=15,
-                    help="páginas de Gutendex en inglés (32 libros cada una)")
+                    help="Gutendex pages in English (32 books each)")
     ap.add_argument("--dialogo", type=float, default=0.15,
-                    help="fracción del total que debe ser conversación")
+                    help="fraction of the total that must be conversation")
     ap.add_argument("--sin-libros", action="store_true")
-    ap.add_argument("--cosmo-mb", type=int, default=300, help="MB de textos educativos en inglés")
-    ap.add_argument("--codigo-mb", type=int, default=150, help="MB de diálogo de programación")
+    ap.add_argument("--cosmo-mb", type=int, default=300, help="MB of English educational text")
+    ap.add_argument("--codigo-mb", type=int, default=150, help="MB of programming dialogue")
     ap.add_argument("--razonamiento-mb", type=int, default=0,
-                    help="MB de conversación de SmolTalk, más GSM8K entero (0 = nada)")
-    ap.add_argument("--mates-mb", type=int, default=0, help="MB de explicaciones de FineMath")
+                    help="MB of SmolTalk conversation, plus all of GSM8K (0 = none)")
+    ap.add_argument("--mates-mb", type=int, default=0, help="MB of FineMath explanations")
     args = ap.parse_args(argv)
 
     out = Path(args.out)
@@ -293,7 +294,7 @@ def main(argv=None) -> int:
         wiki += finemath(out / "finemath-en.txt", args.mates_mb, muestras)
     dialogo = "".join(pares).encode("utf-8")
     resto = wiki + libros
-    # repeticiones para que la conversación pese lo pedido: d·k / (resto + d·k) = frac
+    # repetitions so conversation reaches the requested share: d·k / (rest + d·k) = frac
     k = max(1, round(args.dialogo * resto / ((1 - args.dialogo) * max(len(dialogo), 1))))
     (out / "dialogo.txt").write_bytes(dialogo * k)
     total = resto + len(dialogo) * k

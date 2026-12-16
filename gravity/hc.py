@@ -1,48 +1,48 @@
-"""mHC: manifold-constrained hyper-connections, la idea de DeepSeek V4.
+"""mHC: manifold-constrained hyper-connections, the DeepSeek V4 idea.
 
-Qué es, en una frase: en vez de **una** corriente residual hay `n` (4 en V4), y
-cada subcapa las mezcla con matrices **doblemente estocásticas** en lugar de
-sumar y ya.
+In one sentence: instead of **one** residual stream there are `n` (4 in V4),
+and each sublayer mixes them with **doubly stochastic** matrices instead of a
+plain sum.
 
-    x_in  = Σ_i a_i · H_i                     a = softmax(pre_w)      (convexa)
-    y     = F(x_in)                            F = atención o MoE
+    x_in  = Σ_i a_i · H_i                     a = softmax(pre_w)      (convex)
+    y     = F(x_in)                            F = attention or MoE
     H_i'  = Σ_j B_ij · H_j + c_i · y           c = softmax(post_w)
 
-Por qué la restricción: por el teorema de Birkhoff, toda matriz doblemente
-estocástica es combinación convexa de permutaciones, así que su norma espectral
-es ≤ 1. Con `n` corrientes y decenas de capas, eso es lo que impide que la señal
-crezca o se apague sin control. En V4 son 4 corrientes y el modelo tiene ~60
-capas; aquí son 2, y por eso está disponible pero no es el modelo publicado:
-falta profundidad para que la restricción signifique algo.
+Why the constraint: by Birkhoff's theorem every doubly stochastic matrix is a
+convex combination of permutations, so its spectral norm is ≤ 1. With `n`
+streams and dozens of layers, that is what keeps the signal from growing or
+vanishing uncontrollably. V4 uses 4 streams and ~60 layers; here there are 2,
+which is why it is available but not the published model: there is not enough
+depth for the constraint to matter.
 
-`B` se construye con **Sinkhorn** (normalizar filas y columnas por turnos, un
-número fijo de veces) desde logits libres, y su gradiente se propaga por todas
-las iteraciones. Eso último es la parte delicada y está comprobado con
-diferencias finitas en float64.
+`B` is built with **Sinkhorn** (alternately normalizing rows and columns a
+fixed number of times) from free logits, and its gradient is propagated
+through every iteration. That last part is the delicate one and is verified
+with finite differences in float64.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from .backend import xp as np  # noqa: F811  (NumPy o CuPy)
+from .backend import xp as np  # noqa: F811  (NumPy or CuPy)
 
 EPS = 1e-8
 
 
 # --------------------------------------------------------------------------- #
-# Sinkhorn: logits -> matriz doblemente estocástica
+# Sinkhorn: logits -> doubly stochastic matrix
 # --------------------------------------------------------------------------- #
 def sinkhorn(logits, iters=6):
-    """Devuelve (B, cache). B es (n, n) con filas y columnas que suman 1."""
+    """Returns (B, cache). B is (n, n) with rows and columns summing to 1."""
     B = np.exp(logits - logits.max())
     etapas = []
     for _ in range(iters):
-        # filas
+        # rows
         S = B.sum(-1, keepdims=True)
         B = B / (S + EPS)
         etapas.append((0, S + EPS, B))
-        # columnas
+        # columns
         S = B.sum(-2, keepdims=True)
         B = B / (S + EPS)
         etapas.append((1, S + EPS, B))
@@ -51,10 +51,10 @@ def sinkhorn(logits, iters=6):
 
 
 def sinkhorn_backward(dB, cache):
-    """Gradiente respecto a los logits, deshaciendo cada normalización."""
+    """Gradient w.r.t. the logits, undoing each normalization in turn."""
     d = dB
     for eje, S, Y in reversed(cache["etapas"]):
-        # Y = X / S con S = suma(X) por ese eje  ->  dX = (dY - (dY·Y) sum) / S
+        # Y = X / S with S = sum(X) along that axis  ->  dX = (dY - (dY·Y) sum) / S
         if eje == 0:
             proy = (d * Y).sum(-1, keepdims=True)
         else:
@@ -64,7 +64,7 @@ def sinkhorn_backward(dB, cache):
 
 
 # --------------------------------------------------------------------------- #
-# Mezclas de las corrientes
+# Stream mixing
 # --------------------------------------------------------------------------- #
 def _softmax(v):
     z = v - v.max()
@@ -73,14 +73,14 @@ def _softmax(v):
 
 
 def pre_forward(H, pre_w):
-    """x_in = Σ a_i H_i con a = softmax(pre_w). H: (n, B, T, D)."""
+    """x_in = Σ a_i H_i with a = softmax(pre_w). H: (n, B, T, D)."""
     a = _softmax(pre_w)
     x_in = (H * a[:, None, None, None]).sum(0)
     return x_in, dict(H=H, a=a)
 
 
 def pre_backward(dx_in, cache, n):
-    """Devuelve (dH, dpre_w)."""
+    """Returns (dH, dpre_w)."""
     a = cache["a"]
     H = cache["H"]
     dH = dx_in[None] * a[:, None, None, None]
@@ -98,7 +98,7 @@ def post_forward(H, y, B, post_w):
 
 
 def post_backward(dHn, cache):
-    """Devuelve (dH, dy, dB, dpost_w)."""
+    """Returns (dH, dy, dB, dpost_w)."""
     B, H, y, c = cache["B"], cache["H"], cache["y"], cache["c"]
     n = B.shape[0]
     dH = (dHn[:, None] * B[:, :, None, None, None]).sum(0)  # dH_j = Σ_i B_ij dHn_i

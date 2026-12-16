@@ -238,7 +238,7 @@ def test_k3_trains_without_nan(steps):
 
 
 def test_kda_step_matches_the_loop_exactly():
-    """El camino O(1) por token tiene que dar lo mismo que recorrer el prefijo."""
+    """The O(1)-per-token path must match running over the whole prefix."""
     from gravity import k3
 
     cfg = dict(TINY_K3, n_layer=2)
@@ -264,12 +264,12 @@ def test_forward_step_matches_the_full_prefix():
     for i in ids[0]:
         last = model.forward_step(params, cfg, np.array([i]), state)
     assert np.allclose(completo, last, atol=1e-6)
-    # el estado no crece con el contexto: es siempre dk x dk por cabeza
+    # the state does not grow with context: always dk x dk per head
     assert state["S"][0].shape == (1, cfg["kda_heads"], cfg["kda_dim"], cfg["kda_dim"])
 
 
 def test_stateful_generation_is_faster_than_repeating_the_prefix():
-    """No mide el reloj de la máquina: mide que el camino barato no rehace el prefijo."""
+    """Not a wall-clock benchmark: checks that the cheap path does not recompute the prefix."""
     import time
 
     cfg = dict(TINY_K3, n_layer=2, ctx=32)
@@ -293,30 +293,30 @@ def test_stateful_generation_is_faster_than_repeating_the_prefix():
     assert rapido < lento_s
 
 
-def test_sin_posiciones_el_orden_lo_da_kda_y_el_contexto_no_pesa():
+def test_nope_order_comes_from_kda_and_wpe_is_unused():
     cfg = dict(TINY_K3, nope=1)
     params = model.init_params(cfg, 0)
     x = np.random.default_rng(0).integers(0, 256, (2, cfg["ctx"]))
     y = np.roll(x, -1, axis=1)
     _, grads = model.loss_and_grads(params, cfg, x, y)
-    assert not params["wpe"].any() and not grads["wpe"].any()   # ni valen ni se entrenan
-    # sin posiciones sigue distinguiendo el orden: «ab» no da lo mismo que «ba»
+    assert not params["wpe"].any() and not grads["wpe"].any()   # neither used nor trained
+    # without positions it still tells order apart: "ab" differs from "ba"
     uno = model.logits_last(params, cfg, np.array([[97, 98]]))
     otro = model.logits_last(params, cfg, np.array([[98, 97]]))
     assert not np.allclose(uno, otro)
 
 
 # --------------------------------------------------------------------------- #
-# DeepSeek V3: equilibrado sin pérdida auxiliar
+# DeepSeek V3: auxiliary-loss-free load balancing
 # --------------------------------------------------------------------------- #
 BAL = dict(TINY_K3, moe_balance=0.01)
 
 
-def test_el_sesgo_elige_pero_no_pesa():
+def test_bias_selects_but_does_not_weight():
     params = _f64(BAL)
     rng = np.random.default_rng(3)
     x = rng.standard_normal((2, 5, BAL["d_model"])) * 0.5
-    params["l0.route_bias"][:] = [100.0, 0.0, 0.0, -100.0]  # fuerza el 0, veta el 3
+    params["l0.route_bias"][:] = [100.0, 0.0, 0.0, -100.0]  # force expert 0, veto expert 3
     _, cache = k3.moe_forward(params, "l0.", x, BAL)
     assert (cache["part"] == 0).any(-1).all() and not (cache["part"] == 3).any()
     logits = cache["x"] @ params["l0.router_w"]
@@ -324,7 +324,7 @@ def test_el_sesgo_elige_pero_no_pesa():
     np.testing.assert_allclose(cache["wsel"], sin_sesgo)
 
 
-def test_el_sesgo_sube_a_los_que_trabajan_poco():
+def test_bias_rises_for_underloaded_experts():
     params = _f64(BAL)
     rng = np.random.default_rng(3)
     x = rng.standard_normal((2, 5, BAL["d_model"])) * 0.5
@@ -334,10 +334,10 @@ def test_el_sesgo_sube_a_los_que_trabajan_poco():
     carga = cache["carga"]
     esperado = 0.01 * np.sign(carga.mean() - carga)
     np.testing.assert_allclose(params["l0.route_bias"], esperado)
-    assert not grads["l0.route_bias"].any()  # AdamW no lo toca
+    assert not grads["l0.route_bias"].any()  # AdamW does not touch it
 
 
-def test_con_equilibrado_los_gradientes_siguen_exactos():
+def test_gradients_stay_exact_with_balancing():
     params = _f64(BAL)
     rng = np.random.default_rng(5)
     for k in params:
@@ -351,16 +351,16 @@ def test_con_equilibrado_los_gradientes_siguen_exactos():
     assert worst < 2e-4, worst
 
 
-def test_los_pesos_viejos_sin_sesgo_enrutan_igual():
+def test_old_weights_without_bias_route_the_same():
     params = _f64(TINY_K3)
     assert "l0.route_bias" not in params
     x = np.random.default_rng(1).standard_normal((1, 4, TINY_K3["d_model"]))
-    a, _ = k3.moe_forward(params, "l0.", x, BAL)  # γ en cfg pero sin sesgo: nada cambia
+    a, _ = k3.moe_forward(params, "l0.", x, BAL)  # γ in cfg but no bias: nothing changes
     b, _ = k3.moe_forward(params, "l0.", x, TINY_K3)
     np.testing.assert_array_equal(a, b)
 
 
-def test_reanudar_un_checkpoint_viejo_le_anade_el_equilibrado(tmp_path):
+def test_resuming_old_checkpoint_adds_balancing(tmp_path):
     from gravity import train
 
     (tmp_path / "datos").mkdir()
@@ -377,4 +377,4 @@ def test_reanudar_un_checkpoint_viejo_le_anade_el_equilibrado(tmp_path):
     train.main(comun + ["--out", str(nuevo), "--resume", str(viejo), "--moe-balance", "0.01"])
     params, cfg, _ = io.load(nuevo)
     assert cfg["moe_balance"] == 0.01
-    assert params["l0.route_bias"].any()  # nació a cero y ya se ha movido
+    assert params["l0.route_bias"].any()  # started at zero and has already moved

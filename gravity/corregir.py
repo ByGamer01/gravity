@@ -1,20 +1,21 @@
-"""Aprender de un error concreto: te equivocaste, esto era, y que lo recuerde.
+"""Learn from a specific mistake: the model was wrong, here is the right answer, remember it.
 
     python -m gravity corregir "¿quién eres?" \\
         --mal "soy un caballero andante" --bien "soy Gravity, un modelo local"
 
-Qué hace, en orden:
+What it does, in order:
 
-1. Apunta el error en `weights/errores.jsonl` con la pregunta, la respuesta mala
-   y la buena. Ese fichero es el registro de fallos: se puede leer y contar.
-2. Escribe la corrección como un par de conversación en `data/chat/correcciones.txt`,
-   que es texto de entrenamiento como cualquier otro.
-3. Con `--aplicar`, la entrena **con el freno de siempre** (`aprender`): si no
-   mejora en lo nuevo o estropea lo viejo, los pesos no se tocan y se dice.
+1. Logs the mistake to `weights/errores.jsonl` with the question, the wrong answer
+   and the right one. That file is the failure log: it can be read and counted.
+2. Writes the correction as a conversation pair to `data/chat/correcciones.txt`,
+   which is training text like any other.
+3. With `--aplicar`, trains on it **behind the usual guard** (`aprender`): if it
+   does not improve on the new text or degrades the old, the weights are left
+   untouched and this is reported.
 
-Detalle que importa: **no se entrena con la respuesta mala**. Entrenar con lo
-que estuvo mal enseña a repetirlo; lo que se aprende es la corrección. El error
-se guarda para poder mirarlo, no para meterlo en el gradiente.
+Key detail: **the wrong answer is never trained on**. Training on what was wrong
+teaches the model to repeat it; what is learned is the correction. The mistake is
+kept for inspection, not fed into the gradient.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ def _par(pregunta: str, buena: str) -> str:
 
 def apuntar(pregunta: str, mala: str, buena: str, errores: Path = ERRORES,
             correcciones: Path = CORRECCIONES) -> dict:
-    """Guarda el error y escribe la corrección. Devuelve el registro escrito."""
+    """Log the mistake and write the correction. Returns the written record."""
     for etiqueta, texto in (("pregunta", pregunta), ("buena", buena)):
         if not texto or not texto.strip():
             raise SystemExit(f"falta la {etiqueta}")
@@ -66,17 +67,17 @@ def apuntar(pregunta: str, mala: str, buena: str, errores: Path = ERRORES,
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="gravity corregir", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("pregunta", help="lo que le dijiste")
-    ap.add_argument("--mal", default="", help="lo que contestó (lo que estuvo mal)")
-    ap.add_argument("--bien", required=True, help="lo que debería haber contestado")
+    ap.add_argument("pregunta", help="what was said to the model")
+    ap.add_argument("--mal", default="", help="what it replied (the wrong answer)")
+    ap.add_argument("--bien", required=True, help="what it should have replied")
     ap.add_argument("--aplicar", action="store_true",
-                    help="entrenarlo ahora, con el examen de siempre")
+                    help="train on it now, with the usual exam")
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--lr", type=float, default=1e-4,
-                    help="suave a propósito: una corrección no debe reescribir el modelo")
-    ap.add_argument("--ratio", type=float, default=0.2, help="peso del material nuevo")
+                    help="deliberately low: a correction must not rewrite the model")
+    ap.add_argument("--ratio", type=float, default=0.2, help="weight of the new material")
     ap.add_argument("--solo-ultima-capa", dest="solo_ultima", action="store_true",
-                    help="entrena solo la última capa: la respuesta cambia antes y olvida menos")
+                    help="train only the last layer: the answer changes sooner and less is forgotten")
     ap.add_argument("--weights", default=None)
     args = ap.parse_args(argv)
 
@@ -95,7 +96,7 @@ def main(argv=None):
     ruta = str(resolve_weights(args.weights))
     params, cfg, meta = load(ruta)
     texto = read_bytes(CORRECCIONES)
-    # repetir hasta el mínimo que pide aprender(); si no, no hay examen posible
+    # repeat up to the minimum aprender() requires; otherwise no exam is possible
     while len(texto) < 4096:
         texto = texto + b"\n" + texto
     replay = read_bytes("data/mixto") or read_bytes("data/seed") or b""

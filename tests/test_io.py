@@ -97,7 +97,7 @@ def test_resolve_weights_explains_itself_when_nothing_is_found(monkeypatch, tmp_
         resolve_weights()
 
 def test_save_is_atomic_and_leaves_no_temporary_file(tmp_path):
-    """El bucle automático guarda mientras otra sesión puede estar abriendo: nada a medias."""
+    """The automatic loop saves while another session may be loading: no partial files."""
     ruta = tmp_path / "m.npz"
     save(ruta, model.init_params(TINY, 1), dict(TINY), meta={"name": "uno"})
     save(ruta, model.init_params(TINY, 2), dict(TINY), meta={"name": "dos"})
@@ -106,7 +106,7 @@ def test_save_is_atomic_and_leaves_no_temporary_file(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["m.npz"]
 
 
-def test_un_float_de_verdad_sobrevive_al_guardar(tmp_path):
+def test_real_float_config_value_survives_save(tmp_path):
     from gravity import io, model
 
     cfg = dict(model.DEFAULTS, d_model=16, n_layer=1, ctx=8, d_ff=32, n_head=2,

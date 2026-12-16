@@ -142,12 +142,12 @@ def kda_forward(params, p, x, cfg):
 
 
 def kda_step(params, p, x_t, S, cfg):
-    """Un solo token con el estado que ya había: o_t = q_tᵀ S_t.
+    """A single token on top of the existing state: o_t = q_tᵀ S_t.
 
-    Es la misma función que `kda_forward`, sin el bucle: la atención recurrente
-    guarda `S` y no necesita mirar atrás. Sin esto, generar obliga a repetir el
-    prefijo entero en cada byte (O(T²)); con esto, cada byte cuesta O(1) y la
-    memoria del estado no crece con el contexto.
+    Same function as `kda_forward`, without the loop: recurrent attention keeps
+    `S` and never needs to look back. Without this, generation has to rerun the
+    whole prefix for every byte (O(T²)); with it, each byte costs O(1) and the
+    state memory does not grow with context.
     """
     B, T, D = x_t.shape
     H, dk = cfg["kda_heads"], cfg["kda_dim"]
@@ -162,7 +162,7 @@ def kda_step(params, p, x_t, S, cfg):
     kn = k[:, -1]
     s_ = (S * kn[:, :, :, None]).sum(-2)
     bt = beta[:, -1, :, None]
-    # Ojo: es k_i·(v_j − s_j), NO (v_i − s_j); por eso van los dos términos separados.
+    # Note: it is k_i·(v_j − s_j), NOT (v_i − s_j); hence the two separate terms.
     S = S - bt * kn[:, :, :, None] * s_[:, :, None, :] \
         + bt * kn[:, :, :, None] * v[:, -1][:, :, None, :]
     o = (S * q[:, -1][:, :, :, None]).sum(-2).reshape(B, T, H * dk)
@@ -250,8 +250,8 @@ def moe_forward(params, p, x, cfg):
 
     lat = x2 @ params[p + "down_w"] + params[p + "down_b"]
     logits = x2 @ params[p + "router_w"]
-    # DeepSeek V3, sin pérdida auxiliar: el sesgo solo decide QUIÉN entra en el
-    # top-k; el peso de cada experto sale de los logits sin sesgo.
+    # DeepSeek V3, auxiliary-loss-free: the bias only decides WHO enters the
+    # top-k; each expert's weight comes from the unbiased logits.
     bias = params.get(p + "route_bias")
     elegir = logits if bias is None else logits + bias
     part = np.argpartition(-elegir, K - 1, axis=-1)[:, :K]
@@ -317,9 +317,9 @@ def moe_backward(params, p, c, dz, g):
     dx = dx + dlat @ params[p + "down_w"].T
 
     if p + "route_bias" in params:
-        # No es un parámetro que aprenda el gradiente: gradiente cero (AdamW no lo
-        # mueve, y al ser 1-D no le toca el weight decay) y se ajusta aquí, una vez
-        # por paso de entrenamiento, hacia la carga media (DeepSeek V3, γ·sign).
+        # Not a gradient-learned parameter: zero gradient (AdamW does not move it,
+        # and being 1-D it gets no weight decay); it is adjusted here, once per
+        # training step, toward the mean load (DeepSeek V3, γ·sign).
         g[p + "route_bias"] = np.zeros_like(params[p + "route_bias"])
         gamma = cfg.get("moe_balance", 0.0)
         if gamma:
@@ -329,6 +329,6 @@ def moe_backward(params, p, c, dz, g):
 
 
 def desequilibrio(cache_moe) -> float:
-    """Carga del experto más usado entre la media: 1.0 es reparto perfecto."""
+    """Load of the busiest expert divided by the mean: 1.0 is a perfect split."""
     carga = cache_moe["carga"]
     return float(carga.max() / max(float(carga.mean()), 1e-9))

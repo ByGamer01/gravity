@@ -1,4 +1,4 @@
-"""La interfaz gráfica: la página, el estado y una respuesta de verdad."""
+"""The graphical interface: the page, the status and a real answer."""
 
 import io
 import json
@@ -38,7 +38,7 @@ def pedir(url, ruta, datos=None):
         return respuesta.status, respuesta.read().decode("utf-8")
 
 
-def test_la_pagina_se_sirve_y_trae_el_chat(servidor):
+def test_page_is_served_with_the_chat(servidor):
     url, _ = servidor
     codigo, html = pedir(url, "/")
     assert codigo == 200
@@ -46,7 +46,7 @@ def test_la_pagina_se_sirve_y_trae_el_chat(servidor):
     assert "/api/chat" in html
 
 
-def test_el_estado_dice_modelo_backend_y_modos(servidor):
+def test_status_reports_model_backend_and_modes(servidor):
     url, _ = servidor
     _, cuerpo = pedir(url, "/api/estado")
     datos = json.loads(cuerpo)
@@ -56,17 +56,17 @@ def test_el_estado_dice_modelo_backend_y_modos(servidor):
     assert {"auto", "plan", "bypass"} <= {m["nombre"] for m in datos["modos"]}
 
 
-def test_el_chat_responde_y_no_ensucia_la_terminal(servidor):
+def test_chat_answers_without_polluting_the_terminal(servidor):
     url, interfaz = servidor
     _, cuerpo = pedir(url, "/api/chat", {"mensaje": "hola"})
     datos = json.loads(cuerpo)
     assert isinstance(datos["respuesta"], str)
     assert datos["respuesta"].strip()
-    # lo que escribe el modelo va a la página, no a la salida del servidor
+    # model output goes to the page, not to the server's stdout
     assert interfaz.sesion.out.getvalue() == ""
 
 
-def test_cambiar_de_modo_desde_la_pagina(servidor):
+def test_switch_mode_from_the_page(servidor):
     url, interfaz = servidor
     _, cuerpo = pedir(url, "/api/modo", {"modo": "plan"})
     datos = json.loads(cuerpo)
@@ -74,7 +74,7 @@ def test_cambiar_de_modo_desde_la_pagina(servidor):
     assert interfaz.sesion.modo.nombre == "plan"
 
 
-def test_lo_que_no_existe_da_404(servidor):
+def test_missing_route_returns_404(servidor):
     url, _ = servidor
     with pytest.raises(urllib.error.HTTPError) as fallo:
         pedir(url, "/nada")
@@ -82,9 +82,9 @@ def test_lo_que_no_existe_da_404(servidor):
 
 
 # --------------------------------------------------------------------- #
-# -p: sin pantalla
+# -p: headless
 # --------------------------------------------------------------------- #
-def test_el_modo_plano_no_pinta_banner_ni_colores(tmp_path):
+def test_plain_mode_prints_no_banner_or_colours(tmp_path):
     base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
     sesion = repl.Sesion(base, out=io.StringIO(), plano=True)
     assert sesion.banner() == ""
@@ -92,17 +92,17 @@ def test_el_modo_plano_no_pinta_banner_ni_colores(tmp_path):
     assert sesion.stats is False
 
 
-def test_run_con_p_no_imprime_adornos(tmp_path, capsys):
+def test_run_with_p_prints_no_decorations(tmp_path, capsys):
     base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
     guion = tmp_path / "sesion.txt"
     guion.write_text("/ayuda\n/salir\n", encoding="utf-8")
     assert repl.run(["--weights", str(base), "--entrada", str(guion), "-p"]) == 0
     salida = capsys.readouterr().out
-    assert "\x1b[" not in salida          # ni un color
-    assert "Gravity —" not in salida      # ni el banner
-    assert "/aprender" in salida          # pero el contenido sí
+    assert "\x1b[" not in salida          # no colour at all
+    assert "Gravity —" not in salida      # no banner
+    assert "/aprender" in salida          # but the content is there
 
-def test_gravity_a_secas_abre_el_tui(monkeypatch):
+def test_plain_gravity_opens_the_tui(monkeypatch):
     from gravity import __main__ as entrada
     from gravity import tui
 
@@ -115,7 +115,7 @@ def test_gravity_a_secas_abre_el_tui(monkeypatch):
     assert llamado["tui"] == []
 
 
-def test_ui_abre_el_tui_y_web_el_navegador(monkeypatch):
+def test_ui_opens_tui_and_web_opens_browser(monkeypatch):
     from gravity import __main__ as entrada
     from gravity import tui, ui
 
@@ -127,7 +127,7 @@ def test_ui_abre_el_tui_y_web_el_navegador(monkeypatch):
     assert llamado == {"tui": [], "web": ["-p"]}
 
 
-def test_la_p_abre_la_sesion_sin_pantalla(monkeypatch):
+def test_p_opens_headless_session(monkeypatch):
     from gravity import __main__ as entrada
     from gravity import repl as modulo_repl
 
@@ -137,7 +137,7 @@ def test_la_p_abre_la_sesion_sin_pantalla(monkeypatch):
     assert llamado["repl"] == ["-p"]
 
 
-def test_hay_pantalla_segun_el_sistema(monkeypatch):
+def test_display_detection_per_platform(monkeypatch):
     import sys as sistema
 
     monkeypatch.setattr(sistema, "platform", "linux")
@@ -149,7 +149,7 @@ def test_hay_pantalla_segun_el_sistema(monkeypatch):
     monkeypatch.setattr(sistema, "platform", "darwin")
     assert ui.hay_pantalla() is True
 
-def test_si_el_puerto_esta_ocupado_busca_uno_libre(monkeypatch, capsys):
+def test_busy_port_falls_back_to_a_free_one(monkeypatch, capsys):
     llamadas = []
 
     class ServidorFalso:
@@ -186,13 +186,13 @@ def test_si_el_puerto_esta_ocupado_busca_uno_libre(monkeypatch, capsys):
     assert "ocupado" in capsys.readouterr().out
 
 
-def test_fuera_de_este_equipo_sin_clave_no_arranca(tmp_path):
+def test_non_local_bind_without_key_refuses_to_start(tmp_path):
     base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
     with pytest.raises(ValueError):
         ui.crear_servidor("0.0.0.0", 0, weights=base, salida=io.StringIO())
 
 
-def test_con_clave_la_api_la_pide_y_la_pagina_no(tmp_path):
+def test_with_key_api_requires_it_but_page_does_not(tmp_path):
     base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
     httpd, interfaz = ui.crear_servidor("127.0.0.1", 0, clave="s3cr3t", weights=base,
                                         salida=io.StringIO())

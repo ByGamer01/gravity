@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from conversar import conversaciones
 
 
-def test_solo_quedan_las_conversaciones_bien_formadas():
+def test_only_well_formed_conversations_remain():
     texto = ("<usuario> hola\n<gravity> hola, dime.\n\n"
              "Aquí tienes más:\n\n"
              "<gravity> empiezo yo\n<usuario> mal\n\n"

@@ -1,14 +1,15 @@
-"""Conversaciones y razonamiento en español, traducidos con un modelo abierto.
+"""Spanish conversations and reasoning, translated with an open model.
 
-    pip install vllm datasets          # en Colab, con GPU
+    pip install vllm datasets          # on Colab, with a GPU
     python scripts/traducir.py --out data/grande/traducido-es.txt --smoltalk 40000
-    python scripts/traducir.py --modelo Qwen/Qwen2.5-7B-Instruct-AWQ   # T4: int4, cabe en 15 GB
+    python scripts/traducir.py --modelo Qwen/Qwen2.5-7B-Instruct-AWQ   # T4: int4, fits in 15 GB
 
-Traduce, conversación entera de una vez (así no pierde el hilo), los problemas
-de GSM8K resueltos paso a paso y una parte de SmolTalk con Qwen2.5-7B-Instruct
-(Apache 2.0). Una traducción solo se queda si conserva los mismos turnos
-`<usuario>` / `<gravity>` en el mismo orden, no mete caracteres chinos (Qwen a
-veces se va a su idioma) y su largo es razonable; si no, se descarta entera.
+Translates, one whole conversation at a time (so it keeps the thread), the
+GSM8K step-by-step solutions and part of SmolTalk with Qwen2.5-7B-Instruct
+(Apache 2.0). A translation is kept only if it preserves the same
+`<usuario>` / `<gravity>` turns in the same order, contains no Chinese
+characters (Qwen sometimes drifts into its own language) and has a
+reasonable length; otherwise it is discarded entirely.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ def peticion(conversacion: str) -> list[dict]:
 
 
 def valida(original: str, traduccion: str) -> str | None:
-    """La traducción lista para el corpus, o None si no es fiable."""
+    """The translation ready for the corpus, or None if it is unreliable."""
     t = traduccion.strip()
     if TURNO.findall(original) != TURNO.findall(t) or CJK.search(t):
         return None
@@ -46,9 +47,9 @@ def valida(original: str, traduccion: str) -> str | None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(RAIZ / "data" / "grande" / "traducido-es.txt"))
-    ap.add_argument("--smoltalk", type=int, default=40000, help="conversaciones de SmolTalk")
+    ap.add_argument("--smoltalk", type=int, default=40000, help="SmolTalk conversations")
     ap.add_argument("--lote", type=int, default=4000)
-    ap.add_argument("--modelo", default=MODELO, help="otro Qwen2.5 Apache 2.0, p. ej. el -AWQ para la T4")
+    ap.add_argument("--modelo", default=MODELO, help="another Apache 2.0 Qwen2.5, e.g. the -AWQ one for the T4")
     args = ap.parse_args(argv)
 
     from gutenberg_es import muestras_del_examen
@@ -56,12 +57,12 @@ def main(argv=None) -> int:
     from vllm import LLM, SamplingParams
 
     muestras = muestras_del_examen()
-    # ~1.500 bytes por conversación de media: el tope en MB sale del número pedido
+    # ~1,500 bytes per conversation on average: the MB cap follows from the requested count
     todas = gsm8k(muestras) + smoltalk(muestras, max(1, args.smoltalk * 1500 // 1_000_000))
     todas = [c for c in todas if len(c) <= 4000]
     import torch
 
-    bf16 = torch.cuda.get_device_capability()[0] >= 8  # la T4 (7.5) no tiene bf16: float16
+    bf16 = torch.cuda.get_device_capability()[0] >= 8  # the T4 (7.5) has no bf16: float16
     llm = LLM(args.modelo, dtype="bfloat16" if bf16 else "float16", max_model_len=8192,
               gpu_memory_utilization=0.9)
     tok = llm.get_tokenizer()

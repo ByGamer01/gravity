@@ -1,17 +1,17 @@
-"""La interfaz gráfica de Gravity: una ventana del navegador, sin instalar nada.
+"""Gravity's graphical interface: a browser window, nothing to install.
 
-    python -m gravity ui                 # abre http://127.0.0.1:8777
-    python -m gravity ui -p              # servidor sin abrir el navegador
+    python -m gravity ui                 # opens http://127.0.0.1:8777
+    python -m gravity ui -p              # server only, no browser
     python -m gravity ui --puerto 9000 --modo plan
-    python -m gravity ui --movil         # para el móvil: red de casa + clave en la URL
+    python -m gravity ui --movil         # for phones: home network + key in the URL
 
-Todo con la biblioteca estándar (`http.server`): la página es un fichero HTML
-con su CSS y su JS embebidos, así que no hay npm, ni build, ni dependencias.
-La inferencia es la misma de siempre; si arrancas con `GRAVITY_BACKEND=cupy`
-en una máquina con GPU NVIDIA, la cabecera lo dice y el trabajo va a la GPU.
+Standard library only (`http.server`): the page is a single HTML string with
+embedded CSS and JS, so no npm, no build step, no dependencies.
+Inference is unchanged; started with `GRAVITY_BACKEND=cupy` on a machine with
+an NVIDIA GPU, the header shows it and the work runs on the GPU.
 
-Una sola petición se atiende a la vez contra el modelo (`candado`): compartir
-los pesos entre hilos de generación no es seguro y no hace falta.
+Only one request at a time reaches the model (`candado`): sharing the weights
+across generation threads is not safe and not needed.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ PUERTO = 8765
 
 
 def hay_pantalla() -> bool:
-    """¿Hay una pantalla donde abrir el navegador? En una Raspberry por SSH, no."""
+    """Is there a display to open a browser on? Not on a Raspberry Pi over SSH."""
     import os
 
     if sys.platform == "darwin" or sys.platform.startswith("win"):
@@ -121,7 +121,7 @@ function aviso(texto) {
   hilo.appendChild(d);
 }
 
-// La clave llega en la URL (?k=…) desde el móvil; se manda en cada llamada.
+// The key arrives in the URL (?k=…) from the phone; it is sent on every call.
 const CLAVE = new URLSearchParams(location.search).get('k') || '';
 function api(ruta, datos) {
   const op = {headers: {'X-Gravity-Clave': CLAVE}};
@@ -180,7 +180,7 @@ caja.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('formulario').requestSubmit(); }
 });
 
-// Recordatorios: la página pregunta cada pocos segundos si ha vencido alguno.
+// Reminders: the page polls every few seconds for any that are due.
 setInterval(async () => {
   try {
     const d = await (await api('/api/avisos')).json();
@@ -190,7 +190,7 @@ setInterval(async () => {
       document.title = '⏰ Gravity';
       setTimeout(() => { document.title = 'Gravity'; }, 8000);
     }
-  } catch (err) { /* sin conexión: se reintenta en el siguiente tic */ }
+  } catch (err) { /* offline: retry on the next tick */ }
 }, 3000);
 
 estado().then(() => caja.focus());
@@ -200,7 +200,7 @@ estado().then(() => caja.focus());
 
 
 class Interfaz:
-    """Lo que hay detrás de la página: una sesión y un candado."""
+    """The backend behind the page: one session and one lock."""
 
     def __init__(self, weights=None, modo=None, salida=None):
         self.sesion = Sesion(weights, auto=True, hilo=True, modo=modo, preguntable=False,
@@ -239,9 +239,9 @@ class Interfaz:
         return {"respuesta": respuesta, "avisos": avisos, "modo": self.sesion.modo.nombre}
 
     def avisos(self) -> dict:
-        """Los recordatorios que han vencido desde la última vez que preguntó la página."""
+        """Reminders that have come due since the page last polled."""
         pendientes = []
-        while self.sesion.alarmas:  # pop a pop: el reloj puede añadir mientras tanto
+        while self.sesion.alarmas:  # pop one at a time: the clock may append meanwhile
             pendientes.append(self.sesion.alarmas.pop(0))
         return {"avisos": pendientes}
 
@@ -253,12 +253,12 @@ LOCALES = ("127.0.0.1", "localhost", "::1")
 
 
 def ip_local() -> str:
-    """La IP de este equipo en la red de casa, la que el móvil puede abrir."""
+    """This machine's IP on the home network, reachable from a phone."""
     import socket
 
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.connect(("10.255.255.255", 1))  # UDP sin enviar nada: solo elige la interfaz
+        s.connect(("10.255.255.255", 1))  # UDP, nothing sent: only selects the interface
         return s.getsockname()[0]
     except OSError:
         return "127.0.0.1"
@@ -266,15 +266,15 @@ def ip_local() -> str:
         s.close()
 
 
-MAX_AUDIO = 15 * 16000 * 2  # 15 s de PCM 16 bits a 16 kHz
+MAX_AUDIO = 15 * 16000 * 2  # 15 s of 16-bit PCM at 16 kHz
 
 
 def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | None = None,
                    **kwargs):
-    """Devuelve (servidor, interfaz). Con `puerto=0` el sistema elige uno libre.
+    """Return (server, interface). With `puerto=0` the OS picks a free port.
 
-    Fuera de 127.0.0.1 la clave es obligatoria: en `auto` la sesión aprende de lo
-    que le escriben y guarda el checkpoint, y eso no se le abre a toda la red.
+    Outside 127.0.0.1 a key is mandatory: in `auto` mode the session learns from
+    what it is sent and saves the checkpoint, which must not be open to the whole network.
     """
     import hmac
 
@@ -291,7 +291,7 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
     class Manejador(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, formato, *args):  # silencio: no ensuciar la sesión
+        def log_message(self, formato, *args):  # silenced: keep the session output clean
             return
 
         def _json(self, datos: dict, codigo: int = 200) -> None:
@@ -323,7 +323,7 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
             return self._json({"error": "no existe"}, 404)
 
         def _voz(self, pcm: bytes) -> None:
-            """Satélite: audio dentro, respuesta hablada fuera; los textos van en cabeceras."""
+            """Satellite: audio in, spoken reply out; the texts travel in headers."""
             from urllib.parse import quote
 
             if oido is None or altavoz is None:
@@ -347,10 +347,10 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
             ruta = self.path.split("?")[0]
             largo = int(self.headers.get("Content-Length") or 0)
             if largo > MAX_AUDIO:
-                self.close_connection = True  # no se lee un cuerpo tan grande
+                self.close_connection = True  # do not read a body that large
                 return self._json({"error": "demasiado audio (máx. 15 s)"}, 413)
             crudo = self.rfile.read(largo) if largo else b"{}"
-            # Después de leer el cuerpo: si no, se quedaría en la conexión keep-alive.
+            # Checked after reading the body: otherwise it would linger on the keep-alive connection.
             if not autorizado(self.headers):
                 return self._json({"error": "falta la clave"}, 401)
             if ruta == "/api/voz":
@@ -374,21 +374,21 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="gravity ui", description="interfaz gráfica local")
+    ap = argparse.ArgumentParser(prog="gravity ui", description="local graphical interface")
     ap.add_argument("--weights", default=None)
     ap.add_argument("--modo", default=None)
     ap.add_argument("--puerto", type=int, default=PUERTO)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--movil", action="store_true",
-                    help="abrir a la red de casa para usarlo desde el móvil (con clave)")
+                    help="listen on the home network for phone access (key required)")
     ap.add_argument("--clave", default=None,
-                    help="clave de acceso; fuera de 127.0.0.1 se inventa una si no la das")
+                    help="access key; outside 127.0.0.1 one is generated if not given")
     ap.add_argument("-p", "--sin-navegador", dest="navegador", action="store_false",
-                    help="no abrir el navegador (servidor a secas)")
+                    help="do not open the browser (server only)")
     ap.add_argument("--voz", action="store_true",
-                    help="centro de satélites: POST /api/voz (audio dentro, voz fuera)")
+                    help="satellite hub: POST /api/voz (audio in, voice out)")
     ap.add_argument("--vosk", default=str(Path.home() / ".gravity" / "vosk"))
-    ap.add_argument("--piper", default=None, help="voz de Piper (.onnx) para las respuestas")
+    ap.add_argument("--piper", default=None, help="Piper voice (.onnx) for replies")
     args = ap.parse_args(argv)
     if args.movil and args.host in LOCALES:
         args.host = "0.0.0.0"
@@ -414,8 +414,8 @@ def main(argv=None) -> int:
         servidor, interfaz = crear_servidor(args.host, args.puerto, clave=args.clave,
                                             weights=args.weights, modo=modo, **voz)
     except OSError as exc:
-        # Otro programa en esa máquina puede tener el puerto: se busca uno libre
-        # en vez de morir con un traceback delante de quien solo quería hablar.
+        # Another program may hold the port: fall back to a free one instead of
+        # dying with a traceback in front of the user.
         if args.puerto and getattr(exc, "errno", None) in (48, 98):
             print(f"el puerto {args.puerto} está ocupado; uso uno libre", flush=True)
             servidor, interfaz = crear_servidor(args.host, 0, clave=args.clave,
@@ -433,7 +433,7 @@ def main(argv=None) -> int:
     if args.navegador and hay_pantalla():
         try:
             webbrowser.open(url)
-        except Exception:  # noqa: BLE001 — sin navegador se queda el servidor
+        except Exception:  # noqa: BLE001 — without a browser the server keeps running
             pass
     try:
         servidor.serve_forever()

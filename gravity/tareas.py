@@ -1,8 +1,8 @@
-"""Recordatorios y temporizadores: lo útil de un compañero de escritorio.
+"""Reminders and timers: the useful part of a desk companion.
 
-Un modelo de 660 k parámetros no entiende órdenes de forma fiable, así que esto
-no pasa por la red: son reglas fijas en español que se miran antes de llamar al
-modelo. Si la frase no encaja, va al modelo como siempre.
+A 660 k parameter model cannot follow commands reliably, so this does not go
+through the network: it is a set of fixed Spanish rules checked before calling
+the model. If the sentence does not match, it goes to the model as usual.
 
     recuérdame en 10 minutos que saque la ropa
     recuérdame sacar la ropa en 2 horas
@@ -10,9 +10,9 @@ modelo. Si la frase no encaja, va al modelo como siempre.
     avísame a las 18:30 de llamar a Ana
     qué tengo pendiente  ·  borra los recordatorios
 
-Se guardan en `~/.gravity/tareas.json` (`$GRAVITY_HOME` para moverlo): un
-recordatorio sobrevive a cerrar la sesión y, si venció mientras estaba apagado,
-salta en cuanto se vuelve a abrir.
+Stored in `~/.gravity/tareas.json` (`$GRAVITY_HOME` to relocate it): a
+reminder survives closing the session and, if it came due while the program was
+off, fires as soon as it is reopened.
 """
 
 from __future__ import annotations
@@ -55,10 +55,10 @@ def _limpiar(texto: str) -> str:
 
 
 def interpretar(texto: str, ahora: float | None = None) -> dict | None:
-    """Convierte una frase en una orden, o None si no es para la agenda.
+    """Turn a sentence into a command, or None if it is not for the agenda.
 
-    Devuelve {"accion": "nueva", "cuando": epoch, "que": str} o
-    {"accion": "listar"} o {"accion": "borrar"}.
+    Returns {"accion": "nueva", "cuando": epoch, "que": str} or
+    {"accion": "listar"} or {"accion": "borrar"}.
     """
     ahora = time.time() if ahora is None else ahora
     if _LISTAR.match(texto):
@@ -88,7 +88,7 @@ def interpretar(texto: str, ahora: float | None = None) -> dict | None:
         base = datetime.fromtimestamp(ahora)
         objetivo = base.replace(hour=hora, minute=minuto, second=0, microsecond=0)
         if objetivo.timestamp() <= ahora:
-            objetivo += timedelta(days=1)  # «a las 8» dicho a las 9 es mañana
+            objetivo += timedelta(days=1)  # «a las 8» said at 9 means tomorrow
         cuando = objetivo.timestamp()
     que = _limpiar(resto[:m.start()] + " " + resto[m.end():])
     return {"accion": "nueva", "cuando": cuando, "que": que}
@@ -104,7 +104,7 @@ def _cuanto(segundos: float) -> str:
 
 
 class Agenda:
-    """Los recordatorios en disco, con un candado: los mira el hilo y la sesión."""
+    """Reminders on disk, behind a lock: both the clock thread and the session read them."""
 
     def __init__(self, ruta: Path | str | None = None):
         self.ruta = Path(ruta) if ruta else RUTA
@@ -120,7 +120,7 @@ class Agenda:
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.ruta.with_suffix(".tmp")
         tmp.write_text(json.dumps(tareas, ensure_ascii=False, indent=1), "utf-8")
-        tmp.replace(self.ruta)  # atómico: un corte no deja el fichero a medias
+        tmp.replace(self.ruta)  # atomic: an interruption never leaves a half-written file
 
     def pendientes(self) -> list[dict]:
         with self.candado:
@@ -141,7 +141,7 @@ class Agenda:
             return n
 
     def vencidas(self, ahora: float | None = None) -> list[dict]:
-        """Saca de la agenda y devuelve lo que ya tocaba."""
+        """Remove and return the reminders that are due."""
         ahora = time.time() if ahora is None else ahora
         with self.candado:
             tareas = self._leer()
@@ -151,7 +151,7 @@ class Agenda:
             return hechas
 
     def atender(self, texto: str, ahora: float | None = None) -> str | None:
-        """Si la frase es para la agenda, la hace y devuelve qué contestar."""
+        """If the sentence is for the agenda, carry it out and return the reply."""
         ahora = time.time() if ahora is None else ahora
         orden = interpretar(texto, ahora)
         if orden is None:
@@ -169,7 +169,7 @@ class Agenda:
 
 
 class Reloj:
-    """Un hilo que mira la agenda cada segundo y entrega lo vencido a `avisar`."""
+    """A thread that polls the agenda every second and passes due reminders to `avisar`."""
 
     def __init__(self, agenda: Agenda, avisar, cada: float = 1.0):
         self.agenda, self.avisar, self.cada = agenda, avisar, cada

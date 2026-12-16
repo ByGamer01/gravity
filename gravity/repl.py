@@ -1,8 +1,9 @@
-"""La CLI: `gravity` sin argumentos abre una sesión, como `claude` abre la suya.
+"""The CLI: `gravity` with no arguments opens an interactive session.
 
-Todo lo que hace el modelo desde aquí (hablar, aprender de un fichero, apuntar
-una corrección, dar una ronda de automejora) usa las mismas piezas y el mismo
-freno que los subcomandos; esto es la puerta, no otro modelo.
+Everything the model does from here (chatting, learning from a file, recording
+a correction, running a self-improvement round) uses the same components and
+the same forgetting guard as the subcommands; this is an entry point, not a
+different model.
 """
 
 from __future__ import annotations
@@ -71,7 +72,7 @@ def _color(codigo: str, texto: str, activo: bool) -> str:
 
 
 NO_LO_SE = "no lo sé. si me dices la respuesta, me la guardo."
-# bits/byte que la pregunta tiene que aportar a la respuesta para no ser relleno.
+# Bits/byte the question must contribute to the answer for it not to count as filler.
 UMBRAL_SABE = 0.3
 _INTERROGATIVAS = re.compile(r"^[¿\s]*(qu[eé]|qui[eé]n|cu[aá]l|cu[aá]nt|c[oó]mo|d[oó]nde|cu[aá]ndo|"
                              r"por qu[eé]|what|who|which|how|where|when|why)\b", re.I)
@@ -80,13 +81,13 @@ _CHARLA = re.compile(r"^[¿\s]*(qu[eé] tal|c[oó]mo est[aá]s|c[oó]mo te va|qu
 
 
 def parece_pregunta(texto: str) -> bool:
-    """Una pregunta de verdad (no «¿qué tal?»): esas pueden contestarse con «no lo sé»."""
+    """A real question (not «¿qué tal?»): those may be answered with «no lo sé»."""
     t = (texto or "").strip()
     return bool(t) and not _CHARLA.match(t) and ("?" in t or bool(_INTERROGATIVAS.match(t)))
 
 
 def _limpia(texto: str) -> str:
-    """Corta en la marca de turno que el modelo a veces repite, entera o a medias."""
+    """Cut at the turn marker the model sometimes repeats, whole or partial."""
     cortes = [i for i in (texto.find(USER_MARK), texto.find(BOT_MARK)) if i >= 0]
     if cortes:
         return texto[: min(cortes)]
@@ -98,7 +99,7 @@ def _limpia(texto: str) -> str:
 
 
 class Sesion:
-    """Una conversación con el checkpoint: aprende, corrige y se mejora sola."""
+    """A conversation with the checkpoint: learns, corrects and self-improves."""
 
     def __init__(self, weights=None, out=None, err=None, temperature=0.7, top_k=40,
                  max_tokens=200, seed=None, stats=True, color=None,
@@ -123,10 +124,10 @@ class Sesion:
         self.modo = resolver(modo) if isinstance(modo, str) else (modo or AUTO)
         self.preguntable = preguntable
         self._ultima_pregunta = ""
-        self._esperando = ""  # la pregunta a la que dijo «no lo sé»
+        self._esperando = ""  # the question it answered with «no lo sé»
         self.umbral_sabe = UMBRAL_SABE
         self._ultima_respuesta = ""
-        self.memoria: list[tuple[str, str]] = []   # los turnos de esta charla, (tú, Gravity)
+        self.memoria: list[tuple[str, str]] = []   # turns of this conversation, (user, Gravity)
         self._avisos: list[str] = []
         self.auto = None
         if auto:
@@ -140,34 +141,34 @@ class Sesion:
                 modo=self.modo, confirmar=self._confirmar,
             )
 
-        # Recordatorios y temporizadores: reglas fijas, no el modelo (ver tareas.py).
+        # Reminders and timers: fixed rules, not the model (see tareas.py).
         from .tareas import Agenda, Reloj
 
         self.alarmas_en_cola = alarmas_en_cola
         self.alarmas: list[str] = []
         self.agenda = Agenda()
         self.reloj = Reloj(self.agenda, self._alarma)
-        # Lo que sabe de ti y lo que ya le corregiste, al instante (ver recuerdos.py).
+        # Known user facts and past corrections, applied instantly (see recuerdos.py).
         from .recuerdos import Recuerdos
 
         self.recuerdos = Recuerdos()
-        # Los MCP de ~/.gravity/mcp.json, que se arrancan al usarlos (ver mcp.py).
+        # MCP servers from ~/.gravity/mcp.json, started on first use (see mcp.py).
         from .mcp import Conexiones
 
         self.conexiones = Conexiones()
 
     # ------------------------------------------------------------------ #
-    # lo que hace solo
+    # autonomous behavior
     # ------------------------------------------------------------------ #
     def _alarma(self, texto: str) -> None:
-        """Un recordatorio que vence: en la terminal sale ya; en la ventana, en cola."""
+        """A reminder comes due: printed immediately in the terminal; queued in the web window."""
         if self.alarmas_en_cola:
             self.alarmas.append(texto)
         else:
             self.echo(("\a" if self.color else "") + f"\n{texto}")
 
     def _aviso(self, texto: str) -> None:
-        """Los avisos del piloto automático salen al principio del turno siguiente."""
+        """Autopilot notices are printed at the start of the next turn."""
         self._avisos.append(texto)
         if self.auto is not None and not self.auto.hilo:
             self._volcar_avisos()
@@ -180,7 +181,7 @@ class Sesion:
             self.echo(self._tenue(f"· {texto}"))
 
     def _confirmar(self, texto: str) -> bool:
-        # Sin terminal delante no se pregunta nada: la respuesta segura es «no».
+        # Without a terminal nothing is asked: the safe answer is no.
         if not self.preguntable:
             return False
         try:
@@ -223,7 +224,7 @@ class Sesion:
         return nuevo.nombre
 
     # ------------------------------------------------------------------ #
-    # pintar
+    # rendering
     # ------------------------------------------------------------------ #
     def echo(self, texto: str = "", stream=None) -> None:
         stream = stream or self.out
@@ -242,7 +243,7 @@ class Sesion:
         return f"\x1b[2m{texto}\x1b[0m" if self.color else texto
 
     # ------------------------------------------------------------------ #
-    # hablar
+    # chatting
     # ------------------------------------------------------------------ #
     def preguntar(self, mensaje: str) -> str:
         self._volcar_avisos()
@@ -250,13 +251,13 @@ class Sesion:
         esperando, self._esperando = self._esperando, ""
         if hecho is None and esperando and not parece_pregunta(mensaje) \
                 and not parece_correccion(mensaje) and self.recuerdos.atender(mensaje) is None:
-            # Dijo «no lo sé» y esto es la respuesta: se la guarda ya (y en MEMORY.md).
+            # It said «no lo sé» and this is the answer: store it now (and in MEMORY.md).
             self.recuerdos.corregir(esperando, mensaje.strip())
             if self.auto is not None:
                 self.auto.corregir(esperando, NO_LO_SE, mensaje.strip())
             hecho = f"gracias, me lo guardo: «{mensaje.strip()}». la próxima vez te lo digo."
         if hecho is None and self._ultima_pregunta and parece_correccion(mensaje):
-            # Aprende del error ya: la misma pregunta dará esto la próxima vez.
+            # Learn from the mistake now: the same question will yield this next time.
             correcta = limpiar_correccion(mensaje)
             self.recuerdos.corregir(self._ultima_pregunta, correcta)
             self._ultima_pregunta = ""
@@ -269,7 +270,7 @@ class Sesion:
             self.echo(hecho)
             return hecho
         self._ultima_pregunta = mensaje.strip()
-        # Una pregunta se genera callada: si resulta relleno, se dice «no lo sé».
+        # A question is generated silently: if the result is filler, reply «no lo sé».
         callado = parece_pregunta(mensaje)
         prompt = self._contexto() + f"{USER_MARK} {mensaje.strip()}\n{BOT_MARK} "
         ids = [int(i) for i in encode(prompt)]
@@ -315,10 +316,10 @@ class Sesion:
         return respuesta
 
     def _contexto(self) -> str:
-        """Ventana deslizante: los últimos turnos enteros que caben en el contexto.
+        """Sliding window: the most recent whole turns that fit in the context.
 
-        El modelo solo ve `ctx` bytes; se deja sitio a la pregunta nueva y a la
-        respuesta, y lo más viejo se cae. Se recorta por turnos para no meter uno a medias.
+        The model only sees `ctx` bytes; room is left for the new question and the
+        answer, and the oldest turns drop off. Trimming is per turn so none is cut in half.
         """
         sitio = self.cfg["ctx"] // 2
         trozos: list[str] = []
@@ -331,7 +332,7 @@ class Sesion:
         return "".join(reversed(trozos))
 
     def _aporta(self, prompt_ids: list[int], respuesta: str) -> float:
-        """Bits/byte que la pregunta ahorra a la respuesta: ~0 = la diría igual sin pregunta."""
+        """Bits/byte the question saves on the answer: ~0 = it would say the same without the question."""
         import math
 
         import numpy as onp
@@ -349,7 +350,7 @@ class Sesion:
         return bits(vacio) - bits(list(prompt_ids))
 
     def _atajo(self, mensaje: str) -> str | None:
-        """«apaga la luz» → la herramienta MCP que diga ~/.gravity/atajos.json."""
+        """«apaga la luz» → the MCP tool mapped in ~/.gravity/atajos.json."""
         from .mcp import atajo
 
         a = atajo(mensaje)
@@ -358,11 +359,11 @@ class Sesion:
         return self._llamar_mcp(a.get("servidor", ""), a.get("herramienta", ""), a.get("argumentos", {}))
 
     def _llamar_mcp(self, servidor: str, herramienta: str, argumentos: dict) -> str:
-        if not self.modo.corrige:  # en lectura no se toca nada fuera
+        if not self.modo.corrige:  # read-only mode touches nothing external
             return "en modo lectura no uso herramientas"
         try:
             return self.conexiones.cliente(servidor).llamar(herramienta, argumentos)
-        except Exception as exc:  # noqa: BLE001 - un MCP roto no tumba la sesión
+        except Exception as exc:  # noqa: BLE001 - a broken MCP must not crash the session
             return f"no he podido usar {servidor}/{herramienta}: {exc}"
 
     def _mcp(self, resto: str) -> str:
@@ -391,7 +392,7 @@ class Sesion:
         return "seguir"
 
     def cerrar(self) -> None:
-        """Cierra la sesión: termina la pasada en curso y deja la automejora lanzada."""
+        """Close the session: finish the running pass and leave self-improvement launched."""
         self.conexiones.cerrar()
         self.reloj.parar()
         if self.auto is not None:
@@ -399,10 +400,10 @@ class Sesion:
             self._volcar_avisos()
 
     # ------------------------------------------------------------------ #
-    # comandos
+    # commands
     # ------------------------------------------------------------------ #
     def linea(self, texto: str) -> str:
-        """Procesa una línea. Devuelve "seguir" o "salir"."""
+        """Process one line. Returns "seguir" or "salir"."""
         texto = texto.strip()
         if not texto:
             return "seguir"
@@ -410,16 +411,16 @@ class Sesion:
             self._shell(texto[1:].strip())
             return "seguir"
         if not texto.startswith("/"):
-            # Una palabra suelta que es un modo cambia de modo; el resto, al modelo.
+            # A lone word naming a mode switches mode; anything else goes to the model.
             if texto.lower() in MODOS:
                 self.cambiar_modo(texto.lower())
                 return "seguir"
             if interpretar(texto) is not None:
-                # Una orden para la agenda no es texto para aprender ni una corrección.
+                # A scheduling command is neither text to learn nor a correction.
                 self.preguntar(texto)
                 return "seguir"
             if self.auto is not None:
-                # Corregirle es la señal más limpia que hay: se apunta sola.
+                # A user correction is the cleanest signal available: record it automatically.
                 if self._ultima_pregunta and parece_correccion(texto):
                     self.auto.corregir(self._ultima_pregunta, self._ultima_respuesta,
                                        limpiar_correccion(texto))
@@ -476,7 +477,7 @@ class Sesion:
             self.echo(f"stats: {t('sí', 'on') if self.stats else t('no', 'off')}")
             return "seguir"
         if orden in ("/limpiar", "/clear"):
-            self.memoria = []   # empezar de cero también para el modelo
+            self.memoria = []   # reset the model's context too
             self.out.write("\x1b[2J\x1b[H" if self.color else "\n" * 40)
             self.out.flush()
             return "seguir"
@@ -576,7 +577,7 @@ class Sesion:
                 self.flotantes or load(self.weights)[0], self.cfg, raw, replay,
                 steps=pasos, lr=1e-4, ratio=0.2, tolerance=0.05,
             )
-        except SystemExit as exc:  # material demasiado pequeño para el examen
+        except SystemExit as exc:  # material too small for the exam
             self.echo(str(exc))
             return "seguir"
         antes, despues = veredicto["before"], veredicto["after"]
@@ -594,9 +595,9 @@ class Sesion:
         return "seguir"
 
     def _cargar(self):
-        """Pesos para hablar, en int8/int4 si GRAVITY_CUANT lo pide; aprender vuelve a leer los float."""
+        """Inference weights, int8/int4 if GRAVITY_CUANT requests it; learning re-reads the float weights."""
         self.params, self.cfg, self.meta = load(self.weights, cuant=tipo_pedido())
-        self.flotantes = None  # lo aprendido sin guardar, en float
+        self.flotantes = None  # unsaved learned weights, in float
 
     def _guardar(self) -> str:
         if not self.pendiente:
@@ -650,12 +651,12 @@ class Sesion:
 
 
 # ---------------------------------------------------------------------- #
-# bucle interactivo
+# interactive loop
 # ---------------------------------------------------------------------- #
 def _historial(activar: bool = True):
     try:
         import readline
-    except ImportError:  # en Windows sin pyreadline
+    except ImportError:  # on Windows without pyreadline
         return None
     if not activar:
         return readline
@@ -680,26 +681,26 @@ def _guardar_historial(readline) -> None:
 
 
 def run(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="gravity cli", description="sesión con Gravity")
+    ap = argparse.ArgumentParser(prog="gravity cli", description="interactive Gravity session")
     ap.add_argument("--weights", default=None)
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--top-k", dest="top_k", type=int, default=40)
     ap.add_argument("--max-tokens", dest="max_tokens", type=int, default=200)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--no-stats", dest="stats", action="store_false")
-    ap.add_argument("--entrada", default=None, help="leer líneas de aquí en vez del teclado")
+    ap.add_argument("--entrada", default=None, help="read lines from this file instead of the keyboard")
     ap.add_argument("--no-auto", dest="auto", action="store_false",
-                    help="no aprender ni corregir sola (la CLI de siempre)")
+                    help="no automatic learning or correcting (plain CLI)")
     ap.add_argument("--auto-pasos", type=int, default=120,
-                    help="pasos de cada pasada automática")
+                    help="steps per automatic learning pass")
     ap.add_argument("--auto-umbral", type=int, default=1500,
-                    help="bytes de lo que escribes antes de intentar aprender")
+                    help="bytes of user input before attempting to learn")
     ap.add_argument("--sin-automejora", dest="evolve_al_salir", action="store_false",
-                    help="no dejar una ronda de evolve lanzada al salir")
+                    help="do not launch an evolve round on exit")
     ap.add_argument("--modo", default=None,
-                    help="auto (por defecto), preguntar, plan, lectura o bypass")
+                    help="auto (default), preguntar, plan, lectura or bypass")
     ap.add_argument("-p", "--plano", action="store_true",
-                    help="sin pantalla: ni banner ni colores ni adornos (Raspberry, SSH)")
+                    help="plain output: no banner, colors or decorations (Raspberry Pi, SSH)")
     args = ap.parse_args(argv)
 
     entrada = None
@@ -731,8 +732,8 @@ def run(argv=None) -> int:
 
     readline = _historial() if entrada is None else None
     color = sesion.color
-    # Sin pantalla y leyendo de una tubería: ni prompt ni eco de lo que entra,
-    # solo lo que sale (es lo que pide una Raspberry por SSH o un servicio).
+    # Plain mode reading from a pipe: no prompt and no echo of input, only
+    # output (what a Raspberry Pi over SSH or a service needs).
     mudo = sesion.plano and entrada is not None
     if mudo:
         indicador = ""
@@ -746,7 +747,7 @@ def run(argv=None) -> int:
             try:
                 linea = input(indicador) if entrada is None else entrada.readline()
             except KeyboardInterrupt:
-                # Dos Ctrl+C seguidos salen; el primero solo vacía la línea.
+                # Two Ctrl+C in a row exit; the first only clears the line.
                 if corte_pendiente:
                     if entrada is None:
                         print()
@@ -762,7 +763,7 @@ def run(argv=None) -> int:
                 return 0
             if not linea:
                 return 0
-            corte_pendiente = False  # una línea normal rompe la racha de Ctrl+C
+            corte_pendiente = False  # a normal line resets the Ctrl+C streak
             if entrada is not None and not mudo:
                 print(f"{indicador}{linea.rstrip()}", flush=True)
             if sesion.linea(linea) == "salir":

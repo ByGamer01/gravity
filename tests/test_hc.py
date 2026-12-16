@@ -1,9 +1,9 @@
-"""mHC (DeepSeek V4): corrientes residuales y matrices doblemente estocásticas.
+"""mHC (DeepSeek V4): residual streams and doubly stochastic matrices.
 
-Se comprueba en float64 contra diferencias finitas, pieza por pieza y en el
-modelo entero. Lo que NO se comprueba aquí es que mejore la calidad: con 2
-capas no hay profundidad para que la restricción de Birkhoff signifique algo, y
-eso solo se puede contestar entrenando.
+Checked in float64 against finite differences, piece by piece and on the whole
+model. What is NOT checked here is whether it improves quality: with 2 layers
+there is not enough depth for the Birkhoff constraint to matter, and that can
+only be answered by training.
 """
 
 import numpy as np
@@ -53,8 +53,8 @@ def test_sinkhorn_output_is_doubly_stochastic():
     rng = np.random.default_rng(0)
     logits = rng.standard_normal((4, 4)) * 2
     B, _ = hc.sinkhorn(logits, iters=12)
-    assert np.allclose(B.sum(-1), 1.0, atol=1e-4)   # filas
-    assert np.allclose(B.sum(-2), 1.0, atol=1e-9)   # columnas (la última pasada es por columnas)
+    assert np.allclose(B.sum(-1), 1.0, atol=1e-4)   # rows
+    assert np.allclose(B.sum(-2), 1.0, atol=1e-9)   # columns (the last pass normalises columns)
     assert B.min() >= 0.0
 
 
@@ -138,7 +138,7 @@ def test_mhc_save_load_roundtrip(tmp_path):
 
 
 def test_default_model_has_no_mhc():
-    """El modelo publicado sigue siendo el bloque de K3 sin corrientes extra."""
+    """The published model is still the K3 block without extra streams."""
     cfg = dict(model.DEFAULTS, arch="k3", kda_heads=4, kda_dim=32,
                moe=1, n_experts=8, moe_topk=2, d_latent=48, d_ff_expert=48, d_ff_shared=128)
     assert not cfg.get("hyper")

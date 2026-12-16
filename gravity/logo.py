@@ -1,9 +1,8 @@
-"""El logo de arranque: una luna en mitad del espacio, en bloques de color.
+"""Startup logo: a moon in space, drawn with colored blocks.
 
-Es lo que se ve al abrir `gravity`: la luna dibujada con caracteres (dos bloques
-por píxel para que quede cuadrada), a su lado los datos de verdad del modelo, y
-debajo el aviso de en qué modo arranca. Sin terminal o con `-p` no se pinta
-nada: solo el texto.
+Shown when `gravity` opens: the moon drawn with characters (two blocks per
+pixel so it looks square), the model's actual stats beside it, and the startup
+mode notice below. Without a terminal or with `-p` nothing is drawn: text only.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from pathlib import Path
 from . import __version__
 from .backend import describe_backend
 
-# . = estrella, + = estrella tenue, # = luna, % = sombra de la luna
+# . = star, + = faint star, # = moon, % = moon shadow
 SPRITE = [
     ".  +        ",
     "   ###%   . ",
@@ -29,10 +28,10 @@ SPRITE = [
 ]
 
 PALETA = {
-    "#": "223",   # crema, la parte iluminada
-    "%": "180",   # sombra cálida
-    ".": "186",   # estrella
-    "+": "101",   # estrella lejana
+    "#": "223",   # cream, the lit side
+    "%": "180",   # warm shadow
+    ".": "186",   # star
+    "+": "101",   # distant star
 }
 PLANO = {"#": "██", "%": "▓▓", ".": "··", "+": "··"}
 
@@ -44,7 +43,7 @@ def _color(codigo: str, texto: str, activo: bool) -> str:
 
 
 def _fila(fila: str, activo: bool) -> str:
-    """Una fila del sprite: dos caracteres por píxel, con o sin color."""
+    """One sprite row: two characters per pixel, with or without color."""
     if not activo:
         return "".join(PLANO.get(ch, "  ") for ch in fila)
     trozos: list[str] = []
@@ -62,7 +61,7 @@ def _fila(fila: str, activo: bool) -> str:
 
 
 def resumen_modelo(cfg: dict, meta: dict | None = None) -> str:
-    """Una línea corta: tamaño, profundidad y bloque, sin el volcado de describe()."""
+    """One short line: size, depth and block type, without the full describe() dump."""
     meta = meta or {}
     params = meta.get("params")
     if not params:
@@ -80,7 +79,7 @@ def resumen_modelo(cfg: dict, meta: dict | None = None) -> str:
 
 
 def datos_del_modelo(weights: str, cfg: dict, meta: dict | None = None) -> list[str]:
-    """Tres líneas de verdad: quién, qué modelo y qué pesos."""
+    """Three factual lines: user, model and weights."""
     ruta = Path(weights)
     kb = ruta.stat().st_size / 1024 if ruta.exists() else 0
     meta = meta or {}
@@ -93,7 +92,7 @@ def datos_del_modelo(weights: str, cfg: dict, meta: dict | None = None) -> list[
 
 def banner(weights: str, cfg: dict, meta: dict | None = None, modo: str = "auto",
            resumen: str = "", color: bool = True) -> str:
-    """El bloque completo: luna a la izquierda, datos a la derecha, aviso abajo."""
+    """Full banner: moon on the left, stats on the right, notice below."""
     cabecera = f"Gravity CLI {__version__}"
     if color:
         cabecera = f"\x1b[1m\x1b[38;5;111m{cabecera}\x1b[0m"

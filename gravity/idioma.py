@@ -1,11 +1,11 @@
-"""El idioma de la interfaz: inglés por defecto, español si lo eliges.
+"""Interface language: English by default, Spanish if selected.
 
     from .idioma import t
     t("no hay nada que guardar", "nothing to save")
 
-Se elige en el TUI justo después del tema (o con /idioma) y queda en
-~/.gravity/ajustes.json. Solo cambia los textos de la interfaz: lo que responde
-el modelo depende de con qué idioma se entrenaron sus pesos.
+Chosen in the TUI right after the theme (or with /idioma) and stored in
+~/.gravity/ajustes.json. It only changes interface text: the language the
+model answers in depends on what its weights were trained on.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ def poner(codigo: str) -> str:
 
 
 def cargar() -> str:
-    """El idioma guardado, o inglés si no se ha elegido ninguno."""
+    """The saved language, or English if none has been chosen."""
     from .modos import leer_ajustes
 
     return poner(leer_ajustes().get("idioma", "en"))

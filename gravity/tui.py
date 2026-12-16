@@ -1,17 +1,17 @@
-"""El TUI: `gravity` a secas ocupa la terminal entera, como `claude` o `agy`.
+"""The TUI: bare `gravity` takes over the whole terminal.
 
-    gravity                 # el TUI
-    gravity --tema azul     # con otro aspecto (oscuro, claro, azul, terminal)
-    gravity -t              # la CLI de líneas de siempre
-    gravity -p              # sin pantalla (Raspberry, SSH)
+    gravity                 # the TUI
+    gravity --tema azul     # another theme (oscuro, claro, azul, terminal)
+    gravity -t              # the plain line-based CLI
+    gravity -p              # plain mode, no screen (Raspberry Pi, SSH)
 
-La primera vez pregunta el aspecto y el idioma (inglés por defecto), avisa de
-que puede equivocarse y pide confianza en la carpeta; todo queda en
-~/.gravity/ajustes.json. /tema e /idioma vuelven a abrir los selectores.
-Arriba la bienvenida con la luna, en medio la charla (RePág/AvPág), abajo la
-caja donde escribes y una línea con el modo. Todo con `curses`, de la
-biblioteca estándar. La sesión es la misma `repl.Sesion` de la CLI, con sus
-comandos y su freno: aquí solo cambia dónde se pinta.
+On first run it asks for theme and language (English by default), warns that
+it can be wrong and asks to trust the folder; everything is stored in
+~/.gravity/ajustes.json. /tema and /idioma reopen the selectors.
+Layout: welcome header with the moon at the top, the conversation in the middle
+(PgUp/PgDn), the input box and a mode line at the bottom. Built on `curses`
+from the standard library. The session is the same `repl.Sesion` as the CLI,
+with its commands and forgetting guard: only the rendering differs.
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ from .logo import BLOQUE, PALETA, SPRITE
 
 SALIR_CTRL_D = "\x04"
 
-# Colores de 256: fondo, texto, tenue, acento, lo que escribes y los bordes.
-# `luna` cambia los de PALETA cuando la crema no se vería sobre ese fondo.
+# 256-color codes: background, text, dim, accent, user input and borders.
+# `luna` overrides PALETA when the cream color would not show on that background.
 TEMAS = {
     "oscuro": {"titulo": "Oscuro", "nota": "gris casi negro", "title": "Dark",
                "note": "almost-black grey", "fondo": 234, "texto": 252,
@@ -49,7 +49,7 @@ TEMAS = {
 }
 ROLES = ("texto", "tenue", "acento", "usuario", "borde")
 
-# La mascota de la cabecera: la luna del logo, en pequeño (mismos colores).
+# Header mascot: the logo moon, scaled down (same colors).
 LUNITA = [
     " .  ##%   ",
     "   ####% +",
@@ -57,8 +57,8 @@ LUNITA = [
     " +  ##%  .",
 ]
 
-# Lo que sale al escribir «/»: los de la Sesion y los propios del TUI, en los dos
-# idiomas (la Sesion entiende los dos nombres de cada uno).
+# Shown when typing «/»: Sesion commands plus TUI-specific ones, in both
+# languages (Sesion accepts both names for each).
 COMANDOS = [
     ("/ayuda", "todos los comandos, con su uso", "/help", "every command, with its usage"),
     ("/modelo", "qué hay cargado", "/model", "what's loaded"),
@@ -80,14 +80,14 @@ MENU_MAX = 8
 
 
 def sugerencias(texto: str) -> list[tuple[str, str]]:
-    """Los comandos que empiezan por lo escrito, mientras sea «/algo» sin espacios."""
+    """Commands matching the typed prefix, as long as it is «/something» with no spaces."""
     if not texto.startswith("/") or " " in texto:
         return []
     lista = [(t(es, en), t(que_es, que_en)) for es, que_es, en, que_en in COMANDOS]
     return [c for c in lista if c[0].startswith(texto.lower())]
 
 
-# El esfuerzo de un modelo tan pequeño es cuánto se deja hablar: bytes por respuesta.
+# For a model this small, effort means how long it may talk: bytes per reply.
 ESFUERZOS = {"bajo": 80, "medio": 200, "alto": 400}
 NIVELES_EN = {"bajo": "low", "medio": "medium", "alto": "high"}
 
@@ -97,14 +97,14 @@ def nivel(clave: str) -> str:
 
 
 def aplicar_tema(pantalla, nombre: str) -> dict:
-    """Prepara los pares de color del tema y pinta el fondo. Devuelve un atributo por rol."""
+    """Set up the theme color pairs and paint the background. Returns one attribute per role."""
     import curses
 
     if not curses.has_colors():
         return defaultdict(int)
     tema = TEMAS.get(nombre, TEMAS["oscuro"])
 
-    def c(n: int) -> int:  # en terminales de 8 colores lo que no cabe es el color de siempre
+    def c(n: int) -> int:  # on 8-color terminals, out-of-range colors fall back to the default
         return n if n < curses.COLORS else -1
 
     fondo = c(tema["fondo"])
@@ -124,7 +124,7 @@ def fila_luna(fila: str, estilos: dict) -> list:
 
 
 def estilo(linea: str) -> str:
-    """Qué rol tiene una línea de la charla: lo tuyo, los avisos o el resto."""
+    """Role of a conversation line: user input, notices or other."""
     if linea.startswith("❯ "):
         return "usuario"
     if linea.startswith(("· ", "  [")):
@@ -133,7 +133,7 @@ def estilo(linea: str) -> str:
 
 
 class Charla:
-    """Hace de `out` de la Sesion: guarda lo que escribe y avisa para repintar."""
+    """Acts as the Sesion `out`: stores what it writes and signals a repaint."""
 
     def __init__(self):
         self.lineas = [""]
@@ -154,7 +154,7 @@ class Charla:
 
 
 def envolver(lineas: list[str], ancho: int) -> list[tuple[str, str]]:
-    """Parte cada línea al ancho de la terminal; cada trozo lleva el rol de su línea."""
+    """Wrap each line to the terminal width; each piece keeps its line's role."""
     ancho = max(1, ancho)
     filas = []
     for linea in lineas:
@@ -167,7 +167,7 @@ def envolver(lineas: list[str], ancho: int) -> list[tuple[str, str]]:
 
 
 class Editor:
-    """La línea donde se escribe: cursor, borrar e historial con ↑/↓."""
+    """The input line: cursor, deletion and history with ↑/↓."""
 
     def __init__(self):
         self.texto = ""
@@ -176,7 +176,7 @@ class Editor:
         self._i = 0
 
     def tecla(self, k) -> str | None:
-        """Devuelve la línea al pulsar Enter; None mientras se escribe."""
+        """Return the line when Enter is pressed; None while typing."""
         import curses
 
         if k in ("\n", "\r", curses.KEY_ENTER):
@@ -220,7 +220,7 @@ def _segmentos(pantalla, y: int, x: int, segmentos, ancho: int) -> None:
             return
         try:
             pantalla.addnstr(y, x, texto, ancho - x, atributo)
-        except curses.error:  # la última celda de la pantalla siempre se queja
+        except curses.error:  # the last screen cell always raises
             pass
         x += len(texto)
 
@@ -233,15 +233,15 @@ class Tui:
         self.tema = tema
         self.e = aplicar_tema(pantalla, tema)
         self.editor = Editor()
-        self.subido = 0          # filas por encima del final que se están viendo
+        self.subido = 0          # rows scrolled up from the bottom
         self.estado = ""
         self.esfuerzo = "medio"
-        self.elegido = 0         # el comando marcado en el menú de «/»
-        self.preguntas: queue.Queue = queue.Queue()   # confirmaciones desde el hilo del piloto
+        self.elegido = 0         # highlighted command in the «/» menu
+        self.preguntas: queue.Queue = queue.Queue()   # confirmations from the autopilot thread
         charla.pintar = self.pintar
 
     # ------------------------------------------------------------------ #
-    # pantallas de la primera vez
+    # first-run screens
     # ------------------------------------------------------------------ #
     def _fija(self, filas) -> None:
         self.p.erase()
@@ -265,7 +265,7 @@ class Tui:
                 (f" v{__version__}", self.e["tenue"])]
 
     def elegir_tema(self) -> str:
-        """El selector: el tema se aplica a toda la pantalla según te mueves."""
+        """Theme selector: the theme is applied to the whole screen as the cursor moves."""
         import curses
 
         nombres = list(TEMAS)
@@ -312,7 +312,7 @@ class Tui:
             self._cursor(True)
 
     def elegir_idioma(self) -> str:
-        """English o español, para la interfaz. Se aplica en cuanto te mueves."""
+        """English or Spanish for the interface. Applied as soon as the cursor moves."""
         import curses
 
         from . import idioma
@@ -349,7 +349,7 @@ class Tui:
             self._cursor(True)
 
     def avisos(self) -> None:
-        """Lo que hay que saber antes de empezar; se enseña una sola vez."""
+        """What to know before starting; shown only once."""
         import curses
 
         e, negrita = self.e, curses.A_BOLD
@@ -388,7 +388,7 @@ class Tui:
 
 
     def confiar(self, carpeta: str, es_casa: bool) -> bool:
-        """¿Confías en esta carpeta? Gravity lee lo que nombras y ejecuta tus `!`."""
+        """Trust this folder? Gravity reads the paths the user names and runs `!` commands."""
         import curses
 
         e, negrita = self.e, curses.A_BOLD
@@ -442,10 +442,10 @@ class Tui:
             self._cursor(True)
 
     # ------------------------------------------------------------------ #
-    # la sesión
+    # the session
     # ------------------------------------------------------------------ #
     def bienvenida(self, ancho: int) -> list:
-        """La cabecera: la lunita, quién es, con qué esfuerzo y dónde; y el aviso del modo."""
+        """Header: the small moon, identity, effort and location; plus the mode notice."""
         import curses
         import os
 
@@ -488,7 +488,7 @@ class Tui:
         negrita = curses.A_BOLD
 
         menu = sugerencias(self.editor.texto)[:MENU_MAX]
-        y0 = alto - 4 - (len(menu) or 1)     # la fila del esfuerzo; encima, la charla
+        y0 = alto - 4 - (len(menu) or 1)     # the effort row; the conversation sits above it
         hueco = y0
         filas = self.bienvenida(w) + [
             [("  " + trozo, e[rol] | (negrita if rol == "usuario" else 0))]
@@ -498,7 +498,7 @@ class Tui:
         for y, fila in enumerate(filas[max(0, fin - hueco):fin]):
             _segmentos(self.p, y, 0, fila, w)
 
-        # encima de la caja: lo que está haciendo a la izquierda, el esfuerzo a la derecha
+        # above the box: current activity on the left, effort on the right
         if self.estado:
             _segmentos(self.p, y0, 2, [("✻ ", e["acento"]), (self.estado, e["acento"])], w)
         elif self.subido:
@@ -507,7 +507,7 @@ class Tui:
         _segmentos(self.p, y0, w - len(esfuerzo) - 1,
                    [("●", e["acento"]), (esfuerzo, e["tenue"])], w)
 
-        # donde se escribe, entre dos líneas
+        # input area, between two rules
         visible = w - 4
         desde = max(0, self.editor.cursor - visible)
         texto = self.editor.texto[desde:desde + visible]
@@ -521,7 +521,7 @@ class Tui:
                                             e["tenue"])], w)
         _segmentos(self.p, y0 + 3, 0, [("─" * w, e["borde"])], w)
 
-        # debajo: el menú de «/» si se está escribiendo un comando; si no, el modo
+        # below: the «/» menu while typing a command; otherwise the mode
         if menu:
             self.elegido = min(self.elegido, len(menu) - 1)
             for i, (orden, que) in enumerate(menu):
@@ -544,7 +544,7 @@ class Tui:
         self.p.refresh()
 
     def confirmar(self, texto: str) -> bool:
-        """`[s/N]` encima de la caja. Desde el hilo del piloto, la contesta el bucle."""
+        """`[s/N]` prompt above the box. Asked from the autopilot thread, answered by the main loop."""
         if threading.current_thread() is not threading.main_thread():
             hueco: list[bool] = []
             listo = threading.Event()
@@ -572,7 +572,7 @@ class Tui:
             listo.set()
 
     def cambiar_esfuerzo(self, elegido: str = "") -> None:
-        """Sin nivel, el siguiente; con nivel, ese. Se queda guardado."""
+        """With no level, cycle to the next; with a level, set it. Persisted."""
         niveles = list(ESFUERZOS)
         elegido = {v: k for k, v in NIVELES_EN.items()}.get(elegido, elegido)
         if not elegido:
@@ -585,7 +585,7 @@ class Tui:
         _guardar("esfuerzo", elegido)
 
     def siguiente_modo(self) -> None:
-        """Shift+Tab: pasa al modo siguiente sin llenar la charla."""
+        """Shift+Tab: switch to the next mode without cluttering the conversation."""
         import io
 
         from .modos import MODOS
@@ -610,12 +610,12 @@ class Tui:
             self.pintar()
             try:
                 k = self.p.get_wch()
-            except curses.error:          # pasó el timeout: lo que llegue del piloto
+            except curses.error:          # timeout elapsed: handle whatever the autopilot sent
                 self.sesion._volcar_avisos()
                 self._atender_preguntas()
                 continue
             except KeyboardInterrupt:
-                # Dos Ctrl+C seguidos salen; el primero solo vacía la línea.
+                # Two Ctrl+C in a row exit; the first only clears the line.
                 if corte:
                     return 0
                 corte = True
@@ -643,11 +643,11 @@ class Tui:
                     self.elegido = (min(self.elegido, len(menu) - 1) + paso) % len(menu)
                     continue
                 orden = menu[min(self.elegido, len(menu) - 1)][0]
-                if k == "\t":                       # Tab completa y deja escribir el resto
+                if k == "\t":                       # Tab completes and lets the user keep typing
                     self.editor.texto = orden + " "
                     self.editor.cursor = len(self.editor.texto)
                     continue
-                if k in ("\n", "\r", curses.KEY_ENTER):  # Enter lanza el marcado
+                if k in ("\n", "\r", curses.KEY_ENTER):  # Enter runs the highlighted one
                     self.editor.texto = orden
             antes = self.editor.texto
             linea = self.editor.tecla(k)
@@ -702,7 +702,7 @@ def _guardar(clave: str, valor) -> None:
 def run(argv=None) -> int:
     try:
         import curses
-    except ImportError:  # Windows sin windows-curses: la CLI de líneas
+    except ImportError:  # Windows without windows-curses: fall back to the line CLI
         from .repl import main as cli
 
         return cli(argv)
@@ -715,10 +715,10 @@ def run(argv=None) -> int:
 
     idioma.cargar()
 
-    ap = argparse.ArgumentParser(prog="gravity", description="Gravity en la terminal")
+    ap = argparse.ArgumentParser(prog="gravity", description="Gravity in the terminal")
     ap.add_argument("--weights", default=None)
     ap.add_argument("--modo", default=None,
-                    help="auto (por defecto), preguntar, plan, lectura o bypass")
+                    help="auto (default), preguntar, plan, lectura or bypass")
     ap.add_argument("--tema", choices=list(TEMAS), default=None)
     ap.add_argument("--esfuerzo", choices=list(ESFUERZOS), default=None)
     args = ap.parse_args(argv)
@@ -736,7 +736,7 @@ def run(argv=None) -> int:
                     preguntable=True, max_tokens=ESFUERZOS[esfuerzo])
     carpeta = os.getcwd()
     es_casa = os.path.realpath(carpeta) == os.path.realpath(os.path.expanduser("~"))
-    os.environ.setdefault("ESCDELAY", "25")  # que Esc responda al momento
+    os.environ.setdefault("ESCDELAY", "25")  # make Esc respond immediately
 
     def dentro(pantalla) -> int:
         try:
@@ -766,13 +766,13 @@ def run(argv=None) -> int:
 
     import locale
 
-    locale.setlocale(locale.LC_ALL, "")  # sin esto ncurses pinta "?" en vez de █ y ❯
+    locale.setlocale(locale.LC_ALL, "")  # without this ncurses draws "?" instead of █ and ❯
     try:
         return curses.wrapper(dentro)
-    except KeyboardInterrupt:  # Ctrl+C en las pantallas de la primera vez
+    except KeyboardInterrupt:  # Ctrl+C on the first-run screens
         return 0
     finally:
-        sesion.out = sesion.err = sys.stdout   # lo que diga al cerrar, ya fuera de curses
+        sesion.out = sesion.err = sys.stdout   # output on close goes to stdout, outside curses
         sesion.cerrar()
 
 

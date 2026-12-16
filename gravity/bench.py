@@ -35,7 +35,7 @@ def bench(weights, tokens=48, prompt="Hola"):
     t0 = time.perf_counter()
     produced = sum(1 for _ in M.sample_stream(params, cfg, ids, tokens, 0.8, 40, seed=0))
     elapsed = time.perf_counter() - t0
-    # contar con las formas de lo cargado: M.n_params crea un modelo float entero y ensucia la RAM medida
+    # count from the loaded shapes: M.n_params builds a full float model and would pollute the measured RAM
     n = int(sum(int(np.prod(v.shape)) for v in params.values()))
     return {
         "weights": str(weights),

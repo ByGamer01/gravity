@@ -1,4 +1,4 @@
-"""Gravity por Telegram, contra una API falsa: quién recibe qué."""
+"""Gravity over Telegram, against a fake API: who receives what."""
 
 import io
 import time
@@ -42,33 +42,33 @@ def interfaz(tmp_path):
     i.cerrar()
 
 
-def test_a_un_desconocido_solo_le_dice_su_chat_id(interfaz):
+def test_unknown_user_only_gets_their_chat_id(interfaz):
     api = ApiFalsa([msg(1, EXTRANO, "hola")])
     bot = telegram.Bot(api, interfaz, {YO})
     bot.una_vuelta(0)
     assert len(api.enviados) == 1
     chat, texto = api.enviados[0]
     assert chat == EXTRANO and "999" in texto and "No te conozco" in texto
-    assert len(interfaz.sesion.auto.material) == 0  # no aprende de quien no conoce
+    assert len(interfaz.sesion.auto.material) == 0  # does not learn from unknown users
 
 
-def test_sin_chats_autorizados_no_conversa_con_nadie(interfaz):
+def test_without_authorized_chats_talks_to_nobody(interfaz):
     api = ApiFalsa([msg(1, YO, "hola")])
     telegram.Bot(api, interfaz, set()).una_vuelta(0)
     assert "No te conozco" in api.enviados[0][1]
 
 
-def test_contesta_al_autorizado_y_avanza_el_offset(interfaz):
+def test_answers_authorized_user_and_advances_offset(interfaz):
     api = ApiFalsa([msg(5, YO, "/start"), msg(6, YO, "qué tengo pendiente")])
     bot = telegram.Bot(api, interfaz, {YO})
     assert bot.una_vuelta(0) == 2
     assert api.enviados[0] == (YO, telegram.AYUDA)
     assert api.enviados[1] == (YO, "no tienes nada pendiente")
     bot.una_vuelta(0)
-    assert api.offsets == [0, 7]  # no vuelve a pedir lo ya atendido
+    assert api.offsets == [0, 7]  # does not re-fetch already handled updates
 
 
-def test_el_recordatorio_vencido_llega_por_telegram(interfaz):
+def test_due_reminder_arrives_over_telegram(interfaz):
     api = ApiFalsa([msg(1, YO, "temporizador de 1 segundo")])
     bot = telegram.Bot(api, interfaz, {YO})
     bot.una_vuelta(0)
@@ -81,7 +81,7 @@ def test_el_recordatorio_vencido_llega_por_telegram(interfaz):
     assert api.enviados[1] == (YO, "⏰ temporizador de 1 segundo")
 
 
-def test_sin_token_no_arranca(monkeypatch, capsys):
+def test_does_not_start_without_token(monkeypatch, capsys):
     monkeypatch.delenv("GRAVITY_TELEGRAM_TOKEN", raising=False)
     assert telegram.main([]) == 2
     assert "GRAVITY_TELEGRAM_TOKEN" in capsys.readouterr().err

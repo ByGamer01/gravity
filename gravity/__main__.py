@@ -62,19 +62,19 @@ def main(argv=None):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0
-    # `-p` es explícito: abre la sesión sin pantalla aunque no haya terminal
-    # delante (Raspberry por SSH o un servicio que le pasa líneas por stdin).
+    # `-p` is explicit: opens the plain session even with no terminal attached
+    # (a Raspberry Pi over SSH, or a service feeding lines through stdin).
     if argv and argv[0] in ("-p", "--plano"):
         from .repl import main as run
 
         return run(argv) or 0
-    # `-t` / `--texto`: la sesión de terminal aunque haya pantalla.
+    # `-t` / `--texto`: the line-based terminal session even when a TTY is available.
     if argv and argv[0] in ("-t", "--texto"):
         from .repl import main as run
 
         return run(argv[1:]) or 0
-    # `gravity` a secas abre el TUI (como `claude` abre el suyo). Con opciones
-    # sueltas (`gravity --tema azul`) también, si hay terminal delante.
+    # Bare `gravity` opens the TUI. So do bare options (`gravity --tema azul`)
+    # when a terminal is attached.
     if (not argv or argv[0] in ("--tema", "--modo", "--esfuerzo")) and sys.stdin.isatty() and sys.stdout.isatty():
         from .tui import main as run
 
@@ -98,7 +98,7 @@ def main(argv=None):
 
         return run(rest)
     if cmd == "ui":
-        if {"--web", "--movil", "--voz"} & set(rest):  # opciones de la ventana web
+        if {"--web", "--movil", "--voz"} & set(rest):  # web window options
             from .ui import main as run
 
             return run([a for a in rest if a != "--web"]) or 0

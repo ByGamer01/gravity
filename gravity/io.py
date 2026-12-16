@@ -85,16 +85,16 @@ def save(path, params: dict, cfg: dict, meta: dict | None = None, quantize_weigh
         payload = {k: to_numpy(v).astype(np.float32) for k, v in params.items()}
     info = {"cfg": cfg, "params": int(sum(v.size for v in params.values())), **(meta or {})}
     payload[META_KEY] = np.array(json.dumps(info, ensure_ascii=False))
-    # Escritura atómica: el bucle automático guarda mientras otra sesión puede
-    # estar abriendo el checkpoint, y un .npz a medias se lee como corrupto.
+    # Atomic write: the automatic loop saves while another session may be
+    # opening the checkpoint, and a half-written .npz reads as corrupt.
     temporal = path.with_name(path.name + ".tmp.npz")
     np.savez_compressed(temporal, **payload)
     os.replace(temporal, path)
     return path
 
 
-# Para saber qué claves debe tener un checkpoint basta un modelo diminuto con la
-# misma estructura: los nombres dependen de capas y expertos, no de los anchos.
+# A tiny model with the same structure is enough to know which keys a checkpoint
+# must have: names depend on layers and experts, not on widths.
 DIMINUTO = {"vocab": 4, "ctx": 2, "d_model": 4, "d_ff": 4, "d_latent": 4, "d_ff_expert": 4,
             "d_ff_shared": 4, "kda_dim": 4}
 
@@ -102,12 +102,12 @@ DIMINUTO = {"vocab": 4, "ctx": 2, "d_model": 4, "d_ff": 4, "d_latent": 4, "d_ff_
 def load(path, quantized: bool | None = None, cuant: str | None = None):
     """Returns (params, cfg, meta).
 
-    Con `cuant` ("q8" o "q4") cada matriz se pasa a int8/int4 según se lee, sin
-    que el modelo entero llegue a estar en float32 (ver gravity/cuant.py).
+    With `cuant` ("q8" or "q4") each matrix is converted to int8/int4 as it is
+    read, so the full model is never held in float32 (see gravity/cuant.py).
     """
     with np.load(Path(path), allow_pickle=False) as z:
         meta = json.loads(str(z[META_KEY]) if META_KEY in z.files else "{}") or {}
-        if cuant:  # de una en una desde el fichero: nunca está todo en RAM a la vez
+        if cuant:  # one at a time from the file: never all in RAM at once
             from .cuant import cargar
             params = cargar(z, cuant)
         else:

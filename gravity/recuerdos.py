@@ -1,8 +1,8 @@
-"""Lo que Gravity sabe de ti, y lo que ya le corregiste: memoria al instante.
+"""What Gravity knows about the user, and what the user has corrected: instant memory.
 
-Aprender en los pesos (`aprender`, el autopiloto) es lento y a veces el examen
-lo rechaza; un asistente personal tiene que acordarse ya. Esto es la otra mitad:
-reglas fijas, como la agenda, que se miran antes de llamar al modelo.
+Learning into the weights (`aprender`, the autopilot) is slow and the exam
+sometimes rejects it; a personal assistant has to remember right away. This is
+the other half: fixed rules, like the agenda, checked before calling the model.
 
     me llamo David                 ->  ¿cómo me llamo?
     mi color favorito es el azul   ->  ¿cuál es mi color favorito?
@@ -10,13 +10,13 @@ reglas fijas, como la agenda, que se miran antes de llamar al modelo.
     (le corriges: «no, es …»)      ->  la misma pregunta otra vez da lo corregido
     olvida lo que sabes de mí
 
-Cuando no sabe algo dice «no lo sé»; lo siguiente que escribas es la respuesta,
-y se la guarda.
+When it does not know something it says «no lo sé»; the user's next message is
+taken as the answer and stored.
 
-Se guarda en `~/.gravity/recuerdos.json` (`$GRAVITY_HOME` para moverlo), en tu
-máquina y en ningún otro sitio, y se escribe a la vez en `MEMORY.md`, al lado,
-para que puedas leer de un vistazo lo que sabe de ti. Lo corregido entra además en el material del
-autopiloto, así que con el tiempo pasa también a los pesos.
+Stored in `~/.gravity/recuerdos.json` (`$GRAVITY_HOME` to relocate it), on the
+local machine only, and mirrored to `MEMORY.md` next to it so the user can see
+at a glance what it knows. Corrections are also added to the autopilot's
+training material, so over time they reach the weights too.
 """
 
 from __future__ import annotations
@@ -43,12 +43,12 @@ QUE_SABES = re.compile(r"^[¿\s]*(?:qu[eé] sabes de m[ií]|qu[eé] recuerdas|"
                        r"what do you know about me|what do you remember)" + _FIN, re.I)
 OLVIDA = re.compile(r"^(?:olvida|borra)\s+(?:todo\s+)?(?:lo que sabes de m[ií]|tus recuerdos|"
                     r"lo que recuerdas)" + _FIN, re.I)
-# «soy» suelto es demasiado amplio («soy de Madrid», «soy programador»): solo un nombre propio.
+# bare «soy» is too broad («soy de Madrid», «soy programador»): only a proper name counts.
 NOMBRE = re.compile(r"^[A-ZÁÉÍÓÚÑ][\wáéíóúñü-]*(?:\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñü-]*){0,2}$")
 
 
 def clave(texto: str) -> str:
-    """Pregunta normalizada: sin tildes, mayúsculas ni signos."""
+    """Normalized question: no accents, case or punctuation."""
     t = unicodedata.normalize("NFD", texto.lower())
     t = "".join(c for c in t if unicodedata.category(c) != "Mn")
     return " ".join(re.sub(r"[^\w\s]", " ", t).split())
@@ -88,7 +88,7 @@ class Recuerdos:
             return self._leer()
 
     def corregir(self, pregunta: str, correcta: str) -> None:
-        """La próxima vez que se pregunte lo mismo, la respuesta es la tuya."""
+        """Next time the same question is asked, the given answer is returned."""
         if clave(pregunta) and correcta.strip():
             def poner(d):
                 d["respuestas"][clave(pregunta)] = correcta.strip()
@@ -96,7 +96,7 @@ class Recuerdos:
             self._cambiar(poner)
 
     def atender(self, texto: str) -> str | None:
-        """Respuesta si la frase es para la memoria; None si va al modelo."""
+        """Reply if the sentence is for the memory; None if it goes to the model."""
         texto = (texto or "").strip()
         if not texto:
             return None
@@ -138,7 +138,7 @@ class Recuerdos:
 
 
 def memoria_md(datos: dict) -> str:
-    """Lo mismo que recuerdos.json, para leerlo una persona."""
+    """Same content as recuerdos.json, in human-readable form."""
     partes = ["# MEMORY.md — lo que Gravity sabe de ti", "",
               "Lo escribe Gravity cada vez que aprende algo; la copia buena es recuerdos.json.", ""]
     if datos["hechos"]:

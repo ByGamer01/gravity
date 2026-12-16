@@ -1,20 +1,20 @@
-# Configuración de ejemplo
+# Example configuration
 
-Estos ficheros son plantillas: **cópialos a `~/.gravity/` y cambia lo que va entre `< >`**. Las copias rellenas son tuyas y no se suben a ningún sitio; el repo solo lleva las plantillas, y el `.gitignore` evita subir `gravity.env`, `mcp.json` o `atajos.json` rellenos por error.
+These files are templates: **copy them to `~/.gravity/` and replace whatever is between `< >`**. The filled-in copies are yours and are not uploaded anywhere; the repo only ships the templates, and `.gitignore` prevents committing a filled-in `gravity.env`, `mcp.json` or `atajos.json` by mistake.
 
 ```bash
 mkdir -p ~/.gravity
 cp ejemplos/mcp.json ejemplos/atajos.json ejemplos/gravity.env ~/.gravity/
 ```
 
-| Marcador | Qué es | De dónde sale |
+| Placeholder | What it is | Where to find it |
 |---|---|---|
-| `<TU_USUARIO>` | tu usuario en el ordenador al que se conecta Gravity | `whoami` en ese ordenador |
-| `<TU_ORDENADOR>` | el nombre o la IP de ese ordenador en tu red | `hostname` en él (en un Mac, Ajustes → General → Compartir) |
-| `<CARPETA_QUE_COMPARTES>` | la carpeta del ordenador que Gravity puede leer | la que tú quieras; mejor una concreta que tu carpeta personal entera |
-| `<TOKEN_DE_BOTFATHER>` | el token de tu bot de Telegram | escribe a @BotFather en Telegram, `/newbot` |
-| `<TU_NUMERO_DE_CHAT>` | tu número de chat en Telegram | arranca `gravity telegram` sin `--chats`, escríbele al bot y te lo dice |
+| `<TU_USUARIO>` | your user name on the computer Gravity connects to | `whoami` on that computer |
+| `<TU_ORDENADOR>` | the name or IP of that computer on your network | `hostname` on it (on a Mac, Settings → General → Sharing) |
+| `<CARPETA_QUE_COMPARTES>` | the folder on that computer that Gravity can read | any folder you choose; a specific one is better than your whole home folder |
+| `<TOKEN_DE_BOTFATHER>` | your Telegram bot token | message @BotFather on Telegram, `/newbot` |
+| `<TU_NUMERO_DE_CHAT>` | your Telegram chat ID | start `gravity telegram` without `--chats`, message the bot and it tells you |
 
-Para `mcp.json` por SSH, la Raspberry tiene que poder entrar al ordenador **sin contraseña, con tu clave SSH** (`ssh-copy-id <TU_USUARIO>@<TU_ORDENADOR>` una vez). La clave se queda en `~/.ssh` de la Raspberry: nunca en el repo ni en estos ficheros.
+For `mcp.json` over SSH, the Raspberry Pi must be able to log in to the computer **without a password, using your SSH key** (`ssh-copy-id <TU_USUARIO>@<TU_ORDENADOR>` once). The key stays in the Raspberry Pi's `~/.ssh`: never in the repo or in these files.
 
-La dirección para el móvil (`http://<IP_DE_TU_RASPBERRY>:8765/?k=<CLAVE>`) no hay que escribirla en ningún sitio: `gravity ui --movil` la imprime al arrancar, con la IP de tu red y una clave nueva cada vez (o la tuya con `--clave`).
+The address for your phone (`http://<IP_DE_TU_RASPBERRY>:8765/?k=<CLAVE>`) does not need to be written anywhere: `gravity ui --movil` prints it at startup, with your network IP and a new key each time (or your own with `--clave`).

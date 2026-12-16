@@ -1,5 +1,5 @@
-"""El entrenador de PyTorch calcula lo mismo que el de NumPy (que está verificado
-con diferencias finitas): misma pérdida, mismos gradientes, mismo equilibrado."""
+"""The PyTorch trainer computes the same as the NumPy one (which is verified
+with finite differences): same loss, same gradients, same load balancing."""
 
 import numpy as np
 import pytest
@@ -20,9 +20,9 @@ def _datos(seed=0):
 
 
 @pytest.mark.parametrize("chunk,olvido", [(16, 0.0), (4, 0.0), (3, 0.0), (4, -15.0), (32, 0.0), (32, -15.0)])
-def test_misma_perdida_y_gradientes(chunk, olvido):
-    """Bloques: uno con relleno, varios justos, varios con relleno; y α ≈ e⁻¹⁵,
-    que el modelo entrenado usa de verdad en parte de sus canales."""
+def test_same_loss_and_gradients(chunk, olvido):
+    """Chunks: one padded, several exact, several padded; and α ≈ e⁻¹⁵,
+    which the trained model actually uses in some of its channels."""
     params = {k: v.astype(np.float64) for k, v in model.init_params(CFG, seed=1).items()}
     for i in range(CFG["n_layer"]):
         params[f"l{i}.a_b"] += olvido
@@ -32,7 +32,7 @@ def test_misma_perdida_y_gradientes(chunk, olvido):
     loss_t.backward()
 
     copia = {k: v.copy() for k, v in params.items()}
-    loss_n, grads = model.loss_and_grads(copia, CFG, x, y)  # mueve route_bias en el sitio
+    loss_n, grads = model.loss_and_grads(copia, CFG, x, y)  # updates route_bias in place
 
     assert loss_t.item() == pytest.approx(loss_n, rel=1e-10)
     for name, g in grads.items():
@@ -46,7 +46,7 @@ def test_misma_perdida_y_gradientes(chunk, olvido):
         np.testing.assert_allclose(p[k].numpy(), copia[k], err_msg=k)
 
 
-def test_unos_pasos_bajan_la_perdida_y_se_guarda_para_numpy(tmp_path):
+def test_few_steps_lower_loss_and_save_for_numpy(tmp_path):
     texto = tmp_path / "t.txt"
     texto.write_text("hola mundo, esto es Gravity. " * 400, encoding="utf-8")
     out = tmp_path / "m.npz"
@@ -64,9 +64,9 @@ def test_unos_pasos_bajan_la_perdida_y_se_guarda_para_numpy(tmp_path):
 
 
 @pytest.mark.parametrize("C,s", [(8, 4), (64, 16), (12, 4), (16, 16)])
-def test_decaimientos_por_sub_bloques_igual_que_por_pares(C, s):
-    """Partir el decaimiento en la frontera da lo mismo que calcularlo por pares,
-    también con log α de hasta −22 por paso (como en el modelo entrenado)."""
+def test_sub_chunk_decays_match_pairwise(C, s):
+    """Splitting the decay at the boundary matches the pairwise computation,
+    also with log α down to −22 per step (as in the trained model)."""
     g = torch.Generator().manual_seed(0)
     kk = torch.randn(2, 3, 2, C, 8, generator=g, dtype=torch.float64)
     q = torch.randn(2, 3, 2, C, 8, generator=g, dtype=torch.float64)
@@ -80,7 +80,7 @@ def test_decaimientos_por_sub_bloques_igual_que_por_pares(C, s):
     torch.testing.assert_close(P, P_ref, rtol=1e-10, atol=1e-12)
 
 
-def test_sin_posiciones_no_entrena_wpe(tmp_path):
+def test_nope_does_not_train_wpe(tmp_path):
     texto = tmp_path / "t.txt"
     texto.write_text("hola mundo, esto es Gravity. " * 200, encoding="utf-8")
     out = tmp_path / "m.npz"

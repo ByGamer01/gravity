@@ -1,25 +1,25 @@
-"""Gravity como servicio local, para que otras IAs lo puedan usar.
+"""Gravity as a local service, so other AIs can use it.
 
     python -m gravity serve                        # 127.0.0.1:8000
-    python -m gravity serve --aprender --vigilar ~/mis-notas   # aprende solo
+    python -m gravity serve --aprender --vigilar ~/mis-notas   # learns unattended
     python -m gravity serve --port 8080 --aprender --weights weights/gravity.npz
 
-Solo biblioteca estándar: `http.server` y `json`. Nada de Flask, nada que
-instalar, porque la gracia es que quepa en cualquier sitio.
+Standard library only: `http.server` and `json`. No Flask, nothing to install,
+so it fits anywhere.
 
-  GET  /health          qué modelo hay cargado, parámetros y RAM
+  GET  /health          loaded model, parameter count and RAM
   POST /generate        {"prompt": "...", "max_tokens": 64, "temperature": 0.8}
-  POST /generate?chat=1 lo mismo, envuelto en las marcas de conversación
-  POST /learn           {"text": "..."} lo aprende con el freno de siempre
-                        (solo si arrancas con --aprender)
+  POST /generate?chat=1 same, wrapped in the conversation markers
+  POST /learn           {"text": "..."} learns it behind the usual guard
+                        (only when started with --aprender)
 
-El `/learn` es el que hace que cada persona pueda dejar su modelo aprendiendo
-lo que le da: el texto entra como material nuevo, se mezcla con el corpus
-viejo y **solo se guarda si el examen sale mejor**. Si sale peor, te lo dice y
-los pesos no se tocan.
+`/learn` lets each user keep their model learning from whatever they feed it:
+the text enters as new material, is mixed with the old corpus and **is only
+saved if the exam improves**. If it gets worse, this is reported and the
+weights are left untouched.
 
-Seguridad: escucha en 127.0.0.1 salvo que pases `--host 0.0.0.0`, y si pones
-`--token` hace falta mandarlo en `Authorization: Bearer <token>`.
+Security: listens on 127.0.0.1 unless `--host 0.0.0.0` is passed, and with
+`--token` the token must be sent as `Authorization: Bearer <token>`.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from .io import describe, load, resolve_weights, save
 from .sample import BOT_MARK, USER_MARK
 from .tokenizer import decode, encode
 
-MAX_BODY = 1 << 20  # 1 MB: suficiente para aprender un fichero de notas
+MAX_BODY = 1 << 20  # 1 MB: enough to learn a notes file
 MAX_NEW = 512
 
 
@@ -52,13 +52,13 @@ def ram_mb() -> float:
 
 
 class Motor:
-    """El modelo cargado, con un candado: dos peticiones a la vez no se pisan."""
+    """The loaded model, behind a lock so concurrent requests do not collide."""
 
     def __init__(self, weights=None, aprender=False, out=None, log="weights/learn-log.jsonl",
                  steps=300):
         self.pesos = str(resolve_weights(weights))
         self.params, self.cfg, self.meta = load(self.pesos, cuant=tipo_pedido())
-        self.fuente = self.pesos  # de dónde leer los float para aprender
+        self.fuente = self.pesos  # where to read float weights from for learning
         self.aprender = aprender
         self.out = out or self.pesos
         self.log = Path(log)
@@ -128,11 +128,11 @@ TEXTOS = (".txt", ".md", ".dart", ".py", ".ts", ".js", ".json", ".csv")
 
 
 def revisar_carpeta(motor: Motor, carpeta: Path, vistos: set, minimo=2048) -> dict:
-    """Una pasada: aprende los ficheros nuevos de la carpeta. Devuelve el resumen.
+    """One pass: learn the new files in the folder. Returns a summary.
 
-    Se lleva la cuenta por (nombre, tamaño) para no repetir el mismo fichero
-    cada vuelta. Un fichero que crece se vuelve a leer, que es lo que quieres
-    si estás escribiendo tus apuntes mientras el servicio corre.
+    Files are tracked by (name, size) so the same file is not repeated on every
+    pass. A file that grows is read again, which is the desired behaviour when
+    notes are being written while the service runs.
     """
     resumen = {"nuevos": 0, "aceptados": 0, "bytes": 0, "detalle": []}
     if not carpeta.is_dir():
@@ -159,7 +159,7 @@ def revisar_carpeta(motor: Motor, carpeta: Path, vistos: set, minimo=2048) -> di
 
 
 def vigilar(motor: Motor, carpeta: Path, cada=30, vistos=None):
-    """Bucle del vigilante: cada `cada` segundos, una pasada por la carpeta."""
+    """Watcher loop: one pass over the folder every `cada` seconds."""
     vistos = set() if vistos is None else vistos
     while True:
         resumen = revisar_carpeta(motor, carpeta, vistos)
@@ -194,7 +194,7 @@ def _handler(motor: Motor, token: str | None):
                 raise ValueError("cuerpo demasiado grande")
             return json.loads(self.rfile.read(largo) or b"{}")
 
-        def log_message(self, formato, *args):  # silencio: no ensuciar la consola
+        def log_message(self, formato, *args):  # silent: keep the console clean
             pass
 
         def do_GET(self):
@@ -226,7 +226,7 @@ def _handler(motor: Motor, token: str | None):
                         seed=datos.get("seed"),
                         chat=bool(chat),
                     ))
-                except Exception as e:  # una petición mala no debe tumbar el servicio
+                except Exception as e:  # a bad request must not take down the service
                     return self._json(500, {"error": str(e)})
 
             if url.path == "/learn":
@@ -253,14 +253,14 @@ def main(argv=None):
     ap.add_argument("--weights", default=None)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--token", default=None, help="si lo pones, exige Authorization: Bearer")
-    ap.add_argument("--aprender", action="store_true", help="permite POST /learn")
-    ap.add_argument("--out", default=None, help="dónde guardar los pesos aprendidos")
-    ap.add_argument("--steps", type=int, default=300, help="pasos por cada /learn")
+    ap.add_argument("--token", default=None, help="if set, require Authorization: Bearer")
+    ap.add_argument("--aprender", action="store_true", help="enable POST /learn")
+    ap.add_argument("--out", default=None, help="where to save the learned weights")
+    ap.add_argument("--steps", type=int, default=300, help="steps per /learn")
     ap.add_argument("--log", default="weights/learn-log.jsonl")
     ap.add_argument("--vigilar", default=None,
-                    help="carpeta que mira cada --cada segundos para aprender lo nuevo")
-    ap.add_argument("--cada", type=int, default=30, help="segundos entre pasadas del vigilante")
+                    help="folder polled every --cada seconds to learn new files")
+    ap.add_argument("--cada", type=int, default=30, help="seconds between watcher passes")
     args = ap.parse_args(argv)
 
     motor = Motor(args.weights, aprender=args.aprender, out=args.out, log=args.log,

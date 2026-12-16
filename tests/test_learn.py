@@ -97,7 +97,7 @@ def test_impossible_tolerance_rejects(tmp_path):
 
 
 def test_corrections_are_new_material(tmp_path):
-    """Lo que el usuario corrigió entra en learn como material nuevo."""
+    """User corrections enter learn as new material."""
     corpus = make_corpus(tmp_path)
     base = make_model(tmp_path)
     corr = tmp_path / "correcciones.txt"
@@ -121,7 +121,7 @@ def test_corrections_are_new_material(tmp_path):
     assert with_corr == plain + 2 + corr.stat().st_size
 
 
-def test_solo_la_ultima_capa_deja_quieto_el_resto():
+def test_last_layer_only_leaves_the_rest_untouched():
     from gravity import model as M
     from gravity.learn import learn, ultima_capa
 

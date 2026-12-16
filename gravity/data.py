@@ -38,8 +38,8 @@ class Corpus:
     """Train/validation split over a byte buffer (validation = the tail)."""
 
     def __init__(self, raw: bytes, val_bytes: int = 65536):
-        # uint8, no int64: 1 byte por letra en vez de 8 (500 MB de texto son 500 MB,
-        # no 4 GB); solo el lote que entra al modelo se convierte.
+        # uint8, not int64: 1 byte per character instead of 8 (500 MB of text stays
+        # 500 MB, not 4 GB); only the batch fed to the model is converted.
         data = np.frombuffer(raw, dtype=np.uint8)
         if len(data) < val_bytes * 2:
             val_bytes = max(len(data) // 10, 1)

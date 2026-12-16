@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Los pasos de Colab, cada uno en una sola línea de celda:
+# The Colab steps, each in a single cell line:
 #
-#   !bash scripts/colab.sh perfil            # tok/s de varios tamaños en esta GPU
-#   !bash scripts/colab.sh datos             # dataset grande (es + en + código)
+#   !bash scripts/colab.sh perfil            # tok/s for several sizes on this GPU
+#   !bash scripts/colab.sh datos             # large dataset (es + en + code)
 #   !D=384 L=6 E=16 bash scripts/colab.sh entrenar
-#   !bash scripts/colab.sh traducir          # razonamiento en español con Qwen2.5-7B (vLLM)
+#   !bash scripts/colab.sh traducir          # Spanish reasoning data with Qwen2.5-7B (vLLM)
 #   !MODULO=gravity.torch_train EXTRA=--bf16 D=768 L=12 bash scripts/colab.sh entrenar
 #
-# DATOS_ARGS se pasa tal cual a dataset_grande.py (p. ej. "--razonamiento-mb 300 --mates-mb 200").
+# DATOS_ARGS is passed through to dataset_grande.py (e.g. "--razonamiento-mb 300 --mates-mb 200").
 #
-# Si Google Drive está montado en /content/drive, el dataset y los pesos se
-# guardan allí y sobreviven a una desconexión; si no, se quedan en /content.
+# If Google Drive is mounted at /content/drive, the dataset and weights are
+# stored there and survive a disconnect; otherwise they stay in /content.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export GRAVITY_BACKEND=${GRAVITY_BACKEND:-cupy}
@@ -39,7 +39,7 @@ case "${1:-}" in
     [ "$GUARDA" = /content ] || cp data/grande/traducido-es.txt "$GUARDA/grande/" ;;
   entrenar)
     D=${D:-384}; L=${L:-6}; E=${E:-16}
-    # data/mixto va el último: su cola es el examen del modelo publicado (val 1,832).
+    # data/mixto goes last: its tail is the published model's exam (val 1.832).
     python -m "${MODULO:-gravity.train}" --data data/grande data/mixto ${EXTRA:-} \
       --d-model "$D" --n-layer "$L" --kda-heads $((D / 32)) --kda-dim 32 \
       --moe-experts "$E" --moe-topk 2 --d-latent $((D / 4)) --d-ff-expert $((D / 2)) \

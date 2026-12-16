@@ -96,8 +96,8 @@ def train(args):
         params, cfg, _ = load(args.resume)
         print(f"resumed {args.resume}: {M.n_params(cfg):,} params")
         if args.moe_balance and cfg.get("moe") and not cfg.get("moe_balance"):
-            # Un checkpoint de antes del equilibrado: el sesgo nace a cero, así que
-            # al principio enruta exactamente igual, y a partir de ahí reparte.
+            # A checkpoint from before balancing: the bias starts at zero, so it
+            # initially routes exactly the same, and spreads the load from there.
             cfg["moe_balance"] = args.moe_balance
             for i in range(cfg["n_layer"]):
                 params.setdefault(f"l{i}.route_bias", xp.zeros(cfg["n_experts"], dtype=xp.float32))
@@ -218,19 +218,19 @@ def parser(prog="gravity.train", doc=__doc__):
     moe.add_argument("--d-ff-expert", dest="d_ff_expert", type=int, default=96)
     moe.add_argument("--d-ff-shared", dest="d_ff_shared", type=int, default=256)
     moe.add_argument("--moe-balance", dest="moe_balance", type=float, default=None,
-                     help="γ del equilibrado sin pérdida auxiliar de DeepSeek V3 (0 = apagado). "
-                          "Desde cero vale 0.01 si no lo das; con --resume solo se añade si lo "
-                          "pides, porque a un modelo ya entrenado le cuesta calidad (ver README)")
+                     help="γ for DeepSeek V3 auxiliary-loss-free balancing (0 = off). "
+                          "From scratch it defaults to 0.01; with --resume it is only added if "
+                          "requested, because it costs quality on an already trained model (see README)")
     ap.add_argument("--arch", choices=["k3", "gpt"], default="k3",
-                    help="k3 (por defecto) = el bloque de Gravity: KDA + latent MoE + SiTU-GLU; "
-                         "gpt = el bloque denso antiguo, se queda por compatibilidad")
-    kda = ap.add_argument_group("KDA attention (heads/dim se calculan de d_model si no los das)")
+                    help="k3 (default) = the Gravity block: KDA + latent MoE + SiTU-GLU; "
+                         "gpt = the old dense block, kept for compatibility")
+    kda = ap.add_argument_group("KDA attention (heads/dim are derived from d_model if not given)")
     kda.add_argument("--kda-heads", dest="kda_heads", type=int, default=0)
     kda.add_argument("--kda-dim", dest="kda_dim", type=int, default=0)
     ap.add_argument("--hyper", type=int, default=0,
-                    help="corrientes residuales de mHC (DeepSeek V4): 0 = una, 4 = las de V4")
+                    help="mHC residual streams (DeepSeek V4): 0 = one, 4 = as in V4")
     ap.add_argument("--nope", action="store_true",
-                    help="sin posiciones aprendidas: el orden lo da KDA y el contexto no pesa")
+                    help="no learned positions: KDA provides order and context costs no parameters")
     return ap
 
 

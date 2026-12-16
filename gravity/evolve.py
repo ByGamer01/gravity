@@ -104,10 +104,11 @@ def fidelity(params, cfg, pairs, prefix=20):
 def retention(params, cfg, pairs):
     """Mean log-prob (nats/byte) of the known answers: the smooth forgetting check.
 
-    El examen exacto de arriba compara 20 caracteres del argmax: con 17 pares,
-    un par que cambia una letra son 6 puntos y una ronda inofensiva se rechaza.
-    Esto mide lo mismo sin depender de una letra (medido: 20 pasos a 5e-5 dejan
-    la retención igual mientras el exacto salta de 76 % a 53 %).
+    The exact exam above compares 20 argmax characters: with 17 pairs, one pair
+    changing a single letter is 6 points and a harmless round gets rejected.
+    This measures the same thing without hinging on one letter (measured: 20
+    steps at 5e-5 leave retention unchanged while the exact score drops from
+    76 % to 53 %).
     """
     if not pairs:
         return float("nan")
@@ -183,9 +184,9 @@ def synthetic_corpus(pairs) -> bytes:
 # one round
 # --------------------------------------------------------------------------- #
 def one_round(params, cfg, prompts, replay, keep_from, steps, lr, batch, k, seed, verbose=True):
-    # Copia defensiva: AdamW actualiza en el sitio, así que sin esto una ronda
-    # rechazada seguía contaminando la siguiente («weights of this round are
-    # discarded» era mentira). Mismo invariante que `learn.aprender`.
+    # Defensive copy: AdamW updates in place, so without this a rejected round
+    # would leak into the next one (and "weights of this round are discarded"
+    # would be false). Same invariant as `learn.aprender`.
     params = {key: np.array(val, copy=True) for key, val in params.items()}
     rng = np.random.default_rng(seed)
     kept, pass_count = [], 0
@@ -251,7 +252,7 @@ def main(argv=None):
     ap.add_argument("--tolerance", type=float, default=0.05)
     ap.add_argument("--out", default="weights/gravity-v2.npz")
     ap.add_argument("--replace", action="store_true",
-                    help="si la ronda se acepta, guardarla sobre --weights")
+                    help="if the round is accepted, save it over --weights")
     ap.add_argument("--log", default="weights/evolve-log.jsonl")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args(argv)

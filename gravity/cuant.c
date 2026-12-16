@@ -1,11 +1,11 @@
-/* Multiplicar con pesos en int8 / int4 sin pasarlos a float, como llama.cpp.
+/* Matrix multiply with int8 / int4 weights without converting them to float, as in llama.cpp.
  *
- * Formato (el de los GGUF Q8_0 y Q4_0): cada columna de W se guarda en bloques
- * de 32 valores con una escala float por bloque.
- *   Q8_0: 32 int8 por bloque                         -> 1.125 bytes/peso
- *   Q4_0: 32 valores de 4 bits en 16 bytes (+8)      -> 0.625 bytes/peso
- * La entrada x también se pasa a int8 por bloques de 32, y cada bloque es un
- * producto de enteros: en ARM con dotprod (Pi 5, Apple) son dos `vdotq_s32`.
+ * Format (that of GGUF Q8_0 and Q4_0): each column of W is stored in blocks
+ * of 32 values with one float scale per block.
+ *   Q8_0: 32 int8 per block                          -> 1.125 bytes/weight
+ *   Q4_0: 32 4-bit values in 16 bytes (+8)           -> 0.625 bytes/weight
+ * The input x is also quantized to int8 in blocks of 32, and each block is an
+ * integer dot product: on ARM with dotprod (Pi 5, Apple) it is two `vdotq_s32`.
  *
  * y[m, n] = sum_b  dx[m, b] * dw[n, b] * <qx[m, b], qw[n, b]>
  */
@@ -32,11 +32,11 @@ static void cuantiza_fila(const float *x, int K, int8_t *q, float *d) {
 }
 
 #if defined(__ARM_NEON) && defined(__aarch64__)
-/* <a, b> de 32 int8 en 4 sumas parciales; se pasan a float fuera, sin suma horizontal por bloque */
+/* <a, b> of 32 int8 as 4 partial sums; converted to float outside, no horizontal sum per block */
 static inline int32x4_t punto_v(int8x16_t a0, int8x16_t a1, int8x16_t b0, int8x16_t b1) {
 #if defined(__ARM_FEATURE_DOTPROD)
     return vdotq_s32(vdotq_s32(vdupq_n_s32(0), a0, b0), a1, b1);
-#else  /* Pi 4: sin dotprod. Dos productos de int8 caben en int16 (2·127² < 32767) */
+#else  /* Pi 4: no dotprod. Two int8 products fit in int16 (2·127² < 32767) */
     int16x8_t p = vmlal_s8(vmull_s8(vget_low_s8(a0), vget_low_s8(b0)), vget_high_s8(a0), vget_high_s8(b0));
     int16x8_t r = vmlal_s8(vmull_s8(vget_low_s8(a1), vget_low_s8(b1)), vget_high_s8(a1), vget_high_s8(b1));
     return vaddq_s32(vpaddlq_s16(p), vpaddlq_s16(r));
@@ -47,7 +47,7 @@ static float columna(const int8_t *qx, const float *dx, const uint8_t *qw, const
     float32x4_t acc = vdupq_n_f32(0.f);
     for (int b = 0; b < nb; b++) {
         int8x16_t a0 = vld1q_s8(qx + b * QK), a1 = vld1q_s8(qx + b * QK + 16), w0, w1;
-        if (q4) {  /* byte i lleva el valor i (nibble bajo) y el i+16 (alto), con +8 */
+        if (q4) {  /* byte i holds value i (low nibble) and value i+16 (high), offset by +8 */
             uint8x16_t v = vld1q_u8(qw + b * (QK / 2));
             w0 = vsubq_s8(vreinterpretq_s8_u8(vandq_u8(v, vdupq_n_u8(0x0F))), vdupq_n_s8(8));
             w1 = vsubq_s8(vreinterpretq_s8_u8(vshrq_n_u8(v, 4)), vdupq_n_s8(8));
@@ -71,7 +71,7 @@ static inline void pesos_bloque(const uint8_t *qw, int b, int q4, int8x16_t *w0,
     }
 }
 
-/* 4 columnas a la vez: 4 acumuladores independientes y la entrada se carga una vez */
+/* 4 columns at once: 4 independent accumulators, input loaded once */
 static void columnas4(const int8_t *qx, const float *dx, const uint8_t *qw, const float *dw,
                       int nb, int q4, size_t paso_col, float *y) {
     float32x4_t acc[4] = {vdupq_n_f32(0.f), vdupq_n_f32(0.f), vdupq_n_f32(0.f), vdupq_n_f32(0.f)};
@@ -131,7 +131,7 @@ static void *trozo(void *arg) {
     return NULL;
 }
 
-/* y (M, N) = x (M, K) @ W (K, N); qw es (N, K/32 bloques). Devuelve 0 si va bien. */
+/* y (M, N) = x (M, K) @ W (K, N); qw is (N, K/32 blocks). Returns 0 on success. */
 int gv_matmul(const float *x, int M, int K, const void *qw, const float *dw, int N,
               int q4, int hilos, float *y) {
     if (K % QK) return 1;
@@ -141,8 +141,8 @@ int gv_matmul(const float *x, int M, int K, const void *qw, const float *dw, int
     if (!qx || !dx) { free(qx); free(dx); return 2; }
     for (int m = 0; m < M; m++) cuantiza_fila(x + (size_t)m * K, K, qx + (size_t)m * K, dx + (size_t)m * nb);
 
-    /* crear hilos cuesta (~decenas de µs): solo con matrices grandes.
-       shortcut: hilos nuevos en cada llamada; un pool fijo, como ggml, si el perfil lo pide */
+    /* spawning threads costs tens of µs: only for large matrices.
+       shortcut: new threads on every call; switch to a fixed pool, as in ggml, if profiling calls for it */
     if ((long)M * K * N < (1L << 20) || hilos < 2) hilos = 1;
     if (hilos > N) hilos = N;
     if (hilos > 16) hilos = 16;
@@ -156,7 +156,7 @@ int gv_matmul(const float *x, int M, int K, const void *qw, const float *dw, int
     trozo(&t[0]);
     for (int h = 1; h < hilos; h++) {
         if (vivo[h]) pthread_join(id[h], NULL);
-        else trozo(&t[h]);  /* sin hilo nuevo: este trozo lo hace el principal */
+        else trozo(&t[h]);  /* thread creation failed: the main thread runs this chunk */
     }
     free(qx);
     free(dx);

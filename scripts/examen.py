@@ -1,12 +1,12 @@
-"""Examen de elección: ¿sabe, razona y conversa, o solo escribe bonito?
+"""Multiple-choice exam: does it know, reason and converse, or just write nicely?
 
     python scripts/examen.py --weights weights/gravity.npz
     python scripts/examen.py --weights a.npz b.npz --respuestas
 
-Cada pregunta de `data/examen/eleccion.json` trae una respuesta buena y otra
-mala casi igual de forma ("es París" / "es Roma"). Gana la que al modelo le
-cuesta menos bits después de la pregunta; al azar se acierta el 50 %. Mide lo
-que bits/byte no ve: si el modelo distingue lo cierto de lo falso.
+Each question in `data/examen/eleccion.json` has a right answer and a wrong
+one of nearly identical form ("es París" / "es Roma"). The winner is whichever
+costs the model fewer bits after the question; chance is 50 %. It measures
+what bits/byte cannot see: whether the model tells true from false.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ EXAMEN = RAIZ / "data" / "examen" / "eleccion.json"
 
 
 def bits(params, cfg, prefijo: str, respuesta: str) -> float:
-    """Bits totales de `respuesta` sabiendo `prefijo` (solo cuentan sus bytes)."""
+    """Total bits of `respuesta` given `prefijo` (only its own bytes count)."""
     pre = [int(i) for i in encode(prefijo)]
     resp = [int(i) for i in encode(respuesta)]
     seq = (pre + resp)[-(cfg["ctx"] + 1):]
@@ -57,7 +57,7 @@ def examinar(params, cfg, preguntas) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", nargs="+", default=[str(RAIZ / "weights" / "gravity.npz")])
-    ap.add_argument("--respuestas", action="store_true", help="enseña lo que contesta a una de cada tipo")
+    ap.add_argument("--respuestas", action="store_true", help="show what it answers for one question of each type")
     args = ap.parse_args(argv)
     preguntas = json.loads(EXAMEN.read_text(encoding="utf-8"))
 

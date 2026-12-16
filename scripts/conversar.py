@@ -1,15 +1,15 @@
-"""Conversaciones de asistente de voz en español, escritas por otra IA (Antigravity).
+"""Spanish voice-assistant conversations, written by another AI (Antigravity).
 
     python scripts/conversar.py --out ~/gravity-checkpoints/voz-agy.txt --llamadas 2000 --hilos 4
 
-Cada llamada a `agy -p` pide un puñado de conversaciones sobre un tema al azar
-(casa, cocina, recordatorios, dudas rápidas…) en el formato del corpus:
-`<usuario> …` / `<gravity> …`, una línea en blanco entre conversaciones. Una
-conversación solo se queda si empieza por el usuario, alterna turnos y no se
-repite; lo demás se descarta. El fichero se va escribiendo, así que se puede
-cortar cuando se quiera.
+Each `agy -p` call requests a handful of conversations on a random topic
+(home, cooking, reminders, quick questions…) in the corpus format:
+`<usuario> …` / `<gravity> …`, with a blank line between conversations. A
+conversation is kept only if it starts with the user, alternates turns and is
+not a duplicate; everything else is discarded. The file is written
+incrementally, so the run can be stopped at any time.
 
-Ojo con los términos de uso de quien genera el texto antes de publicarlo.
+Check the terms of use of the text generator before publishing the output.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ TURNO = re.compile(r"^<(usuario|gravity)> \S")
 
 
 def conversaciones(texto: str) -> list[str]:
-    """Las conversaciones bien formadas de una respuesta, cada una terminada en línea en blanco."""
+    """The well-formed conversations in a reply, each ending in a blank line."""
     buenas = []
     for bloque in re.split(r"\n\s*\n", texto.strip()):
         lineas = [l.strip() for l in bloque.strip().splitlines() if l.strip()]
@@ -78,7 +78,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--llamadas", type=int, default=500)
-    ap.add_argument("--por-llamada", type=int, default=20, help="conversaciones pedidas en cada llamada")
+    ap.add_argument("--por-llamada", type=int, default=20, help="conversations requested per call")
     ap.add_argument("--hilos", type=int, default=4)
     args = ap.parse_args(argv)
 
@@ -86,14 +86,14 @@ def main(argv=None) -> int:
     vistas = set(out.read_text(encoding="utf-8").split("\n\n")) if out.exists() else set()
     candado = threading.Lock()
     fallos = [0]
-    carpeta = tempfile.mkdtemp(prefix="conversar-")  # agy trabaja en una carpeta vacía, lejos del repo
+    carpeta = tempfile.mkdtemp(prefix="conversar-")  # agy works in an empty folder, away from the repo
 
     def una(i: int) -> None:
-        if fallos[0] >= 20:  # cuota agotada o la CLI caída: no seguir golpeando
+        if fallos[0] >= 20:  # quota exhausted or CLI down: stop hammering it
             return
         try:
             nuevas = conversaciones(llamar(random.choice(TEMAS), args.por_llamada, carpeta))
-        except Exception as e:  # una llamada mala no para las demás
+        except Exception as e:  # one failed call does not stop the rest
             with candado:
                 fallos[0] += 1
                 print(f"llamada {i}: {type(e).__name__}", flush=True)

@@ -1,4 +1,4 @@
-"""¿En qué se va el tiempo de un paso de entrenamiento? cProfile de unos pasos.
+"""Where does the time in a training step go? cProfile over a few steps.
 
     python scripts/perfil.py --batch 24
     GRAVITY_BACKEND=cupy python scripts/perfil.py --batch 256 --d-model 384
@@ -49,7 +49,7 @@ def main(argv=None) -> int:
         if xp is not onp:
             xp.cuda.Stream.null.synchronize()
 
-    paso()  # calentar (compilación de kernels en la GPU)
+    paso()  # warm up (GPU kernel compilation)
     t0 = time.perf_counter()
     perfil = cProfile.Profile()
     perfil.enable()

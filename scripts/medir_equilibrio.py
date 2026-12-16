@@ -1,13 +1,13 @@
-"""¿Reparte mejor el MoE latente con el equilibrado de DeepSeek V3?
+"""Does the latent MoE spread load better with DeepSeek V3 balancing?
 
-Entrena dos Gravity pequeños iguales (misma semilla, mismos lotes, mismo
-corpus) que solo se diferencian en `moe_balance` (γ), y mide sobre el final
-del Quijote, que no han visto:
+Trains two identical small Gravity models (same seed, same batches, same
+corpus) that differ only in `moe_balance` (γ), and measures them on the end
+of Don Quixote, which they have not seen:
 
-  * desequilibrio = carga del experto más usado / carga media (1.0 = perfecto),
-    por capa, promediado en varios lotes;
-  * expertos muertos = los que no reciben ni un token;
-  * bits/byte de validación, para ver que repartir no cuesta calidad.
+  * imbalance = load of the busiest expert / mean load (1.0 = perfect),
+    per layer, averaged over several batches;
+  * dead experts = those that receive not a single token;
+  * validation bits/byte, to check that spreading load costs no quality.
 
     python scripts/medir_equilibrio.py
     python scripts/medir_equilibrio.py --pasos 1500 --gamma 0.001 0.01
