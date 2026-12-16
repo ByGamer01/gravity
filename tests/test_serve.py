@@ -153,3 +153,33 @@ def test_watcher_learns_new_files_once(tmp_path):
 
     segunda = revisar_carpeta(motor, carpeta, vistos)
     assert segunda["nuevos"] == 0
+
+
+def test_chat_completions_speaks_openai(servicio):
+    base, _, _ = servicio
+    out = _post(base + "/v1/chat/completions", {
+        "model": "gravity",
+        "messages": [{"role": "system", "content": "ignorado"},
+                     {"role": "user", "content": "hola"},
+                     {"role": "assistant", "content": "buenas"},
+                     {"role": "user", "content": [{"type": "text", "text": "¿qué tal?"}]}],
+        "max_tokens": 8, "seed": 1,
+    })
+    assert out["object"] == "chat.completion"
+    msg = out["choices"][0]["message"]
+    assert msg["role"] == "assistant" and isinstance(msg["content"], str)
+    assert "<usuario>" not in msg["content"] and "<gravity>" not in msg["content"]
+    assert out["choices"][0]["finish_reason"] in ("stop", "length")
+    assert out["usage"]["total_tokens"] == out["usage"]["prompt_tokens"] + out["usage"]["completion_tokens"]
+
+
+@pytest.mark.parametrize("payload", [
+    {"messages": []},
+    {"messages": [{"role": "assistant", "content": "hola"}]},
+    {"messages": [{"role": "user", "content": "hola"}], "stream": True},
+])
+def test_chat_completions_rejects_bad_requests(servicio, payload):
+    base, _, _ = servicio
+    with pytest.raises(urllib.error.HTTPError) as e:
+        _post(base + "/v1/chat/completions", payload)
+    assert e.value.code == 400

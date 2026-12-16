@@ -10,6 +10,8 @@ instalar, porque la gracia es que quepa en cualquier sitio.
   GET  /health          qué modelo hay cargado, parámetros y RAM
   POST /generate        {"prompt": "...", "max_tokens": 64, "temperature": 0.8}
   POST /generate?chat=1 lo mismo, envuelto en las marcas de conversación
+  POST /v1/chat/completions  formato OpenAI: cualquier cliente que hable
+                        Chat Completions lo usa cambiando la base_url
   POST /learn           {"text": "..."} lo aprende con el freno de siempre
                         (solo si arrancas con --aprender)
 
@@ -76,10 +78,10 @@ class Motor:
         }
 
     def generar(self, prompt: str, max_tokens=64, temperature=0.8, top_k=None, seed=None,
-                chat=False) -> dict:
+                chat=False, historia="") -> dict:
         max_tokens = max(1, min(int(max_tokens), MAX_NEW))
         if chat:
-            prompt = f"{USER_MARK} {prompt.strip()}\n{BOT_MARK} "
+            prompt = f"{historia}{USER_MARK} {prompt.strip()}\n{BOT_MARK} "
         idx = np.asarray([encode(prompt)], dtype=np.int32)
         t0 = time.time()
         with self.candado:
@@ -120,6 +122,52 @@ class Motor:
             fh.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S"),
                                  "source": "serve", "chars": chars, **veredicto},
                                 ensure_ascii=False) + "\n")
+
+
+def _texto(contenido) -> str:
+    """El content de OpenAI es un string o una lista de partes; nos quedamos con el texto."""
+    if isinstance(contenido, str):
+        return contenido
+    if isinstance(contenido, list):
+        return " ".join(p.get("text", "") for p in contenido
+                        if isinstance(p, dict) and p.get("type") == "text")
+    return ""
+
+
+def chat_completion(motor: Motor, datos: dict) -> tuple[int, dict]:
+    """POST /v1/chat/completions: los turnos van a las marcas de siempre.
+
+    Gravity no tiene rol de sistema: los mensajes `system` se ignoran. El
+    contexto es corto, así que el muestreo se queda con el final de la charla.
+    """
+    mensajes = datos.get("messages")
+    if not isinstance(mensajes, list) or not mensajes or not isinstance(mensajes[-1], dict) \
+            or mensajes[-1].get("role") != "user":
+        return 400, {"error": {"message": "messages debe acabar en un mensaje de user",
+                               "type": "invalid_request_error"}}
+    marca = {"user": USER_MARK, "assistant": BOT_MARK}
+    historia = "".join(f"{marca[m['role']]} {_texto(m.get('content')).strip()}\n"
+                       for m in mensajes[:-1]
+                       if isinstance(m, dict) and m.get("role") in marca)
+    pregunta = _texto(mensajes[-1].get("content"))
+    entrada = len(encode(historia + pregunta))
+    max_tokens = datos.get("max_completion_tokens") or datos.get("max_tokens") or 64
+    out = motor.generar(pregunta, max_tokens=max_tokens,
+                        temperature=datos.get("temperature", 0.8), top_k=datos.get("top_k"),
+                        seed=datos.get("seed"), chat=True, historia=historia)
+    n = max(1, min(int(max_tokens), MAX_NEW))
+    return 200, {
+        "id": f"chatcmpl-{time.time_ns()}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": datos.get("model") or motor.meta.get("name", "gravity"),
+        "choices": [{"index": 0,
+                     "message": {"role": "assistant", "content": out["text"]},
+                     # bytes = tokens en gravity; si cortamos marcas antes del límite, paró solo
+                     "finish_reason": "length" if out["bytes"] >= n else "stop"}],
+        "usage": {"prompt_tokens": entrada, "completion_tokens": out["bytes"],
+                  "total_tokens": entrada + out["bytes"]},
+    }
 
 
 TEXTOS = (".txt", ".md", ".dart", ".py", ".ts", ".js", ".json", ".csv")
@@ -226,6 +274,15 @@ def _handler(motor: Motor, token: str | None):
                     ))
                 except Exception as e:  # una petición mala no debe tumbar el servicio
                     return self._json(500, {"error": str(e)})
+
+            if url.path == "/v1/chat/completions":
+                if datos.get("stream"):
+                    return self._json(400, {"error": {"message": "stream no está soportado",
+                                                      "type": "invalid_request_error"}})
+                try:
+                    return self._json(*chat_completion(motor, datos))
+                except Exception as e:  # una petición mala no debe tumbar el servicio
+                    return self._json(500, {"error": {"message": str(e), "type": "server_error"}})
 
             if url.path == "/learn":
                 if not motor.aprender:
