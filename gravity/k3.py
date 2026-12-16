@@ -36,7 +36,6 @@ from .model import softmax
 EPS = 1e-6
 BETA1 = np.float32(4.0)
 BETA2 = np.float32(25.0)
-
 KDA_DEFAULTS = {"kda_heads": 2, "kda_dim": 32}
 
 
@@ -121,9 +120,9 @@ def kda_forward(params, p, x, cfg):
     qn, qnorm = _l2norm(q)
     kn, knorm = _l2norm(k)
     q, k = qn, kn
-
     S = np.zeros((B, H, dk, dk), np.float32)
     states, outs = [], []
+
     for t in range(T):
         at, bt = alpha[:, t], beta[:, t]
         kt, vt = k[:, t], v[:, t]
@@ -142,27 +141,28 @@ def kda_forward(params, p, x, cfg):
 
 
 def kda_step(params, p, x_t, S, cfg):
-    """Un solo token con el estado que ya había: o_t = q_tᵀ S_t.
+    """A single token on top of the existing state: o_t = q_tᵀ S_t.
 
-    Es la misma función que `kda_forward`, sin el bucle: la atención recurrente
-    guarda `S` y no necesita mirar atrás. Sin esto, generar obliga a repetir el
-    prefijo entero en cada byte (O(T²)); con esto, cada byte cuesta O(1) y la
-    memoria del estado no crece con el contexto.
+    Same function as `kda_forward`, without the loop: recurrent attention keeps
+    `S` and never needs to look back. Without this, generation has to rerun the
+    whole prefix for every byte (O(T²)); with it, each byte costs O(1) and the
+    state memory does not grow with context.
     """
     B, T, D = x_t.shape
     H, dk = cfg["kda_heads"], cfg["kda_dim"]
     qkv = (x_t @ params[p + "qkv_w"] + params[p + "qkv_b"]).reshape(B, T, 3, H, dk)
     q, k, v = qkv[:, :, 0], qkv[:, :, 1], qkv[:, :, 2]
-    alpha = 1.0 / (1.0 + np.exp(-(x_t @ params[p + "a_w"] + params[p + "a_b"]))).reshape(B, T, H, dk)
+    alpha = 1.0 / (
+        1.0 + np.exp(-(x_t @ params[p + "a_w"] + params[p + "a_b"]))
+    ).reshape(B, T, H, dk)
     beta = 1.0 / (1.0 + np.exp(-(x_t @ params[p + "b_w"] + params[p + "b_b"]))).reshape(B, T, H, 1)
     q, _ = _l2norm(q)
     k, _ = _l2norm(k)
-
     S = S * alpha[:, -1, :, :, None]
     kn = k[:, -1]
     s_ = (S * kn[:, :, :, None]).sum(-2)
     bt = beta[:, -1, :, None]
-    # Ojo: es k_i·(v_j − s_j), NO (v_i − s_j); por eso van los dos términos separados.
+    # Note: it is k_i·(v_j − s_j), NOT (v_i − s_j); hence the two separate terms.
     S = S - bt * kn[:, :, :, None] * s_[:, :, None, :] \
         + bt * kn[:, :, :, None] * v[:, -1][:, :, None, :]
     o = (S * q[:, -1][:, :, :, None]).sum(-2).reshape(B, T, H * dk)
@@ -178,7 +178,6 @@ def kda_backward(params, p, c, dout):
     g[p + "o_w"] = c["o_cat"].reshape(B * T, -1).T @ d2
     g[p + "o_b"] = d2.sum(0)
     dstack = (d2 @ params[p + "o_w"].T).reshape(B, T, H, dk)
-
     dq = np.zeros_like(c["q"])
     dk_ = np.zeros_like(c["k"])
     dv = np.zeros_like(c["v"])
@@ -192,11 +191,9 @@ def kda_backward(params, p, c, dout):
         S_prev = c["states"][t - 1] if t > 0 else zero
         qt, kt, vt = c["q"][:, t], c["k"][:, t], c["v"][:, t]
         at, bt = c["alpha"][:, t], c["beta"][:, t]
-
         dO = dstack[:, t]
         dq[:, t] = (S * dO[:, :, None, :]).sum(-1)
         dS = dS_next + qt[:, :, :, None] * dO[:, :, None, :]
-
         Y = S_prev * at[:, :, :, None]
         s = (Y * kt[:, :, :, None]).sum(-2)
 
@@ -224,7 +221,6 @@ def kda_backward(params, p, c, dout):
     g[p + "a_b"] = dalpha.reshape(B * T, -1).sum(0)
     g[p + "b_w"] = x2.T @ dbeta.reshape(B * T, H)
     g[p + "b_b"] = dbeta.reshape(B * T, H).sum(0)
-
     dq = _l2norm_backward(dq, c["q"], c["qnorm"])
     dk_ = _l2norm_backward(dk_, c["k"], c["knorm"])
     dqkv = np.stack([dq, dk_, dv], axis=2).reshape(B * T, 3 * H * dk)
@@ -244,31 +240,33 @@ def moe_forward(params, p, x, cfg):
     B, T, D = x.shape
     x2 = x.reshape(-1, D)
     N, K = cfg["n_experts"], cfg["moe_topk"]
-
     z_s, c_s = situ_glu(x2, params[p + "sh_gate_w"], params[p + "sh_up_w"], params[p + "sh_out_w"])
     c_s["kind"] = "shared"
-
     lat = x2 @ params[p + "down_w"] + params[p + "down_b"]
     logits = x2 @ params[p + "router_w"]
-    # DeepSeek V3, sin pérdida auxiliar: el sesgo solo decide QUIÉN entra en el
-    # top-k; el peso de cada experto sale de los logits sin sesgo.
+    # DeepSeek V3, auxiliary-loss-free: the bias only decides WHO enters the
+    # top-k; each expert's weight comes from the unbiased logits.
     bias = params.get(p + "route_bias")
     elegir = logits if bias is None else logits + bias
     part = np.argpartition(-elegir, K - 1, axis=-1)[:, :K]
     wsel = softmax(np.take_along_axis(logits, part, axis=-1))
     acc = np.zeros_like(lat)
     experts = []
+
     for e in range(N):
         hit = part == e
         tok = np.nonzero(hit.any(-1))[0]
+
         if tok.size == 0:
             experts.append(None)
             continue
+
         coef = (wsel * hit)[tok].sum(-1)
         y, ce = situ_glu(lat[tok], params[p + f"e{e}.gate_w"], params[p + f"e{e}.up_w"],
                          params[p + f"e{e}.out_w"])
         acc[tok] += coef[:, None] * y
         experts.append((tok, coef, ce, y))
+
     out = z_s + acc @ params[p + "up_w"] + params[p + "up_b"]
     carga = np.bincount(part.reshape(-1), minlength=N).astype(np.float32)
     cache = dict(x=x2, lat=lat, z_s=z_s, c_s=c_s, part=part, wsel=wsel, acc=acc,
@@ -280,29 +278,33 @@ def moe_backward(params, p, c, dz, g):
     cfg = c["cfg"]
     B, T, D = dz.shape
     dz2 = dz.reshape(-1, D)
-
     dx_s, gs = situ_glu_backward(dz2, c["c_s"])
+
     for kk, v in gs.items():
         g[p + "sh_" + kk] = v
-    dx = dx_s
 
+    dx = dx_s
     g[p + "up_w"] = c["acc"].T @ dz2
     g[p + "up_b"] = dz2.sum(0)
     dacc = dz2 @ params[p + "up_w"].T
-
     dlat = np.zeros_like(c["lat"])
     dsel = np.zeros(c["part"].shape, np.float32)
+
     for e, ce in enumerate(c["experts"]):
         if ce is None:
             for kk in ("gate_w", "up_w", "out_w"):
                 g[p + f"e{e}.{kk}"] = np.zeros_like(params[p + f"e{e}.{kk}"])
+
             continue
+
         tok, coef, cache, y = ce
         dcoef = (dacc[tok] * y).sum(-1)
         dy = coef[:, None] * dacc[tok]
         dxe, ge = situ_glu_backward(dy, cache)
+
         for kk, v in ge.items():
             g[p + f"e{e}.{kk}"] = v
+
         dlat[tok] += dxe
         dsel[tok] += dcoef[:, None] * (c["part"][tok] == e)
 
@@ -311,24 +313,25 @@ def moe_backward(params, p, c, dz, g):
     np.put_along_axis(dlogits, c["part"], dwsel, axis=-1)
     g[p + "router_w"] = c["x"].T @ dlogits
     dx = dx + dlogits @ params[p + "router_w"].T
-
     g[p + "down_w"] = c["x"].T @ dlat
     g[p + "down_b"] = dlat.sum(0)
     dx = dx + dlat @ params[p + "down_w"].T
 
     if p + "route_bias" in params:
-        # No es un parámetro que aprenda el gradiente: gradiente cero (AdamW no lo
-        # mueve, y al ser 1-D no le toca el weight decay) y se ajusta aquí, una vez
-        # por paso de entrenamiento, hacia la carga media (DeepSeek V3, γ·sign).
+        # Not a gradient-learned parameter: zero gradient (AdamW does not move it,
+        # and being 1-D it gets no weight decay); it is adjusted here, once per
+        # training step, toward the mean load (DeepSeek V3, γ·sign).
         g[p + "route_bias"] = np.zeros_like(params[p + "route_bias"])
         gamma = cfg.get("moe_balance", 0.0)
+
         if gamma:
             carga = c["carga"]
             params[p + "route_bias"] += np.float32(gamma) * np.sign(carga.mean() - carga)
+
     return dx.reshape(B, T, D)
 
 
 def desequilibrio(cache_moe) -> float:
-    """Carga del experto más usado entre la media: 1.0 es reparto perfecto."""
+    """Load of the busiest expert divided by the mean: 1.0 is a perfect split."""
     carga = cache_moe["carga"]
     return float(carga.max() / max(float(carga.mean()), 1e-9))

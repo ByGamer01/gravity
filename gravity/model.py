@@ -22,7 +22,6 @@ LN_EPS = 1e-5
 NEG = np.float32(-1e30)
 GELU_C = np.float32(onp.sqrt(2.0 / onp.pi))
 GELU_K = np.float32(0.044715)
-
 DEFAULTS = {
     "vocab": 256,
     "ctx": 128,
@@ -44,7 +43,6 @@ K3_DEFAULTS = {
     "d_ff_expert": 96,
     "d_ff_shared": 256,
 }
-
 MOE_DEFAULTS = {
     "n_experts": 8,
     "moe_topk": 2,
@@ -104,11 +102,15 @@ _MASKS: dict = {}
 
 def causal_mask(ctx):
     m = _MASKS.get(ctx)
+
     if m is None:
         m = np.triu(np.full((ctx, ctx), NEG, dtype=np.float32), k=1)
+
         if hasattr(m, "setflags"):
             m.setflags(write=False)
+
         _MASKS[ctx] = m
+
     return m
 
 
@@ -118,8 +120,10 @@ def cross_entropy(logits, tgt, mask=None):
     e = np.exp(lg)
     prob = e / e.sum(-1, keepdims=True)
     valid = tgt >= 0
+
     if mask is not None:
         valid = valid & mask.reshape(-1).astype(bool)
+
     n = max(int(valid.sum()), 1)
     rows = prob[np.arange(prob.shape[0]), np.clip(tgt, 0, prob.shape[1] - 1)]
     loss = -np.log(np.maximum(rows[valid], 1e-12)).sum() / n
@@ -137,24 +141,24 @@ def moe_mlp_forward(params, k, h, cfg):
     B, T, D = h.shape
     x = h.reshape(-1, D)
     N, K = cfg["n_experts"], cfg["moe_topk"]
-
     pre_s = x @ params[k + "sh1_w"] + params[k + "sh1_b"]
     act_s, t_s = gelu(pre_s)
     z_s = act_s @ params[k + "sh2_w"] + params[k + "sh2_b"]
-
     xlat = x @ params[k + "down_w"] + params[k + "down_b"]
     logits = x @ params[k + "gate_w"]
     part = np.argpartition(-logits, K - 1, axis=-1)[:, :K]
     wsel = softmax(np.take_along_axis(logits, part, axis=-1))
-
     acc = np.zeros_like(xlat)
     experts = []
+
     for e in range(N):
         hit = part == e
         tok = np.nonzero(hit.any(-1))[0]
+
         if tok.size == 0:
             experts.append(None)
             continue
+
         coef = (wsel * hit)[tok].sum(-1)
         pre = xlat[tok] @ params[k + f"e{e}.w1"] + params[k + f"e{e}.b1"]
         act, t = gelu(pre)
@@ -172,27 +176,27 @@ def moe_mlp_backward(params, k, cfg, c, dz_bt, g):
     B, T, D = dz_bt.shape
     dz = dz_bt.reshape(-1, D)
     x, xlat, part, wsel = c["x"], c["xlat"], c["part"], c["wsel"]
-
     g[k + "sh2_w"] = c["act_s"].T @ dz
     g[k + "sh2_b"] = dz.sum(0)
     dpre_s = gelu_backward(dz @ params[k + "sh2_w"].T, c["pre_s"], c["t_s"])
     g[k + "sh1_w"] = x.T @ dpre_s
     g[k + "sh1_b"] = dpre_s.sum(0)
     dx = dpre_s @ params[k + "sh1_w"].T
-
     g[k + "up_w"] = c["acc"].T @ dz
     g[k + "up_b"] = dz.sum(0)
     dacc = dz @ params[k + "up_w"].T
-
     dxlat = np.zeros_like(xlat)
     dsel = np.zeros(part.shape, np.float32)
+
     for e, ce in enumerate(c["experts"]):
         if ce is None:
             # an expert nobody routed to still needs a (zero) gradient for the optimiser
             for part_name in ("w1", "b1", "w2", "b2"):
                 key = k + f"e{e}.{part_name}"
                 g[key] = np.zeros_like(params[key])
+
             continue
+
         tok, coef, pre, t, act, ye = ce
         dcoef = (dacc[tok] * ye).sum(-1)
         dye = coef[:, None] * dacc[tok]
@@ -210,7 +214,6 @@ def moe_mlp_backward(params, k, cfg, c, dz_bt, g):
     np.put_along_axis(dlogits, part, dwsel, axis=-1)
     g[k + "gate_w"] = x.T @ dlogits
     dx += dlogits @ params[k + "gate_w"].T
-
     g[k + "down_w"] = x.T @ dxlat
     g[k + "down_b"] = dxlat.sum(0)
     dx += dxlat @ params[k + "down_w"].T
@@ -225,22 +228,29 @@ def init_params(cfg, seed=0):
     V, T, D, F, L = cfg["vocab"], cfg["ctx"], cfg["d_model"], cfg["d_ff"], cfg["n_layer"]
 
     def mat(n, m, scale):
+        if _SOLO_FORMAS:  # n_params: untouched memory, never actually committed by the OS
+            return onp.empty((n, m), onp.float32)
+
         return (rng.standard_normal((n, m)) * scale).astype(np.float32)
 
     p = {
         "wte": mat(V, D, 0.02),
-        # nope: sin posiciones aprendidas. Se quedan a cero y no se entrenan, así que
-        # el orden lo pone solo la recurrencia de KDA y el contexto no cuesta parámetros.
+        # nope: no learned positions. They stay at zero and are not trained, so
+        # order comes only from the KDA recurrence and context costs no parameters.
         "wpe": np.zeros((T, D), np.float32) if cfg.get("nope") else mat(T, D, 0.01),
         "lnf_g": np.ones(D, np.float32),
     }
+
     if cfg.get("arch") != "k3":
         p["lnf_b"] = np.zeros(D, np.float32)
+
     for i in range(L):
         k = f"l{i}."
+
         if cfg.get("arch") == "k3":
             p.update(_init_k3_layer(cfg, rng, k))
             continue
+
         p[k + "ln1_g"] = np.ones(D, np.float32)
         p[k + "ln1_b"] = np.zeros(D, np.float32)
         p[k + "attn_w"] = mat(D, 3 * D, 1.0 / np.sqrt(D))
@@ -249,6 +259,7 @@ def init_params(cfg, seed=0):
         p[k + "proj_b"] = np.zeros(D, np.float32)
         p[k + "ln2_g"] = np.ones(D, np.float32)
         p[k + "ln2_b"] = np.zeros(D, np.float32)
+
         if cfg.get("moe"):
             p.update({k + name: v for name, v in _init_moe(cfg, rng).items()})
         else:
@@ -256,6 +267,7 @@ def init_params(cfg, seed=0):
             p[k + "fc_b"] = np.zeros(F, np.float32)
             p[k + "out_w"] = mat(F, D, 1.0 / np.sqrt(F) / np.sqrt(2 * L))
             p[k + "out_b"] = np.zeros(D, np.float32)
+
     return p
 
 
@@ -270,6 +282,9 @@ def _init_k3_layer(cfg, rng, k):
     Fs = cfg["d_ff_shared"]
 
     def mat(n, m, scale):
+        if _SOLO_FORMAS:  # n_params: untouched memory, never actually committed by the OS
+            return onp.empty((n, m), onp.float32)
+
         return (rng.standard_normal((n, m)) * scale).astype(np.float32)
 
     q = {k + "ln1_g": np.ones(D, np.float32), k + "ln2_g": np.ones(D, np.float32)}
@@ -281,26 +296,33 @@ def _init_k3_layer(cfg, rng, k):
     q[k + "b_b"] = np.zeros(H, np.float32)
     q[k + "o_w"] = mat(H * dk, D, 1.0 / np.sqrt(H * dk) / np.sqrt(2))
     q[k + "o_b"] = np.zeros(D, np.float32)
+
     if cfg.get("hyper"):
         n = cfg["hyper"]
+
         for suf in ("", "2"):
             q[k + f"pre{suf}_w"] = np.zeros(n, np.float32)
             q[k + f"post{suf}_w"] = np.zeros(n, np.float32)
             q[k + f"mix{suf}_z"] = rng.standard_normal((n, n)).astype(np.float32) * 0.1
+
     q[k + "down_w"] = mat(D, lat, 1.0 / np.sqrt(D))
     q[k + "down_b"] = np.zeros(lat, np.float32)
     q[k + "router_w"] = mat(D, N, 1.0 / np.sqrt(D))
+
     if cfg.get("moe_balance"):
         q[k + "route_bias"] = np.zeros(N, np.float32)
+
     q[k + "sh_gate_w"] = mat(D, Fs, 1.0 / np.sqrt(D))
     q[k + "sh_up_w"] = mat(D, Fs, 1.0 / np.sqrt(D))
     q[k + "sh_out_w"] = mat(Fs, D, 1.0 / np.sqrt(Fs) / np.sqrt(2))
     q[k + "up_w"] = mat(lat, D, 1.0 / np.sqrt(lat) / np.sqrt(2))
     q[k + "up_b"] = np.zeros(D, np.float32)
+
     for e in range(N):
         q[k + f"e{e}.gate_w"] = mat(lat, Fe, 1.0 / np.sqrt(lat))
         q[k + f"e{e}.up_w"] = mat(lat, Fe, 1.0 / np.sqrt(lat))
         q[k + f"e{e}.out_w"] = mat(Fe, lat, 1.0 / np.sqrt(Fe) / np.sqrt(2))
+
     return q
 
 
@@ -312,6 +334,9 @@ def _init_moe(cfg, rng):
     Fs = cfg["d_ff_shared"]
 
     def mat(n, m, scale):
+        if _SOLO_FORMAS:  # n_params: untouched memory, never actually committed by the OS
+            return onp.empty((n, m), onp.float32)
+
         return (rng.standard_normal((n, m)) * scale).astype(np.float32)
 
     q = {
@@ -325,17 +350,31 @@ def _init_moe(cfg, rng):
         "sh2_w": mat(Fs, D, 1.0 / np.sqrt(Fs)),
         "sh2_b": np.zeros(D, np.float32),
     }
+
     for e in range(N):
         q[f"e{e}.w1"] = mat(lat, Fe, 1.0 / np.sqrt(lat))
         q[f"e{e}.b1"] = np.zeros(Fe, np.float32)
         q[f"e{e}.w2"] = mat(Fe, lat, 1.0 / np.sqrt(Fe))
         q[f"e{e}.b2"] = np.zeros(lat, np.float32)
+
     return q
 
 
+_SOLO_FORMAS = False
+
+
 def n_params(cfg):
-    """Sum of every parameter the model actually allocates."""
-    return int(sum(v.size for v in init_params(cfg).values()))
+    """Sum of every parameter the model actually allocates.
+
+    Without filling the matrices: for a 0.5B model, counting must not cost 2 GB of RAM.
+    """
+    global _SOLO_FORMAS
+    _SOLO_FORMAS = True
+
+    try:
+        return int(sum(v.size for v in init_params(cfg).values()))
+    finally:
+        _SOLO_FORMAS = False
 
 
 # --------------------------------------------------------------------------- #
@@ -347,13 +386,13 @@ def forward(params, cfg, idx, targets=None, mask=None):
     Dh = D // H
     B, T = idx.shape
     wte = params["wte"]
-
     h = wte[idx] + params["wpe"][:T]
     cache = {"idx": idx, "mask": mask, "layers": []}
 
     if cfg.get("arch") == "k3":
         if cfg.get("hyper"):
             return _forward_k3_hc(params, cfg, idx, h, targets, mask)
+
         return _forward_k3(params, cfg, idx, h, targets, mask)
 
     for i in range(L):
@@ -372,8 +411,8 @@ def forward(params, cfg, idx, targets=None, mask=None):
         y = (o2 @ params[k + "proj_w"] + params[k + "proj_b"]).reshape(B, T, D)
         d.update(ln1=ln1, q=q, k=kk, v=v, p=p, o2=o2, attn_in=x2, y=y)
         h = h + y
-
         xn2, ln2 = layernorm(h, params[k + "ln2_g"], params[k + "ln2_b"])
+
         if cfg.get("moe"):
             z, mlp_cache = moe_mlp_forward(params, k, xn2, cfg)
         else:
@@ -382,6 +421,7 @@ def forward(params, cfg, idx, targets=None, mask=None):
             act, t = gelu(pre)
             z = (act @ params[k + "out_w"] + params[k + "out_b"]).reshape(B, T, D)
             mlp_cache = dict(mlp_in=x3, pre=pre, t=t, act=act)
+
         d.update(ln2=ln2, mlp=mlp_cache, mlp_out=z)
         h = h + z
         cache["layers"].append(d)
@@ -405,6 +445,7 @@ def _forward_k3(params, cfg, idx, h, targets, mask):
     D = cfg["d_model"]
     B, T = idx.shape
     layers = []
+
     for k in (f"l{i}." for i in range(cfg["n_layer"])):
         xn, c1 = k3.rmsnorm(h, params[k + "ln1_g"])
         y, ck = k3.kda_forward(params, k, xn, cfg)
@@ -419,19 +460,21 @@ def _forward_k3(params, cfg, idx, h, targets, mask):
     logits = hf2 @ params["wte"].T
     cache = {"idx": idx, "mask": mask, "layers": layers, "lnf": cf, "hf2": hf2,
              "arch": "k3"}
+
     if targets is None:
         return None, logits, cache
+
     loss, prob, valid, n = cross_entropy(logits, targets.reshape(-1), mask)
     cache.update(prob=prob, valid=valid, n=n)
     return loss, logits, cache
 
 
 def _forward_k3_hc(params, cfg, idx, h, targets, mask):
-    """El bloque de K3 con mHC: `n` corrientes residuales en vez de una.
+    """The K3 block with mHC: `n` residual streams instead of one.
 
-    Cada subcapa lee una mezcla convexa de las corrientes y escribe su salida
-    repartida entre ellas; las corrientes se recombinan con una matriz
-    doblemente estocástica (Sinkhorn), que es lo que acota su norma espectral.
+    Each sublayer reads a convex mix of the streams and writes its output
+    spread across them; the streams are recombined with a doubly stochastic
+    matrix (Sinkhorn), which is what bounds their spectral norm.
     """
     from . import hc, k3
 
@@ -440,13 +483,13 @@ def _forward_k3_hc(params, cfg, idx, h, targets, mask):
     B, T = idx.shape
     H = np.repeat(h[None], n, axis=0)
     layers = []
+
     for k in (f"l{i}." for i in range(cfg["n_layer"])):
         x_in, cpre = hc.pre_forward(H, params[k + "pre_w"])
         xn, c1 = k3.rmsnorm(x_in, params[k + "ln1_g"])
         y, ck = k3.kda_forward(params, k, xn, cfg)
         B1, cs1 = hc.sinkhorn(params[k + "mix_z"], iters=cfg.get("hc_iters", 6))
         H, cpost = hc.post_forward(H, y, B1, params[k + "post_w"])
-
         x2, cpre2 = hc.pre_forward(H, params[k + "pre2_w"])
         xn2, c2 = k3.rmsnorm(x2, params[k + "ln2_g"])
         z, cm = k3.moe_forward(params, k, xn2, cfg)
@@ -460,8 +503,10 @@ def _forward_k3_hc(params, cfg, idx, h, targets, mask):
     logits = hf2 @ params["wte"].T
     cache = {"idx": idx, "mask": mask, "layers": layers, "lnf": cf, "hf2": hf2,
              "arch": "k3", "hyper": n}
+
     if targets is None:
         return None, logits, cache
+
     loss, prob, valid, n_tok = cross_entropy(logits, targets.reshape(-1), mask)
     cache.update(prob=prob, valid=valid, n=n_tok)
     return loss, logits, cache
@@ -478,7 +523,6 @@ def _backward_k3_hc(params, cfg, cache, targets):
     rows = np.arange(dlogits.shape[0])[valid]
     dlogits[rows, tgt[valid]] -= 1.0
     dlogits *= valid[:, None] / nn
-
     g = {}
     g["wte"] = dlogits.T @ cache["hf2"]
     Bat, Tat = cache["idx"].shape
@@ -490,7 +534,7 @@ def _backward_k3_hc(params, cfg, cache, targets):
         k = f"l{i}."
         d = cache["layers"][i]
 
-        # segunda subcapa: H_out = post(H_in, z)
+        # second sublayer: H_out = post(H_in, z)
         dH_in, dz, dB2, dpost2 = hc.post_backward(dH, d["post2"])
         g[k + "post2_w"] = dpost2
         g[k + "mix2_z"] = hc.sinkhorn_backward(dB2, d["csink2"])
@@ -501,7 +545,7 @@ def _backward_k3_hc(params, cfg, cache, targets):
         g[k + "pre2_w"] = dpre2
         dH = dH_in + dH_pre2
 
-        # primera subcapa
+        # first sublayer
         dH_in, dy, dB1, dpost = hc.post_backward(dH, d["post"])
         g[k + "post_w"] = dpost
         g[k + "mix_z"] = hc.sinkhorn_backward(dB1, d["csink"])
@@ -535,6 +579,7 @@ def backward(params, cfg, cache, targets):
     if cache.get("arch") == "k3":
         if cache.get("hyper"):
             return _backward_k3_hc(params, cfg, cache, targets)
+
         return _backward_k3(params, cfg, cache, targets)
 
     tgt = targets.reshape(-1)
@@ -544,7 +589,6 @@ def backward(params, cfg, cache, targets):
     rows = np.arange(dlogits.shape[0])[valid]
     dlogits[rows, tgt[valid]] -= 1.0
     dlogits *= valid[:, None] / n
-
     g = {}
     g["wte"] = dlogits.T @ cache["hf2"]
     dh, dg, db = layernorm_backward((dlogits @ wte).reshape(B, T, D), cache["lnf"])
@@ -556,6 +600,7 @@ def backward(params, cfg, cache, targets):
 
         # mlp:  h = h_prev + (gelu(h_prev @ fc_w + fc_b) @ out_w + out_b)
         dh2 = dh.reshape(-1, D)
+
         if cfg.get("moe"):
             dmid = moe_mlp_backward(params, k, cfg, d["mlp"], dh, g)
         else:
@@ -565,6 +610,7 @@ def backward(params, cfg, cache, targets):
             g[k + "fc_w"] = d["mlp"]["mlp_in"].T @ dpre
             g[k + "fc_b"] = dpre.sum(0)
             dmid = (dpre @ params[k + "fc_w"].T).reshape(B, T, D)
+
         dxn2, dg, db = layernorm_backward(dmid, d["ln2"])
         g[k + "ln2_g"], g[k + "ln2_b"] = dg, db
         # dL/dh_mid: the residual plus everything the MLP sent back through LN2
@@ -610,7 +656,6 @@ def _backward_k3(params, cfg, cache, targets):
     rows = np.arange(dlogits.shape[0])[valid]
     dlogits[rows, tgt[valid]] -= 1.0
     dlogits *= valid[:, None] / n
-
     g = {}
     g["wte"] = dlogits.T @ cache["hf2"]
     dh, dg = k3.rmsnorm_backward((dlogits @ params["wte"]).reshape(B, T, D), cache["lnf"])
@@ -645,8 +690,10 @@ def _backward_k3(params, cfg, cache, targets):
 def loss_and_grads(params, cfg, idx, targets):
     loss, _, cache = forward(params, cfg, idx, targets)
     grads = backward(params, cfg, cache, targets)
+
     if cfg.get("nope"):
         grads["wpe"][:] = 0
+
     return loss, grads
 
 
@@ -662,20 +709,24 @@ def next_token(last, temperature=0.8, top_k=None, rng=None):
     """Pick one byte id per row from (B, V) last-token logits."""
     if temperature <= 0:
         return last.argmax(-1)
+
     if rng is None:
         rng = onp.random.default_rng()
+
     z = onp.asarray(to_numpy(last)) / onp.float32(temperature)
+
     if top_k is not None and top_k < z.shape[-1]:
         kth = onp.partition(z, -top_k, axis=-1)[:, -top_k][:, None]
         z = onp.where(z < kth, onp.float32(-1e30), z)
+
     cdf = onp.cumsum(softmax(z), axis=-1)
     u = rng.random((cdf.shape[0], 1)).astype(onp.float32)
     return onp.minimum((cdf < u).sum(-1), z.shape[-1] - 1)
 
 
 def init_state(cfg, batch=1):
-    """Estado recurrente de KDA por capa. No crece con el contexto: dk x dk."""
-    from . import k3  # noqa: F401  (deja claro de dónde sale la forma)
+    """Per-layer KDA recurrent state. Does not grow with context: dk x dk."""
+    from . import k3  # noqa: F401  (makes clear where the shape comes from)
 
     H, dk = cfg["kda_heads"], cfg["kda_dim"]
     return {
@@ -685,11 +736,11 @@ def init_state(cfg, batch=1):
 
 
 def forward_step(params, cfg, tokens, state):
-    """Un byte más con el estado que ya había: O(1) por token, no O(T).
+    """One more byte on top of the existing state: O(1) per token, not O(T).
 
-    `tokens` es (B,) con la posición actual. Devuelve logits (B, vocab) y
-    actualiza `state` en el sitio. Solo existe para el bloque de K3: es el que
-    tiene memoria recurrente que arrastrar.
+    `tokens` is (B,) at the current position. Returns logits (B, vocab) and
+    updates `state` in place. Only exists for the K3 block: it is the one with
+    recurrent memory to carry.
     """
     from . import k3
 
@@ -698,6 +749,7 @@ def forward_step(params, cfg, tokens, state):
     pos = min(state["pos"], cfg["ctx"] - 1)
     h = params["wte"][tokens] + params["wpe"][pos]
     h = h.reshape(B, 1, D)
+
     for i in range(cfg["n_layer"]):
         k = f"l{i}."
         xn, _ = k3.rmsnorm(h, params[k + "ln1_g"])
@@ -707,6 +759,7 @@ def forward_step(params, cfg, tokens, state):
         xn2, _ = k3.rmsnorm(h, params[k + "ln2_g"])
         z, _ = k3.moe_forward(params, k, xn2, cfg)
         h = h + z
+
     hf, _ = k3.rmsnorm(h, params["lnf_g"])
     logits = hf.reshape(B, D) @ params["wte"].T
     state["pos"] = state["pos"] + 1
@@ -719,16 +772,19 @@ def sample_stream(params, cfg, idx, max_new_tokens=64, temperature=0.8, top_k=No
     ids = [int(i) for i in onp.asarray(to_numpy(idx)).reshape(-1)]
 
     if cfg.get("arch") == "k3":
-        # Camino barato: el prefijo se pasa una vez y luego cada byte cuesta O(1).
+        # Cheap path: the prefix is run once and then each byte costs O(1).
         state = init_state(cfg, batch=1)
         last = None
+
         for i in ids:
             last = forward_step(params, cfg, np.asarray([i], dtype=np.int64), state)
+
         for _ in range(max_new_tokens):
             nxt = int(next_token(last, temperature, top_k, rng)[0])
             ids.append(nxt)
             yield nxt
             last = forward_step(params, cfg, np.asarray([nxt], dtype=np.int64), state)
+
         return
 
     for _ in range(max_new_tokens):
@@ -742,8 +798,10 @@ def sample_stream(params, cfg, idx, max_new_tokens=64, temperature=0.8, top_k=No
 def sample(params, cfg, idx, max_new_tokens=64, temperature=0.8, top_k=None, seed=None):
     """Autoregressive sampling from (B, T) byte ids.  Returns (B, T + n)."""
     out = onp.asarray(to_numpy(idx))
+
     if out.ndim == 2:
         out = out[:1]
+
     gen = sample_stream(params, cfg, out.reshape(-1), max_new_tokens, temperature, top_k, seed)
     new = onp.array(list(gen), dtype=onp.int64)
     return onp.concatenate([out.reshape(1, -1), new[None, :]], axis=1)

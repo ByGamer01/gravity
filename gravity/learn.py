@@ -32,8 +32,10 @@ from .optim import AdamW, clip_grads, cosine_lr
 def split_material(raw: bytes, holdout: float = 0.15, min_holdout: int = 512):
     """Last `holdout` of the text is the exam; the rest is what it trains on."""
     hold = max(int(len(raw) * holdout), min(min_holdout, len(raw) // 4))
+
     if len(raw) - hold < 1024:
         raise SystemExit("materials too small: need at least ~2 kB of text")
+
     return raw[:-hold], raw[-hold:]
 
 
@@ -45,11 +47,14 @@ def mix(material: bytes, replay: bytes, ratio: float, seed: int = 0) -> bytes:
     """
     if not replay or ratio >= 1.0:
         return material
+
     need = int(len(material) * (1.0 - ratio) / max(ratio, 1e-6))
+
     if need <= len(replay):
         hi = max(len(replay) - need, 0)
         start = int(np.random.default_rng(seed).integers(0, hi + 1)) if hi else 0
         return material + b"\n\n" + replay[start : start + need]
+
     reps = need // max(len(replay), 1) + 1
     return material + b"\n\n" + (replay * reps)[:need]
 
@@ -63,7 +68,7 @@ def sample_batch(buf, rng, batch, ctx):
 
 
 def ultima_capa(params, cfg) -> set:
-    """Los pesos de la última capa: corregir solo ahí cambia la respuesta y olvida menos."""
+    """Last-layer weights: correcting only there changes the answer and forgets less."""
     return {k for k in params if k.startswith(f"l{cfg['n_layer'] - 1}.")}
 
 
@@ -75,41 +80,45 @@ def learn(params, cfg, material: bytes, replay: bytes, steps=200, lr=1e-4, batch
     buf = to_array(mix(material, replay, ratio, seed=int(rng.integers(0, 10**6))))
     opt = AdamW(params, lr=lr, weight_decay=0.01)
     losses = []
+
     for step in range(1, steps + 1):
         x, y = sample_batch(buf, rng, batch, ctx)
         loss, grads = M.loss_and_grads(params, cfg, x, y)
+
         if entrenables is not None:
             grads = {k: g if k in entrenables else g * 0 for k, g in grads.items()}
+
         clip_grads(grads, 1.0)
-        # Solo lo entrenable pasa por AdamW: lo congelado no se toca, ni con el decaimiento.
+        # Only trainable weights go through AdamW: frozen ones are untouched, weight decay included.
         vivos = params if entrenables is None else {k: params[k] for k in entrenables}
         opt.step(vivos, grads, lr=cosine_lr(step - 1, steps, lr, warmup=max(steps // 20, 5)))
         losses.append(float(loss))
+
         if log_every and step % log_every == 0:
-            print(f"  learn step {step}/{steps} | loss {np.mean(losses[-log_every:]):.3f}", flush=True)
+            print(f"  learn step {step}/{steps} | loss {np.mean(losses[-log_every:]):.3f}",
+                  flush=True)
+
     return params, cfg, float(np.mean(losses[-min(50, len(losses)):]))
 
 
 def aprender(params, cfg, raw: bytes, replay: bytes, steps=200, lr=1e-4, batch=8,
              ratio=0.2, tolerance=0.05, seed=0, entrenables=None):
-    """Entrena con `raw` mezclado con `replay` y devuelve (params, veredicto).
+    """Train on `raw` mixed with `replay` and return (params, verdict).
 
-    El mismo camino para el CLI y para el servicio HTTP: parte el material en
-    entrenamiento y examen, entrena, y solo da el visto bueno si sabe más del
-    material nuevo sin empeorar el viejo más de `tolerance`.
+    Shared by the CLI and the HTTP service: splits the material into training
+    and exam, trains, and only approves if the model knows the new material
+    better without getting worse on the old one by more than `tolerance`.
     """
-    # Copia defensiva: AdamW actualiza en el sitio, así que sin esto un intento
-    # rechazado dejaría los pesos (y el servicio) tocados aunque no se guarden.
+    # Defensive copy: AdamW updates in place, so without this a rejected attempt
+    # would leave the weights (and the service) modified even if never saved.
     params = {k: np.array(v, copy=True) for k, v in params.items()}
     material_train, material_holdout = split_material(raw)
     antes_nuevo = bpb(params, cfg, to_array(material_holdout), n_windows=4)
     antes_viejo = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")
-
     params, cfg, train_loss = learn(
         params, cfg, material_train, replay, steps=steps, lr=lr, batch=batch,
         ratio=ratio, rng=np.random.default_rng(seed), entrenables=entrenables,
     )
-
     despues_nuevo = bpb(params, cfg, to_array(material_holdout), n_windows=4)
     despues_viejo = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")
     delta_nuevo = despues_nuevo - antes_nuevo
@@ -134,13 +143,13 @@ def main(argv=None):
     ap.add_argument("--weights", default=None)
     ap.add_argument("--data", nargs="+", required=True, help="new text to learn from")
     ap.add_argument("--correcciones", default="data/chat/correcciones.txt",
-                    help="fallos corregidos con `gravity corregir`: se aprenden como material nuevo")
+                    help="mistakes fixed with `gravity corregir`: learned as new material")
     ap.add_argument("--replay", default="data/seed", help="old text kept in the mix")
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--batch", type=int, default=8)
-    # Medido con 4 kB de material: 0.5 deja el repaso en +0.086 bpb (rechazado),
-    # 0.25 en +0.050 (aceptado al límite) y 0.2 en +0.039 (aceptado con margen).
+    # Measured with 4 kB of material: 0.5 leaves replay at +0.086 bpb (rejected),
+    # 0.25 at +0.050 (barely accepted) and 0.2 at +0.039 (accepted with margin).
     ap.add_argument("--ratio", type=float, default=0.2,
                     help="share of new material in the buffer")
     ap.add_argument("--tolerance", type=float, default=0.05,
@@ -154,23 +163,25 @@ def main(argv=None):
     from .data import read_bytes
 
     args.weights = str(resolve_weights(args.weights))
-
     raw = read_bytes(args.data)
+
     if not raw:
         raise SystemExit(f"no .txt/.md files under {args.data}")
 
-    # Lo que el usuario corrigió también es material nuevo: si no, se guardaba
-    # en el registro y no se aprendía nunca.
+    # User corrections are new material too: otherwise they would be stored in
+    # the log and never learned.
     corregido = Path(args.correcciones)
+
     if corregido.is_file():
         texto = corregido.read_bytes()
+
         if texto.strip():
             raw = raw + b"\n\n" + texto
             print(f"correcciones: {len(texto)/1024:.1f} kB de {corregido}")
 
     replay = read_bytes(args.replay) if args.replay else b""
-
     params, cfg, meta = load(args.weights)
+
     print(f"base: {describe(cfg)} | {args.weights} | {len(raw)/1024:.1f} kB of new material")
 
     t0 = time.time()
@@ -189,7 +200,8 @@ def main(argv=None):
     accepted = verdict["accepted"]
     print(f"before | new {before_new:.3f} bpb | replay {before_old:.3f} bpb")
 
-    out = Path(args.out or (args.weights if args.replace else args.weights.replace(".npz", "-learned.npz")))
+    out = Path(args.out or (args.weights if args.replace
+                            else args.weights.replace(".npz", "-learned.npz")))
     print(f"after  | new {after_new:.3f} bpb ({delta_new:+.3f}) | "
           f"replay {after_old:.3f} bpb ({delta_old:+.3f})")
     print(f"verdict: {'ACCEPTED' if accepted else 'REJECTED'} "
@@ -210,15 +222,19 @@ def main(argv=None):
         "weights_out": str(out) if accepted else None,
         "seconds": round(time.time() - t0, 1),
     }
+
     if accepted:
         save(out, params, cfg, meta={**{k: v for k, v in meta.items() if k != "cfg"},
                                      "learned_from": [Path(d).name for d in args.data],
                                      "learn_steps": args.steps})
         print(f"saved {out} ({out.stat().st_size/1024:.0f} kB)")
+
     log_path = Path(args.log)
     log_path.parent.mkdir(parents=True, exist_ok=True)
+
     with log_path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
     return 0 if accepted else 2
 
 

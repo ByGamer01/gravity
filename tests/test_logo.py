@@ -1,10 +1,10 @@
-"""El logo de arranque: la luna, los datos y que no se rompa sin color."""
+"""The startup logo: the moon, the model stats, and no breakage without colour."""
 
 from gravity import logo
 from gravity.io import load
 
 
-def test_el_banner_lleva_los_datos_de_verdad():
+def test_banner_shows_real_model_stats():
     params, cfg, meta = load("weights/gravity.npz")
     texto = logo.banner("weights/gravity.npz", cfg, meta, "auto", "aprende sola", color=False)
     assert "Gravity CLI" in texto
@@ -15,19 +15,19 @@ def test_el_banner_lleva_los_datos_de_verdad():
     assert "Modo auto: aprende sola" in texto
 
 
-def test_sin_color_no_se_cuela_ningun_escape():
+def test_no_escape_codes_without_colour():
     params, cfg, meta = load("weights/gravity.npz")
     texto = logo.banner("weights/gravity.npz", cfg, meta, color=False)
     assert "\x1b[" not in texto
 
 
-def test_con_color_pinta_y_conserva_el_texto():
+def test_colour_paints_and_keeps_the_text():
     params, cfg, meta = load("weights/gravity.npz")
     texto = logo.banner("weights/gravity.npz", cfg, meta, color=True)
     assert "\x1b[38;5;" in texto
     assert "Gravity CLI" in texto
 
 
-def test_las_filas_del_sprite_cuadran():
+def test_sprite_rows_have_equal_width():
     anchos = {len(logo._fila(fila, False)) for fila in logo.SPRITE}
     assert anchos == {len(logo.SPRITE[0]) * 2}

@@ -102,12 +102,37 @@ Measured with [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) and `gravit
 
 What that means for the target device, **a Raspberry Pi with 2 GB**:
 
-- **RAM is not the limit.** Leaving ~800 MB for the OS, Vosk (50–300 MB) and the window server, ~1.2 GB remains for the model: up to ~250 M parameters in float32, and 125 M (~550 MB) with room to spare. An inference engine in C or Rust that kept the weights in int8 would fit four times more.
+- **RAM is not the limit.** Leaving ~800 MB for the OS, Vosk (50–300 MB) and the window server, ~1.2 GB remains for the model. Gravity keeps the weights in int8 in RAM (see [below](#int8-and-int4-weights-like-llamacpp)), so that is ~1 B parameters, or ~1.9 B in int4; a 0.5 B model is ~560 MB in int8 and ~310 MB in int4.
 - **Speed is the limit on the device.** In Gravity a token is a byte, so 2,000 tokens/s is ~400 words per second. A person reads ~5 words per second and a speech synthesizer says ~15 bytes per second, so 100–200 B/s is plenty for a voice assistant. Writing the inference loop in C or Rust (like llama.cpp) would remove the Python overhead and is expected to give 5–10×.
 - **Training compute is the limit on quality.** Bigger only helps if the model sees enough text; see [Training](#train-your-own-gravity).
 - **Below 27 MB of RAM is not possible with this implementation**: that is the Python + NumPy floor, not Gravity's.
 
-The first step past that plan is already in the repo: [`weights/gravity-d512.npz`](weights/README.md#el-gravity-grande-a-medio-entrenar), with 37 M parameters, trained on 1.2 GB of text. It is a **half-trained** checkpoint (step 12,000 of 56,000, 2.039 bits/byte) and does not answer coherently yet. On the Mac it uses 383 MB of RAM and writes about 107 bytes/s. The default model does not change.
+The first step past that plan is already in the repo: [`weights/gravity-d512.npz`](weights/README.md#el-gravity-grande-a-medio-entrenar), with 37 M parameters, trained on 1.2 GB of text. It is a **half-trained** checkpoint (step 12,000 of 56,000, 2.039 bits/byte) and does not answer coherently yet. On the Mac it uses 109 MB of RAM in int8 (221 MB in float32) and writes about 110–140 bytes/s. The default model does not change.
+
+### int8 and int4 weights, like llama.cpp
+
+Gravity does what llama.cpp and the GGUF files do: the weights stay **in int8 or int4 in RAM** and are multiplied **as integers**, never turned into float32. Every weight matrix, the byte table `wte` and the position table `wpe` included, is stored in blocks of 32 values with one scale per block (the `Q8_0` and `Q4_0` formats). Only the 1-D vectors (normalisation gains and biases, under 0.1 % of the weights) stay in float32, as in a GGUF. The input of each matrix product is also quantized to int8 per block, and each block is an integer dot product written in C ([`gravity/cuant.c`](gravity/cuant.c)) with ARM NEON: two `vdotq_s32` per block on CPUs with dot-product instructions (Raspberry Pi 5, Apple), widening multiplies on the Pi 4, plain C elsewhere. Four output columns are computed at once with separate accumulators, as ggml does.
+
+The C file compiles itself the first time with the system's `cc` (Raspberry Pi OS ships it) and is cached in `~/.cache/gravity/`; without a compiler Gravity warns and stays in float32. Loading reads one array at a time from the `.npz`, so the whole model is never in float32, and learning (`/aprender`, the autopilot, `serve /learn`) reads the float weights from disk only while it trains.
+
+```bash
+python -m gravity sample ...                    # int8 (Q8_0): the default
+GRAVITY_CUANT=q4 python -m gravity sample ...   # int4 (Q4_0): half the RAM again
+GRAVITY_CUANT=f32 python -m gravity sample ...  # float32, as before
+```
+
+Measured on an Apple M6 (200 bytes generated; RAM is the whole process, ~36 MB of which is Python + NumPy):
+
+| Model | Format | Peak RAM | Bytes/s | Choice exam | Held-out *Quijote* |
+|---|---|---|---|---|---|
+| `gravity-d512.npz` (37 M) | float32 | 221 MB | 108 | 70 % | 2.017 bpb |
+| | **int8** | **109 MB** | 112 | 70 % | 2.016 bpb |
+| | int4 | 91 MB | 143 | 70 % | 2.026 bpb |
+| `gravity.npz` (0.8 M) | float32 | 46 MB | 1,190 | 65 % | 1.697 bpb |
+| | **int8** | 43 MB | 658 | 65 % | 1.698 bpb |
+| | int4 | 43 MB | 723 | 57 % | 1.807 bpb |
+
+int8 costs nothing measurable. int4 is fine on the 37 M model and hurts the tiny one, as expected: the fewer the weights, the more each rounding error counts. On the Mac, NumPy's float32 uses Apple's matrix coprocessor, so the integer kernel only ties or wins on the bigger model; a Raspberry Pi has no such coprocessor, and that is where integer dot products pay off. The tiny model is slower in int8 because each product is so small that the call into C costs more than the arithmetic. Not yet measured on a physical Pi.
 
 ## Remembering you straight away
 

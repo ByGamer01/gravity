@@ -16,15 +16,18 @@ GPU_NAMES = {"cupy", "gpu", "cuda"}
 
 def select(name: str | None = None):
     choice = (name or os.environ.get("GRAVITY_BACKEND") or "numpy").strip().lower()
+
     if choice in GPU_NAMES:
         try:
             import cupy as cp
 
             if cp.cuda.runtime.getDeviceCount() == 0:
                 raise RuntimeError("no CUDA device")
+
             return cp, "cupy"
         except Exception as exc:  # noqa: BLE001 - fall back, never crash a run
             print(f"gravity: GPU backend unavailable ({exc}); using NumPy on the CPU")
+
     import numpy as np
 
     return np, "numpy"
