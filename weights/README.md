@@ -103,4 +103,4 @@ python -m gravity --weights weights/gravity-d512.npz --max-tokens 120 "<usuario>
 
 ## Licence
 
-MIT, same as the code. You may use, copy, modify and retrain it; attribution to the project is appreciated.
+MIT, same as the code. You may use, copy, modify and retrain it; credit to Shacortes and ByGamer01 is appreciated.
