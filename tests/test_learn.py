@@ -66,7 +66,6 @@ def test_cli_records_verdict_and_only_saves_when_accepted(tmp_path):
     base = make_model(tmp_path)
     out = tmp_path / "learned.npz"
     log = tmp_path / "learn-log.jsonl"
-
     code = L.main([
         "--weights", str(base), "--data", str(corpus), "--replay", str(corpus),
         "--steps", "20", "--lr", "2e-3", "--batch", "4", "--out", str(out),
@@ -75,6 +74,7 @@ def test_cli_records_verdict_and_only_saves_when_accepted(tmp_path):
     record = json.loads(log.read_text().strip().splitlines()[-1])
     assert set(record) >= {"before", "after", "accepted", "weights_out", "material_bytes"}
     assert code in (0, 2)
+
     if record["accepted"]:
         assert code == 0 and out.exists() and record["weights_out"] == str(out)
     else:
@@ -132,5 +132,6 @@ def test_last_layer_only_leaves_the_rest_untouched():
     assert entrenables and all(k.startswith("l1.") for k in entrenables)
     learn(params, cfg, b"hola mundo " * 200, b"adios " * 200, steps=5, lr=1e-2,
           entrenables=entrenables, log_every=0)
+
     for k in params:
         assert (params[k] == antes[k]).all() != (k in entrenables), k

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Code comments, docstrings, test names, secondary READMEs and the Colab notebook are now in English; the model's Spanish data, matcher rules and user-facing messages are unchanged.
+Code comments, docstrings, test names, secondary READMEs and the Colab notebook are now in English and the code follows a documented layout style (blank lines around blocks, 100-column lines), with no change in behaviour or in the model's Spanish data, rules and messages.
 
 ## [0.0.1] - 2026-12-16
 

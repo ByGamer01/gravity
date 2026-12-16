@@ -40,8 +40,10 @@ _EN = re.compile(rf"\ben\s+{_N}\s*{_U}\b", re.I)
 _A_LAS = re.compile(r"\ba\s+las?\s+(\d{1,2})(?:[:.h](\d{2}))?\b", re.I)
 _RECORDAR = re.compile(r"^\s*(?:por favor,?\s*)?(recu[eé]rdame|av[ií]same|recordatorio)\b", re.I)
 _TEMPORIZADOR = re.compile(r"\btemporizador\s+de\s+" + _N + r"\s*" + _U + r"\b", re.I)
-_LISTAR = re.compile(r"^\s*(qu[eé] tengo pendiente|recordatorios|mis recordatorios|pendientes)\s*\??\s*$", re.I)
-_BORRAR = re.compile(r"^\s*(borra|quita|cancela)\s+(los\s+|mis\s+)?(recordatorios|temporizadores|pendientes)\s*$", re.I)
+_LISTAR = re.compile(r"^\s*(qu[eé] tengo pendiente|recordatorios|mis recordatorios|pendientes)"
+                     r"\s*\??\s*$", re.I)
+_BORRAR = re.compile(r"^\s*(borra|quita|cancela)\s+(los\s+|mis\s+)?"
+                     r"(recordatorios|temporizadores|pendientes)\s*$", re.I)
 
 
 def _numero(texto: str) -> float:
@@ -61,12 +63,15 @@ def interpretar(texto: str, ahora: float | None = None) -> dict | None:
     {"accion": "listar"} or {"accion": "borrar"}.
     """
     ahora = time.time() if ahora is None else ahora
+
     if _LISTAR.match(texto):
         return {"accion": "listar"}
+
     if _BORRAR.match(texto):
         return {"accion": "borrar"}
 
     m = _TEMPORIZADOR.search(texto)
+
     if m:
         segundos = _numero(m.group(1)) * UNIDADES[m.group(2).lower()]
         return {"accion": "nueva", "cuando": ahora + segundos,
@@ -74,32 +79,44 @@ def interpretar(texto: str, ahora: float | None = None) -> dict | None:
 
     if not _RECORDAR.match(texto):
         return None
+
     resto = _RECORDAR.sub("", texto, count=1)
     m = _EN.search(resto)
+
     if m:
         cuando = ahora + _numero(m.group(1)) * UNIDADES[m.group(2).lower()]
     else:
         m = _A_LAS.search(resto)
+
         if not m:
             return None
+
         hora, minuto = int(m.group(1)), int(m.group(2) or 0)
+
         if hora > 23 or minuto > 59:
             return None
+
         base = datetime.fromtimestamp(ahora)
         objetivo = base.replace(hour=hora, minute=minuto, second=0, microsecond=0)
+
         if objetivo.timestamp() <= ahora:
             objetivo += timedelta(days=1)  # «a las 8» said at 9 means tomorrow
+
         cuando = objetivo.timestamp()
+
     que = _limpiar(resto[:m.start()] + " " + resto[m.end():])
     return {"accion": "nueva", "cuando": cuando, "que": que}
 
 
 def _cuanto(segundos: float) -> str:
     segundos = max(0, round(segundos))
+
     if segundos < 60:
         return f"{segundos} s"
+
     if segundos < 3600:
         return f"{segundos // 60} min"
+
     return f"{segundos // 3600} h {segundos % 3600 // 60:02d} min"
 
 
@@ -143,29 +160,39 @@ class Agenda:
     def vencidas(self, ahora: float | None = None) -> list[dict]:
         """Remove and return the reminders that are due."""
         ahora = time.time() if ahora is None else ahora
+
         with self.candado:
             tareas = self._leer()
             hechas = [t for t in tareas if t["cuando"] <= ahora]
+
             if hechas:
                 self._escribir([t for t in tareas if t["cuando"] > ahora])
+
             return hechas
 
     def atender(self, texto: str, ahora: float | None = None) -> str | None:
         """If the sentence is for the agenda, carry it out and return the reply."""
         ahora = time.time() if ahora is None else ahora
         orden = interpretar(texto, ahora)
+
         if orden is None:
             return None
+
         if orden["accion"] == "listar":
             tareas = self.pendientes()
+
             if not tareas:
                 return "no tienes nada pendiente"
+
             return "\n".join(f"- en {_cuanto(t['cuando'] - ahora)}: {t['que']}" for t in tareas)
+
         if orden["accion"] == "borrar":
             return f"borrados {self.borrar()} recordatorios"
+
         self.nueva(orden["que"], orden["cuando"])
         hora = datetime.fromtimestamp(orden["cuando"]).strftime("%H:%M")
-        return f"hecho: te aviso a las {hora} (en {_cuanto(orden['cuando'] - ahora)}): {orden['que']}"
+        return (f"hecho: te aviso a las {hora} (en {_cuanto(orden['cuando'] - ahora)}): "
+                f"{orden['que']}")
 
 
 class Reloj:

@@ -27,7 +27,8 @@ def test_translation_keeps_the_turns():
     assert valida(original, "<usuario> ¿Cuánto es 2+2?\n<gravity> Es 4.") == \
         "<usuario> ¿Cuánto es 2+2?\n<gravity> Es 4.\n\n"
     assert valida(original, "¿Cuánto es 2+2? Es 4.") is None           # lost the markers
-    assert valida(original, "<usuario> 2+2是多少?\n<gravity> 是4。") is None  # drifted into Chinese
+    # drifted into Chinese
+    assert valida(original, "<usuario> 2+2是多少?\n<gravity> 是4。") is None
     assert valida(original, "<usuario> ¿?\n<gravity> 4") is None        # too short
 
 

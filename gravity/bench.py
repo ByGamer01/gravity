@@ -35,7 +35,8 @@ def bench(weights, tokens=48, prompt="Hola"):
     t0 = time.perf_counter()
     produced = sum(1 for _ in M.sample_stream(params, cfg, ids, tokens, 0.8, 40, seed=0))
     elapsed = time.perf_counter() - t0
-    # count from the loaded shapes: M.n_params builds a full float model and would pollute the measured RAM
+    # count from the loaded shapes: M.n_params builds a full float model and would pollute
+    # the measured RAM
     n = int(sum(int(np.prod(v.shape)) for v in params.values()))
     return {
         "weights": str(weights),
@@ -64,11 +65,14 @@ def main(argv=None):
     args = ap.parse_args(argv)
     args.weights = str(resolve_weights(args.weights))
     out = bench(args.weights, args.tokens, args.prompt)
+
     if args.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0
+
     for k, v in out.items():
         print(f"{k:20s} {v}")
+
     return 0
 
 

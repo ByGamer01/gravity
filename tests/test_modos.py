@@ -13,7 +13,8 @@ TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_hea
 
 
 def make_session(tmp_path, **kwargs):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     salida = io.StringIO()
     return repl.Sesion(base, out=salida, color=False, stats=False, **kwargs), salida
 
@@ -31,6 +32,7 @@ def test_resolve_understands_aliases_and_rejects_unknown():
     assert modos.resolver("ask").nombre == "preguntar"
     assert modos.resolver("read-only").nombre == "lectura"
     assert modos.resolver("yolo").nombre == "bypass"
+
     with pytest.raises(KeyError):
         modos.resolver("modo-inventado")
 
@@ -73,9 +75,10 @@ def test_read_only_records_nothing(tmp_path, monkeypatch):
 def test_bypass_learns_from_almost_nothing(tmp_path, monkeypatch):
     sesion, salida = make_session(tmp_path, modo="bypass", hilo=False)
     antes = Path(sesion.weights).read_bytes()
-    monkeypatch.setattr(learn, "aprender",
-                        lambda params, cfg, raw, replay, **k: ({k2: v + 0.5 for k2, v in params.items()},
-                                                               cfg, veredicto(True)))
+    monkeypatch.setattr(
+        learn, "aprender",
+        lambda params, cfg, raw, replay, **k: ({k2: v + 0.5 for k2, v in params.items()},
+                                               cfg, veredicto(True)))
     assert sesion.auto.umbral == modos.BYPASS.umbral
     sesion.linea("doce letras o más")
     assert Path(sesion.weights).read_bytes() != antes
@@ -88,6 +91,7 @@ def test_ask_mode_requests_permission_before_saving(tmp_path, monkeypatch):
     antes = Path(sesion.weights).read_bytes()
     monkeypatch.setattr(learn, "aprender",
                         lambda params, cfg, raw, replay, **k: (params, cfg, veredicto(True)))
+
     def aprender_tocado(params, cfg, raw, replay, **k):
         return ({k2: v + 0.5 for k2, v in params.items()}, cfg, veredicto(True))
 

@@ -15,7 +15,8 @@ TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_hea
 @pytest.fixture
 def gravity_por_mcp(tmp_path):
     """Gravity as an MCP server in another process, with its own home directory."""
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     cliente = mcp.ClienteMCP(sys.executable, ["-m", "gravity", "mcp", "--weights", str(base)],
                              env={"GRAVITY_HOME": str(tmp_path / "casa")}, timeout=60)
     yield cliente
@@ -25,13 +26,15 @@ def gravity_por_mcp(tmp_path):
 def test_another_ai_uses_gravity_over_mcp(gravity_por_mcp):
     nombres = {h["name"] for h in gravity_por_mcp.herramientas()}
     assert {"hablar", "memoria"} <= nombres
-    assert gravity_por_mcp.llamar("hablar", {"mensaje": "me llamo Ana"}) == "encantado, Ana. me acuerdo."
+    assert (gravity_por_mcp.llamar("hablar", {"mensaje": "me llamo Ana"})
+            == "encantado, Ana. me acuerdo.")
     assert "Ana" in gravity_por_mcp.llamar("memoria")
     assert gravity_por_mcp.llamar("no_existe").startswith("error:")
 
 
 def test_gravity_uses_an_mcp_and_shortcuts(tmp_path, monkeypatch):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     casa = tmp_path / "casa"
     casa.mkdir()
     # The MCP server it uses is another Gravity: enough to exercise the full path.
@@ -43,6 +46,7 @@ def test_gravity_uses_an_mcp_and_shortcuts(tmp_path, monkeypatch):
     monkeypatch.setattr(mcp, "CASA", casa)
     out = io.StringIO()
     s = repl.Sesion(base, out=out, color=False, stats=False)
+
     try:
         s.linea("/mcp")
         assert "otro" in out.getvalue()
@@ -50,7 +54,8 @@ def test_gravity_uses_an_mcp_and_shortcuts(tmp_path, monkeypatch):
         assert "hablar" in out.getvalue()
         s.linea('/mcp otro hablar {"mensaje": "me llamo Luis"}')
         assert "encantado, Luis" in out.getvalue()
-        assert "Luis" in s.preguntar("que sabe el otro")  # the shortcut, without accents or punctuation
+        # the shortcut, without accents or punctuation
+        assert "Luis" in s.preguntar("que sabe el otro")
         s.linea("/mcp nadie memoria")
         assert "no he podido usar nadie/memoria" in out.getvalue()
     finally:
@@ -98,22 +103,30 @@ def test_hub_serves_a_satellite(tmp_path):
         def sintetizar(self, texto):
             return b"RIFF" + texto.encode()
 
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     srv, interfaz = ui.crear_servidor("127.0.0.1", 0, clave="k", weights=str(base),
                                       oido=OidoFalso(), altavoz=AltavozFalso())
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/api/voz"
+
     try:
         pet = urllib.request.Request(url, data=b"\0" * 32000, headers={"X-Gravity-Clave": "k"})
+
         with urllib.request.urlopen(pet) as r:
             assert unquote(r.headers["X-Gravity-Texto"]) == "me llamo Ana"
             assert unquote(r.headers["X-Gravity-Respuesta"]) == "encantado, Ana. me acuerdo."
             assert r.read() == b"RIFFencantado, Ana. me acuerdo."
+
         sin_clave = urllib.request.Request(url, data=b"\0" * 10)
+
         with pytest.raises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(sin_clave)
+
         assert e.value.code == 401
-        enorme = urllib.request.Request(url, data=b"\0" * (ui.MAX_AUDIO + 2), headers={"X-Gravity-Clave": "k"})
+        enorme = urllib.request.Request(url, data=b"\0" * (ui.MAX_AUDIO + 2),
+                                        headers={"X-Gravity-Clave": "k"})
+
         with pytest.raises((urllib.error.HTTPError, urllib.error.URLError, ConnectionError)) as e:
             urllib.request.urlopen(enorme)
     finally:

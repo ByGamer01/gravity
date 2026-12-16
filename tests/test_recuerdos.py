@@ -22,12 +22,14 @@ def test_name_facts_notes_and_forgetting(tmp_path):
     assert r.atender("recuerda que Toby es mi perro") == "apuntado: Toby es mi perro."
     resumen = r.atender("¿qué sabes de mí?")
     assert "David" in resumen and "azul" in resumen and "Toby" in resumen
-    assert Recuerdos(tmp_path / "r.json").atender("como me llamo") == "te llamas David."  # persisted on disk
+    # persisted on disk
+    assert Recuerdos(tmp_path / "r.json").atender("como me llamo") == "te llamas David."
     assert r.atender("olvida lo que sabes de mí").startswith("hecho")
     assert r.atender("como me llamo") == "no me lo has dicho. ¿cómo te llamas?"
 
 
-@pytest.mark.parametrize("frase", ["soy programador", "hola", "¿qué hora es?", "escribe un poema"])
+@pytest.mark.parametrize("frase",
+                         ["soy programador", "hola", "¿qué hora es?", "escribe un poema"])
 def test_everything_else_goes_to_the_model(tmp_path, frase):
     assert Recuerdos(tmp_path / "r.json").atender(frase) is None
 
@@ -40,10 +42,12 @@ def test_correction_applies_to_the_same_question(tmp_path):
 
 
 def test_session_learns_from_mistake_immediately(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     out = io.StringIO()
     s = repl.Sesion(base, out=out, color=False, stats=False, auto=True, hilo=False,
                     evolve_al_salir=False)
+
     try:
         s.linea("¿quién escribió el Quijote?")
         s.linea("no, fue Cervantes")
@@ -57,8 +61,10 @@ def test_session_learns_from_mistake_immediately(tmp_path):
 
 
 def test_mobile_window_also_remembers(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     interfaz = ui.Interfaz(weights=base, salida=io.StringIO())
+
     try:
         interfaz.responder("me llamo Ana")
         assert interfaz.responder("cómo me llamo")["respuesta"] == "te llamas Ana."
@@ -76,11 +82,14 @@ def test_what_counts_as_a_question(frase, es):
 
 
 def test_says_i_dont_know_and_learns_the_answer(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    # a random model knows nothing: with umbral_sabe 99 it always says "I don't know"
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     out = io.StringIO()
     s = repl.Sesion(base, out=out, color=False, stats=False, auto=True, hilo=False,
                     evolve_al_salir=False)
-    s.umbral_sabe = 99.0  # a random model knows nothing: always "I don't know"
+    s.umbral_sabe = 99.0
+
     try:
         assert s.preguntar("¿Cuál es la capital de Mongolia?") == repl.NO_LO_SE
         s.linea("Ulán Bator")

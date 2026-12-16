@@ -19,28 +19,35 @@ def _datos(seed=0):
     return x, np.roll(x, -1, axis=1)
 
 
-@pytest.mark.parametrize("chunk,olvido", [(16, 0.0), (4, 0.0), (3, 0.0), (4, -15.0), (32, 0.0), (32, -15.0)])
+@pytest.mark.parametrize("chunk,olvido",
+                         [(16, 0.0), (4, 0.0), (3, 0.0), (4, -15.0), (32, 0.0), (32, -15.0)])
 def test_same_loss_and_gradients(chunk, olvido):
     """Chunks: one padded, several exact, several padded; and α ≈ e⁻¹⁵,
     which the trained model actually uses in some of its channels."""
     params = {k: v.astype(np.float64) for k, v in model.init_params(CFG, seed=1).items()}
+
     for i in range(CFG["n_layer"]):
         params[f"l{i}.a_b"] += olvido
+
     x, y = _datos()
     p = tt.a_torch(params, "cpu", torch.float64)
     loss_t, _, cargas = tt.forward(p, CFG, torch.as_tensor(x), torch.as_tensor(y), chunk=chunk)
     loss_t.backward()
 
+    # loss_and_grads updates route_bias in place, hence the copy
     copia = {k: v.copy() for k, v in params.items()}
-    loss_n, grads = model.loss_and_grads(copia, CFG, x, y)  # updates route_bias in place
+    loss_n, grads = model.loss_and_grads(copia, CFG, x, y)
 
     assert loss_t.item() == pytest.approx(loss_n, rel=1e-10)
+
     for name, g in grads.items():
         if name.endswith("route_bias"):
             continue
+
         np.testing.assert_allclose(p[name].grad.numpy(), g, rtol=1e-7, atol=1e-8, err_msg=name)
 
     tt.equilibrar(p, CFG, cargas)
+
     for i in range(CFG["n_layer"]):
         k = f"l{i}.route_bias"
         np.testing.assert_allclose(p[k].numpy(), copia[k], err_msg=k)

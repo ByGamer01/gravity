@@ -24,9 +24,11 @@ class ApiFalsa:
             nuevos = [u for u in self.entrantes if u["update_id"] >= params["offset"]]
             self.entrantes = []
             return nuevos
+
         if metodo == "sendMessage":
             self.enviados.append((params["chat_id"], params["text"]))
             return {}
+
         raise AssertionError(metodo)
 
 
@@ -36,7 +38,8 @@ def msg(uid, chat, texto):
 
 @pytest.fixture()
 def interfaz(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     i = ui.Interfaz(weights=base, salida=io.StringIO())
     yield i
     i.cerrar()
@@ -73,11 +76,15 @@ def test_due_reminder_arrives_over_telegram(interfaz):
     bot = telegram.Bot(api, interfaz, {YO})
     bot.una_vuelta(0)
     assert api.enviados[0][1].startswith("hecho: te aviso")
+
     for _ in range(40):
         bot.una_vuelta(0)
+
         if len(api.enviados) > 1:
             break
+
         time.sleep(0.1)
+
     assert api.enviados[1] == (YO, "⏰ temporizador de 1 segundo")
 
 

@@ -41,6 +41,7 @@ def _check(name, arr, grad, loss_of, h=1e-6, per_param=4, seed=7):
     flat = arr.reshape(-1)
     rng = np.random.default_rng(seed)
     worst = 0.0
+
     for j in rng.choice(flat.size, size=min(per_param, flat.size), replace=False):
         old = flat[j]
         flat[j] = old + h
@@ -49,6 +50,7 @@ def _check(name, arr, grad, loss_of, h=1e-6, per_param=4, seed=7):
         lm = loss_of()
         flat[j] = old
         worst = max(worst, _rel((lp - lm) / (2 * h), float(np.asarray(grad).reshape(-1)[j])))
+
     return worst
 
 
@@ -69,8 +71,9 @@ def test_rmsnorm_matches_finite_differences():
 
 def test_situ_glu_is_bounded_where_gelu_would_blow_up():
     """|act| <= beta1 * beta2 however large the input gets: that is the point."""
+    # x is far outside tanh's linear zone
     rng = np.random.default_rng(0)
-    x = rng.standard_normal((3, 5)) * 50.0  # far outside tanh's linear zone
+    x = rng.standard_normal((3, 5)) * 50.0
     wg, wu, wo = (rng.standard_normal((5, 4)) * 10.0, rng.standard_normal((5, 4)) * 10.0,
                   rng.standard_normal((4, 6)))
     _, cache = k3.situ_glu(x, wg, wu, wo)
@@ -90,6 +93,7 @@ def test_situ_glu_gradients_match_finite_differences():
     dy = rng.standard_normal((3, 6))
     dx, g = k3.situ_glu_backward(dy, cache)
     loss_of = lambda: float((k3.situ_glu(x, wg, wu, wo)[0] * dy).sum())  # noqa: E731
+
     for name, arr, grad in (("x", x, dx), ("gate", wg, g["gate_w"]),
                             ("up", wu, g["up_w"]), ("out", wo, g["out_w"])):
         assert _check(name, arr, grad, loss_of) < 1e-6, name
@@ -124,13 +128,16 @@ def test_kda_gradients_match_finite_differences():
     params = _f64(cfg)
     rng = np.random.default_rng(3)
     x = rng.standard_normal((2, 6, cfg["d_model"])) * 0.5
+
     for name in ("qkv_w", "qkv_b", "a_w", "a_b", "b_w", "b_b", "o_w", "o_b"):
         params["l0." + name] += rng.standard_normal(params["l0." + name].shape) * 0.1
+
     dy = rng.standard_normal((2, 6, cfg["d_model"])) * 0.1
     _, cache = k3.kda_forward(params, "l0.", x, cfg)
     dx, g = k3.kda_backward(params, "l0.", cache, dy)
     loss_of = lambda: float((k3.kda_forward(params, "l0.", x, cfg)[0] * dy).sum())  # noqa: E731
     assert _check("dx", x, dx, loss_of) < 1e-6
+
     for name in ("qkv_w", "qkv_b", "a_w", "a_b", "b_w", "b_b", "o_w", "o_b"):
         err = _check(name, params["l0." + name], g["l0." + name], loss_of)
         assert err < 1e-5, (name, err)
@@ -141,15 +148,20 @@ def test_moe_shared_and_routed_gradients_match_finite_differences():
     params = _f64(cfg)
     rng = np.random.default_rng(4)
     x = rng.standard_normal((2, 5, cfg["d_model"])) * 0.5
+
     for name in list(params):
-        if name.startswith("l0.") and any(t in name for t in ("e0", "e1", "e2", "e3", "sh_", "down", "up_", "router")):
+        if (name.startswith("l0.")
+                and any(t in name
+                        for t in ("e0", "e1", "e2", "e3", "sh_", "down", "up_", "router"))):
             params[name] += rng.standard_normal(params[name].shape) * 0.1
+
     dy = rng.standard_normal((2, 5, cfg["d_model"])) * 0.1
     _, cache = k3.moe_forward(params, "l0.", x, cfg)
     grads = {}
     dx = k3.moe_backward(params, "l0.", cache, dy, grads)
     loss_of = lambda: float((k3.moe_forward(params, "l0.", x, cfg)[0] * dy).sum())  # noqa: E731
     assert _check("dx", x, dx, loss_of) < 1e-6
+
     for name in ("l0.sh_gate_w", "l0.sh_out_w", "l0.down_w", "l0.up_w",
                  "l0.router_w", "l0.e0.gate_w", "l0.e0.up_w", "l0.e0.out_w"):
         err = _check(name, params[name], grads[name], loss_of)
@@ -163,8 +175,10 @@ def test_k3_full_model_gradients_match_finite_differences():
     cfg = TINY_K3
     params = _f64(cfg)
     rng = np.random.default_rng(5)
+
     for k in params:
         params[k] += rng.standard_normal(params[k].shape) * 0.05
+
     idx = rng.integers(0, 256, size=(2, cfg["ctx"]))
     tgt = rng.integers(0, 256, size=(2, cfg["ctx"]))
     loss, grads = model.loss_and_grads(params, cfg, idx, tgt)
@@ -172,8 +186,10 @@ def test_k3_full_model_gradients_match_finite_differences():
     assert set(grads) == set(params)
     loss_of = lambda: float(model.forward(params, cfg, idx, tgt)[0])  # noqa: E731
     worst = 0.0
+
     for name, arr in params.items():
         worst = max(worst, _check(name, arr, grads[name], loss_of, seed=11))
+
     assert worst < 2e-4, worst
 
 
@@ -189,10 +205,14 @@ def test_k3_parameters_cover_all_blocks():
     """Every block allocates the KDA and MoE tensors; no silent shared weights."""
     cfg = dict(TINY_K3, n_layer=2)
     params = model.init_params(cfg, 0)
+
     for i in range(2):
-        for suffix in ("qkv_w", "a_w", "b_w", "o_w", "router_w", "down_w", "up_w", "ln1_g", "ln2_g"):
+        for suffix in ("qkv_w", "a_w", "b_w", "o_w", "router_w", "down_w", "up_w",
+                       "ln1_g", "ln2_g"):
             assert f"l{i}.{suffix}" in params, suffix
+
         assert "ln1_b" not in params  # RMSNorm has a gain only
+
     assert "lnf_b" not in params
 
 
@@ -227,12 +247,14 @@ def test_k3_trains_without_nan(steps):
     opt = AdamW(params, lr=1e-3, weight_decay=0.01)
     rng = np.random.default_rng(6)
     losses = []
+
     for _ in range(steps):
         idx = rng.integers(0, 256, size=(2, cfg["ctx"]))
         tgt = rng.integers(0, 256, size=(2, cfg["ctx"]))
         loss, grads = model.loss_and_grads(params, cfg, idx, tgt)
         losses.append(float(loss))
         opt.step(params, grads)
+
     assert all(np.isfinite(l) for l in losses)
     assert losses[-1] < 9.0
 
@@ -248,8 +270,10 @@ def test_kda_step_matches_the_loop_exactly():
     out, cache = k3.kda_forward(params, "l0.", x, cfg)
     S = np.zeros_like(cache["states"][0])
     o = None
+
     for t in range(x.shape[1]):
         o, S = k3.kda_step(params, "l0.", x[:, t : t + 1], S, cfg)
+
     assert np.allclose(S, cache["states"][-1], atol=0)
     assert np.allclose(o, out[:, -1:], atol=0)
 
@@ -261,8 +285,10 @@ def test_forward_step_matches_the_full_prefix():
     completo = model.logits_last(params, cfg, ids)
     state = model.init_state(cfg, batch=1)
     last = None
+
     for i in ids[0]:
         last = model.forward_step(params, cfg, np.array([i]), state)
+
     assert np.allclose(completo, last, atol=1e-6)
     # the state does not grow with context: always dk x dk per head
     assert state["S"][0].shape == (1, cfg["kda_heads"], cfg["kda_dim"], cfg["kda_dim"])
@@ -275,16 +301,18 @@ def test_stateful_generation_is_faster_than_repeating_the_prefix():
     cfg = dict(TINY_K3, n_layer=2, ctx=32)
     params = model.init_params(cfg, 0)
     prompt = list(b"En un lugar de la Mancha")
-
     t0 = time.time()
+
     list(model.sample_stream(params, cfg, np.array([prompt]), max_new_tokens=24, seed=1))
     rapido = time.time() - t0
 
     def lento():
         ids = list(prompt)
+
         for _ in range(24):
             last = model.logits_last(params, cfg, np.array([ids[-cfg["ctx"]:]]))
             ids.append(int(model.next_token(last, 0.8, None, np.random.default_rng(1))[0]))
+
         return ids
 
     t0 = time.time()
@@ -313,10 +341,11 @@ BAL = dict(TINY_K3, moe_balance=0.01)
 
 
 def test_bias_selects_but_does_not_weight():
+    # the bias forces expert 0 and vetoes expert 3
     params = _f64(BAL)
     rng = np.random.default_rng(3)
     x = rng.standard_normal((2, 5, BAL["d_model"])) * 0.5
-    params["l0.route_bias"][:] = [100.0, 0.0, 0.0, -100.0]  # force expert 0, veto expert 3
+    params["l0.route_bias"][:] = [100.0, 0.0, 0.0, -100.0]
     _, cache = k3.moe_forward(params, "l0.", x, BAL)
     assert (cache["part"] == 0).any(-1).all() and not (cache["part"] == 3).any()
     logits = cache["x"] @ params["l0.router_w"]
@@ -340,8 +369,10 @@ def test_bias_rises_for_underloaded_experts():
 def test_gradients_stay_exact_with_balancing():
     params = _f64(BAL)
     rng = np.random.default_rng(5)
+
     for k in params:
         params[k] += rng.standard_normal(params[k].shape) * 0.05
+
     idx = rng.integers(0, 256, size=(2, BAL["ctx"]))
     tgt = rng.integers(0, 256, size=(2, BAL["ctx"]))
     loss, grads = model.loss_and_grads(params, BAL, idx, tgt)
@@ -354,8 +385,9 @@ def test_gradients_stay_exact_with_balancing():
 def test_old_weights_without_bias_route_the_same():
     params = _f64(TINY_K3)
     assert "l0.route_bias" not in params
+    # γ in cfg but no bias: nothing changes
     x = np.random.default_rng(1).standard_normal((1, 4, TINY_K3["d_model"]))
-    a, _ = k3.moe_forward(params, "l0.", x, BAL)  # γ in cfg but no bias: nothing changes
+    a, _ = k3.moe_forward(params, "l0.", x, BAL)
     b, _ = k3.moe_forward(params, "l0.", x, TINY_K3)
     np.testing.assert_array_equal(a, b)
 

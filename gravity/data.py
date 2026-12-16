@@ -12,21 +12,27 @@ TEXT_SUFFIXES = {".txt", ".md"}
 def find_texts(paths) -> list[Path]:
     if isinstance(paths, (str, Path)):
         paths = [paths]
+
     files: list[Path] = []
+
     for raw in paths:
         p = Path(raw)
+
         if p.is_dir():
             files.extend(sorted(q for q in p.rglob("*") if q.suffix.lower() in TEXT_SUFFIXES))
         elif p.suffix.lower() in TEXT_SUFFIXES:
             files.append(p)
+
     return files
 
 
 def read_bytes(paths) -> bytes:
     """Concatenate every text file found, separated by a blank line."""
     chunks = []
+
     for f in find_texts(paths):
         chunks.append(Path(f).read_bytes())
+
     return b"\n\n".join(chunks)
 
 
@@ -41,8 +47,10 @@ class Corpus:
         # uint8, not int64: 1 byte per character instead of 8 (500 MB of text stays
         # 500 MB, not 4 GB); only the batch fed to the model is converted.
         data = np.frombuffer(raw, dtype=np.uint8)
+
         if len(data) < val_bytes * 2:
             val_bytes = max(len(data) // 10, 1)
+
         self.val = data[-val_bytes:]
         self.train = data[:-val_bytes]
         self.raw = raw
@@ -62,14 +70,18 @@ class Corpus:
         ctx = min(ctx, len(self.val) - 1)
         stride = max(ctx, 1)
         need = batch * stride + 1
+
         if need > len(self.val):
             batch = max(1, (len(self.val) - 1) // stride)
             need = batch * stride + 1
+
         start = min(offset_tokens, max(len(self.val) - need, 0))
         seg = self.val[start : start + need]
         xs, ys = [], []
+
         for i in range(batch):
             a = i * stride
             xs.append(seg[a : a + ctx])
             ys.append(seg[a + 1 : a + 1 + ctx])
+
         return np.stack(xs).astype(np.int64), np.stack(ys).astype(np.int64)

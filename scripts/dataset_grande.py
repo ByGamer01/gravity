@@ -59,17 +59,22 @@ MARCAS = ("<usuario>", "<gravity>")
 
 def limpio(texto: str) -> str:
     texto = texto.replace("\r\n", "\n").strip()
+
     for m in MARCAS:  # no turn marker may sneak into the text
         texto = texto.replace(m, "")
+
     return re.sub(r"\n{3,}", "\n\n", texto)
 
 
 def par(pregunta: str, respuesta: str, largo: int = 3000) -> str | None:
     pregunta, respuesta = limpio(pregunta), limpio(respuesta)
+
     if not pregunta or not respuesta or OTRO_ASISTENTE.search(respuesta):
         return None
+
     if len(respuesta) > largo:  # very long replies: better dropped than truncated
         return None
+
     return f"<usuario> {pregunta}\n<gravity> {respuesta}\n\n"
 
 
@@ -78,20 +83,27 @@ def wikipedia(destino: Path, megas: int, muestras, idioma: str = "es") -> int:
 
     ds = load_dataset("wikimedia/wikipedia", f"20231101.{idioma}", split="train", streaming=True)
     limite, total, fuera = megas * 1_000_000, 0, 0
+
     with destino.open("w", encoding="utf-8") as f:
         for art in ds:
             texto = limpio(art["text"])
+
             if len(texto) < 2000:  # stubs and disambiguation pages: little text, much noise
                 continue
+
             if contaminado(texto, muestras):
                 fuera += 1
                 continue
+
             bloque = f"{art['title']}\n\n{texto}\n\n"
             f.write(bloque)
             total += len(bloque.encode("utf-8"))
+
             if total >= limite:
                 break
-    print(f"wikipedia {idioma}: {total/1e6:.0f} MB ({fuera} artículos fuera por contener el examen)")
+
+    print(f"wikipedia {idioma}: {total/1e6:.0f} MB "
+          f"({fuera} artículos fuera por contener el examen)")
     return total
 
 
@@ -101,16 +113,22 @@ def oasst(muestras, idioma: str = "es") -> list[str]:
     filas = list(load_dataset("OpenAssistant/oasst2", split="train"))
     por_id = {f["message_id"]: f for f in filas}
     pares = []
+
     for f in filas:
         if f["role"] != "assistant" or f["lang"] != idioma:
             continue
+
         if f.get("rank") not in (None, 0):  # the best reply to each question
             continue
+
         padre = por_id.get(f["parent_id"])
+
         if padre and padre["role"] == "prompter":
             p = par(padre["text"], f["text"])
+
             if p and not contaminado(p, muestras):
                 pares.append(p)
+
     print(f"oasst2 ({idioma}): {len(pares)} pares")
     return pares
 
@@ -119,12 +137,16 @@ def aya(muestras, idioma: str = "es") -> list[str]:
     from datasets import load_dataset
 
     pares = []
+
     for f in load_dataset("CohereForAI/aya_dataset", split="train"):
         if f.get("language") != {"es": "Spanish", "en": "English"}[idioma]:
             continue
+
         p = par(f["inputs"], f["targets"])
+
         if p and not contaminado(p, muestras):
             pares.append(p)
+
     print(f"aya ({idioma}): {len(pares)} pares")
     return pares
 
@@ -135,15 +157,20 @@ def cosmopedia(destino: Path, megas: int, muestras) -> int:
 
     ds = load_dataset("HuggingFaceTB/smollm-corpus", "cosmopedia-v2", split="train", streaming=True)
     limite, total = megas * 1_000_000, 0
+
     with destino.open("w", encoding="utf-8") as f:
         for fila in ds:
             texto = limpio(fila["text"])
+
             if len(texto) < 1000 or contaminado(texto, muestras):
                 continue
+
             f.write(texto + "\n\n")
             total += len(texto.encode("utf-8")) + 2
+
             if total >= limite:
                 break
+
     print(f"cosmopedia en: {total/1e6:.0f} MB")
     return total
 
@@ -156,37 +183,50 @@ def codigo(muestras, megas: int) -> list[str]:
     from datasets import load_dataset
 
     fuentes = [
-        ("bigcode/self-oss-instruct-sc2-exec-filter-50k", lambda f: (f["instruction"], f["response"])),
+        ("bigcode/self-oss-instruct-sc2-exec-filter-50k",
+         lambda f: (f["instruction"], f["response"])),
         ("sahil2801/CodeAlpaca-20k",
          lambda f: (f["instruction"] + ("\n" + f["input"] if f["input"] else ""), f["output"])),
         ("m-a-p/CodeFeedback-Filtered-Instruction", lambda f: (f["query"], f["answer"])),
     ]
     pares, total = [], 0
+
     for nombre, campos in fuentes:
         antes = len(pares)
+
         for fila in load_dataset(nombre, split="train", streaming=True):
             p = par(*campos(fila), largo=6000)
+
             if p and not contaminado(p, muestras):
                 pares.append(p)
                 total += len(p.encode("utf-8"))
+
             if total >= megas * 1_000_000:
                 break
+
         print(f"{nombre}: {len(pares) - antes} pares")
+
     return pares
 
 
 def conversacion(mensajes, largo: int = 6000) -> str | None:
     """Multiple turns -> `<usuario> …` / `<gravity> …`, ending on Gravity."""
     partes = []
+
     for m in mensajes:
         if m["role"] == "system":
             continue
+
         texto = limpio(m["content"])
+
         if not texto or (m["role"] == "assistant" and OTRO_ASISTENTE.search(texto)):
             return None
+
         partes.append(("<usuario> " if m["role"] == "user" else "<gravity> ") + texto)
+
     if len(partes) < 2 or not partes[-1].startswith("<gravity>"):
         return None
+
     texto = "\n".join(partes) + "\n\n"
     return texto if len(texto) <= largo else None
 
@@ -198,16 +238,22 @@ def smoltalk(muestras, megas: int) -> list[str]:
     from datasets import load_dataset
 
     pares = []
+
     for nombre in SMOLTALK:
         total, antes = 0, len(pares)
+
         for fila in load_dataset("HuggingFaceTB/smoltalk", nombre, split="train", streaming=True):
             c = conversacion(fila["messages"])
+
             if c and not contaminado(c, muestras):
                 pares.append(c)
                 total += len(c.encode("utf-8"))
+
             if total >= megas * 1_000_000 / len(SMOLTALK):
                 break
+
         print(f"smoltalk {nombre}: {len(pares) - antes} conversaciones")
+
     return pares
 
 
@@ -222,10 +268,13 @@ def gsm8k(muestras) -> list[str]:
     from datasets import load_dataset
 
     pares = []
+
     for fila in load_dataset("openai/gsm8k", "main", split="train"):
         p = par(fila["question"], resuelto(fila["answer"]))
+
         if p and not contaminado(p, muestras):
             pares.append(p)
+
     print(f"gsm8k: {len(pares)} problemas resueltos")
     return pares
 
@@ -235,15 +284,20 @@ def finemath(destino: Path, megas: int, muestras) -> int:
 
     ds = load_dataset("HuggingFaceTB/finemath", "finemath-4plus", split="train", streaming=True)
     limite, total = megas * 1_000_000, 0
+
     with destino.open("w", encoding="utf-8") as f:
         for fila in ds:
             texto = limpio(fila["text"])
+
             if len(texto) < 500 or len(texto) > 20000 or contaminado(texto, muestras):
                 continue
+
             f.write(texto + "\n\n")
             total += len(texto.encode("utf-8")) + 2
+
             if total >= limite:
                 break
+
     print(f"finemath en: {total/1e6:.0f} MB")
     return total
 
@@ -265,8 +319,8 @@ def main(argv=None) -> int:
                     help="MB of SmolTalk conversation, plus all of GSM8K (0 = none)")
     ap.add_argument("--mates-mb", type=int, default=0, help="MB of FineMath explanations")
     args = ap.parse_args(argv)
-
     out = Path(args.out)
+
     out.mkdir(parents=True, exist_ok=True)
     muestras = muestras_del_examen()
 
@@ -274,27 +328,34 @@ def main(argv=None) -> int:
         import gutenberg_es
 
         gutenberg_es.main(["--out", str(out / "libros")])
+
         if args.wiki_en_mb:
             gutenberg_es.main(["--out", str(out / "libros-en"), "--idioma", "en",
                                "--paginas", str(args.libros_en_paginas)])
-    libros = sum(p.stat().st_size for p in out.glob("libros*/*.txt"))
 
+    libros = sum(p.stat().st_size for p in out.glob("libros*/*.txt"))
     wiki = wikipedia(out / "wiki-es.txt", args.wiki_mb, muestras, "es")
     pares = oasst(muestras, "es") + aya(muestras, "es")
+
     if args.wiki_en_mb:
         wiki += wikipedia(out / "wiki-en.txt", args.wiki_en_mb, muestras, "en")
         pares += oasst(muestras, "en") + aya(muestras, "en")
+
     if args.cosmo_mb:
         wiki += cosmopedia(out / "cosmopedia-en.txt", args.cosmo_mb, muestras)
+
     if args.codigo_mb:
         pares += codigo(muestras, args.codigo_mb)
+
     if args.razonamiento_mb:
         pares += smoltalk(muestras, args.razonamiento_mb) + gsm8k(muestras)
+
     if args.mates_mb:
         wiki += finemath(out / "finemath-en.txt", args.mates_mb, muestras)
+
+    # repetitions so conversation reaches the requested share: d·k / (rest + d·k) = frac
     dialogo = "".join(pares).encode("utf-8")
     resto = wiki + libros
-    # repetitions so conversation reaches the requested share: d·k / (rest + d·k) = frac
     k = max(1, round(args.dialogo * resto / ((1 - args.dialogo) * max(len(dialogo), 1))))
     (out / "dialogo.txt").write_bytes(dialogo * k)
     total = resto + len(dialogo) * k

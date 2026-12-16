@@ -42,11 +42,13 @@ def bits_por_byte(params, cfg, seq: np.ndarray) -> np.ndarray:
     """-log2 p(seq[i+1] | seq[:i+1]) for each i, reading with the recurrent state."""
     estado = M.init_state(cfg)
     bits = np.empty(len(seq) - 1, np.float64)
+
     for i in range(len(seq) - 1):
         logits = np.asarray(M.forward_step(params, cfg, np.asarray([seq[i]]), estado))[0]
         logits = logits - logits.max()
         logp = logits[seq[i + 1]] - np.log(np.exp(logits).sum())
         bits[i] = -logp / np.log(2.0)
+
     return bits
 
 
@@ -62,17 +64,22 @@ def medir(ruta: str, val: np.ndarray, pares: list[tuple[str, str]], muestras: in
     # 2. by distance: several long reads spread across the validation set
     paso = (len(val) - 2049) // muestras
     tramos = {f"{a}-{b - 1}": [] for a, b in TRAMOS}
+
     for k in range(muestras):
         bits = bits_por_byte(params, cfg, val[k * paso: k * paso + 2049])
+
         for a, b in TRAMOS:
             tramos[f"{a}-{b - 1}"].append(bits[a - 1:b - 1].mean())
+
     r["bpb_por_distancia"] = {t: float(np.mean(v)) for t, v in tramos.items()}
 
     # 3. copy: the same chunk twice, with filler in between
     rng = np.random.default_rng(0)
     r["copia"] = {}
+
     for d in DISTANCIAS:
         primera, segunda = [], []
+
         for _ in range(muestras):
             a = int(rng.integers(0, len(val) - 48))
             b = int(rng.integers(0, len(val) - d))
@@ -81,24 +88,29 @@ def medir(ruta: str, val: np.ndarray, pares: list[tuple[str, str]], muestras: in
             bits = bits_por_byte(params, cfg, seq)
             primera.append(bits[1:47].mean())          # inside the 1st copy
             segunda.append(bits[48 + d:48 + d + 47].mean())  # inside the 2nd
+
         r["copia"][str(d)] = {"primera": float(np.mean(primera)),
                               "segunda": float(np.mean(segunda))}
 
     # 4. chat: how much the answers cost given the question
     bits_chat, n = 0.0, 0
+
     for pregunta, respuesta in pares:
         prefijo = f"{USER_MARK} {pregunta}\n{BOT_MARK} ".encode()
         seq = np.frombuffer(prefijo + respuesta.encode() + b"\n", np.uint8)
         bits = bits_por_byte(params, cfg, seq)
         bits_chat += bits[len(prefijo) - 1:].sum()
         n += len(seq) - len(prefijo)
+
     r["chat_bpb"] = bits_chat / n
 
     # 5. generation speed
     ids = np.frombuffer(f"{USER_MARK} hola\n{BOT_MARK} ".encode(), np.uint8).reshape(1, -1)
     t0 = time.perf_counter()
+
     for _ in M.sample_stream(params, cfg, ids.astype(np.int64), 200, 0.7, 40, 0):
         pass
+
     r["bytes_por_segundo"] = 200 / (time.perf_counter() - t0)
     return r
 
@@ -106,17 +118,21 @@ def medir(ruta: str, val: np.ndarray, pares: list[tuple[str, str]], muestras: in
 def pares_de_chat(limite: int) -> list[tuple[str, str]]:
     texto = read_bytes(["data/chat"]).decode("utf-8", "ignore")
     pares, pregunta = [], None
+
     for linea in texto.splitlines():
         if linea.startswith(USER_MARK):
             pregunta = linea[len(USER_MARK):].strip()
         elif linea.startswith(BOT_MARK) and pregunta:
             pares.append((pregunta, linea[len(BOT_MARK):].strip()))
             pregunta = None
+
     vistos, unicos = set(), []
+
     for p in pares:  # data/chat repeats the pairs in rotated order
         if p not in vistos:
             vistos.add(p)
             unicos.append(p)
+
     return unicos[:limite]
 
 
@@ -124,12 +140,15 @@ def tabla(resultados: list[dict]) -> str:
     filas = [("", [r["pesos"] for r in resultados])]
     filas.append(("parámetros", [f"{r['parametros']:,}".replace(",", ".") for r in resultados]))
     filas.append(("bpb a 128", [f"{r['bpb_128']:.3f}" for r in resultados]))
+
     for t in resultados[0]["bpb_por_distancia"]:
         filas.append((f"bpb bytes {t}", [f"{r['bpb_por_distancia'][t]:.3f}" for r in resultados]))
+
     for d in resultados[0]["copia"]:
         filas.append((f"copia a {d}: 1.ª → 2.ª",
                       [f"{r['copia'][d]['primera']:.2f} → {r['copia'][d]['segunda']:.2f}"
                        for r in resultados]))
+
     filas.append(("chat (bpb respuestas)", [f"{r['chat_bpb']:.3f}" for r in resultados]))
     filas.append(("bytes/s generando", [f"{r['bytes_por_segundo']:.0f}" for r in resultados]))
     ancho = max(len(f) for f, _ in filas)
@@ -144,18 +163,21 @@ def main(argv=None) -> int:
     ap.add_argument("--pares", type=int, default=40, help="dialogues from data/chat")
     ap.add_argument("--json", default=None)
     args = ap.parse_args(argv)
-
     val = Corpus(read_bytes(["data/mixto"])).val
     pares = pares_de_chat(args.pares)
     resultados = []
+
     for ruta in args.pesos:
         t0 = time.time()
         resultados.append(medir(ruta, val, pares, args.muestras))
         print(f"· {Path(ruta).name} medido en {time.time() - t0:.0f} s", flush=True)
+
     print()
     print(tabla(resultados))
+
     if args.json:
         Path(args.json).write_text(json.dumps(resultados, indent=2, ensure_ascii=False) + "\n")
+
     return 0
 
 

@@ -13,7 +13,8 @@ TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_hea
 
 
 def make_session(tmp_path, **kwargs):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     salida = io.StringIO()
     return repl.Sesion(base, out=salida, color=False, stats=False, **kwargs), salida
 
@@ -33,6 +34,7 @@ def test_looks_like_correction_detects_complaint():
     for texto in ("no, es una ia", "No es eso", "mal, se dice gravity",
                   "te equivocaste", "en realidad soy gravity", "eso no es cierto"):
         assert autopiloto.parece_correccion(texto), texto
+
     for texto in ("hola", "¿cómo estás?", "cuéntame un cuento", "norte"):
         assert not autopiloto.parece_correccion(texto), texto
 
@@ -66,9 +68,10 @@ def test_no_pass_without_enough_material(tmp_path, monkeypatch):
 def test_accepted_pass_saves_checkpoint_without_command(tmp_path, monkeypatch):
     sesion, salida = make_session(tmp_path, hilo=False, umbral=48, pasos=3)
     antes = Path(sesion.weights).read_bytes()
-    monkeypatch.setattr(learn, "aprender",
-                        lambda params, cfg, raw, replay, **k: ({k2: v + 0.5 for k2, v in params.items()},
-                                                               cfg, veredicto(True)))
+    monkeypatch.setattr(
+        learn, "aprender",
+        lambda params, cfg, raw, replay, **k: ({k2: v + 0.5 for k2, v in params.items()},
+                                               cfg, veredicto(True)))
     sesion.linea("esta frase es bastante larga para pasar el umbral de aprendizaje")
     assert "aprendido" in salida.getvalue()
     assert Path(sesion.weights).read_bytes() != antes
@@ -110,7 +113,10 @@ def test_without_auto_nothing_hidden_happens(tmp_path):
     assert sesion._ultima_pregunta  # the conversation still happens
 
 def test_close_does_not_spawn_self_improvement_in_sync_mode(tmp_path, monkeypatch):
-    """Without a thread there are no stray processes: tests and --entrada mode must not spawn anything."""
+    """Without a thread there are no stray processes.
+
+    Tests and --entrada mode must not spawn anything.
+    """
     arrancado = []
     monkeypatch.setattr(autopiloto.subprocess, "Popen", lambda *a, **k: arrancado.append(a))
     sesion, _ = make_session(tmp_path, hilo=False, umbral=10_000)

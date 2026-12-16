@@ -32,7 +32,8 @@ def test_dequantize_is_the_inverse(tipo):
 @pytest.mark.parametrize("tipo", ["q8", "q4"])
 def test_quantized_model_keeps_no_large_float_tensors(tipo):
     params, cfg, _ = load("weights/gravity.npz")
-    ids = np.frombuffer("<usuario> hola\n<gravity> ".encode(), dtype=np.uint8).astype(np.int64)[None]
+    ids = (np.frombuffer("<usuario> hola\n<gravity> ".encode(), dtype=np.uint8)
+           .astype(np.int64)[None])
     ref = M.forward(params, cfg, ids)[1]
     q = cuant.aplicar(dict(params), tipo)
     en_float = [k for k, v in q.items() if isinstance(v, np.ndarray) and v.ndim > 1]

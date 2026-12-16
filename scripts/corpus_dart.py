@@ -30,11 +30,15 @@ def limpia(texto: str) -> str:
     """Strip the license header at the top of every SDK file."""
     lineas = texto.splitlines()
     i = 0
+
     while i < len(lineas) and lineas[i].lstrip().startswith("//"):
         i += 1
+
     cabecera = "\n".join(lineas[:i]).lower()
+
     if "copyright" in cabecera or "bsd" in cabecera or "license" in cabecera:
         lineas = lineas[i:]
+
     return "\n".join(lineas).strip("\n")
 
 
@@ -44,29 +48,37 @@ def main(argv=None):
     ap.add_argument("--out", default="data/dart")
     ap.add_argument("--val-porcentaje", type=float, default=2.0)
     args = ap.parse_args(argv)
-
     raiz = Path(args.root).expanduser()
+
     if not raiz.exists():
         raise SystemExit(f"no encuentro {raiz}; pasa --root")
 
     ficheros = []
+
     for carpeta in ("bin/cache/dart-sdk/lib", "packages"):
         for f in sorted((raiz / carpeta).rglob("*.dart")):
             ruta = str(f)
+
             if f.name.endswith(SKIP_SUFFIX) or any(p in ruta for p in SKIP_PARTS):
                 continue
+
             if f.stat().st_size > 400_000:  # huge files: noise, not language
                 continue
+
             ficheros.append(f)
 
     tren, val, bytes_tren, bytes_val = [], [], 0, 0
+
     for f in ficheros:
         texto = limpia(f.read_text(encoding="utf-8", errors="replace"))
+
         if len(texto) < 500:
             continue
+
         # stable split by path relative to the root
         marca = hashlib.blake2b(str(f.relative_to(raiz)).encode(), digest_size=8).digest()
         es_val = (int.from_bytes(marca, "big") % 1000) < args.val_porcentaje * 10
+
         if es_val:
             val.append(texto)
             bytes_val += len(texto.encode())

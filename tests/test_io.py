@@ -19,6 +19,7 @@ def test_roundtrip_keeps_everything(tmp_path):
     assert cfg2 == cfg
     assert meta["name"] == "test"
     assert set(back) == set(params)
+
     for k in params:
         assert back[k].shape == params[k].shape
         assert back[k].dtype == np.float32
@@ -27,10 +28,12 @@ def test_roundtrip_keeps_everything(tmp_path):
 def test_quantization_error_is_bounded(tmp_path):
     params = model.init_params(TINY, 4)
     quant = quantize(params)
+
     for name, arr in params.items():
         if name + "__scale" not in quant:
             assert np.allclose(quant[name], arr)
             continue
+
         scale = float(quant[name + "__scale"])
         err = np.abs(arr - quant[name].astype(np.float32) * scale).max()
         assert quant[name].dtype == np.int8
@@ -40,7 +43,8 @@ def test_quantization_error_is_bounded(tmp_path):
 def test_weights_are_smaller_than_float32(tmp_path):
     params = model.init_params({**TINY, "d_model": 64, "d_ff": 128}, 0)
     q = save(tmp_path / "q.npz", params, {**TINY, "d_model": 64, "d_ff": 128})
-    f = save(tmp_path / "f.npz", params, {**TINY, "d_model": 64, "d_ff": 128}, quantize_weights=False)
+    f = save(tmp_path / "f.npz", params, {**TINY, "d_model": 64, "d_ff": 128},
+             quantize_weights=False)
     assert q.stat().st_size < f.stat().st_size
 
 
@@ -49,6 +53,7 @@ def test_load_rejects_missing_parameters(tmp_path):
     broken = {k: v for k, v in params.items() if k != "lnf_g"}
     path = tmp_path / "broken.npz"
     np.savez_compressed(path, **quantize(broken), __meta__=np.array(json.dumps({"cfg": TINY})))
+
     with pytest.raises(ValueError, match="lacks parameters"):
         load(path)
 
@@ -93,6 +98,7 @@ def test_resolve_weights_explains_itself_when_nothing_is_found(monkeypatch, tmp_
     import gravity.io as io
 
     monkeypatch.setattr(io, "__file__", str(tmp_path / "nope" / "io.py"))
+
     with pytest.raises(SystemExit, match="no encuentro los pesos"):
         resolve_weights()
 

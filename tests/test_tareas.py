@@ -61,33 +61,44 @@ TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_hea
 
 
 def test_session_handles_it_without_the_model_and_notifies(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     out = io.StringIO()
     s = repl.Sesion(base, out=out, auto=True, hilo=False, evolve_al_salir=False)
+
     try:
         s.linea("recuérdame en 1 segundos que mire el horno")
         assert "te aviso" in out.getvalue()
         assert len(s.auto.material) == 0  # a command is not text to learn from
+
         for _ in range(40):
             if "⏰ mire el horno" in out.getvalue():
                 break
+
             time.sleep(0.1)
+
         assert "⏰ mire el horno" in out.getvalue()
     finally:
         s.cerrar()
 
 
 def test_window_queues_the_notifications(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     interfaz = ui.Interfaz(weights=base, salida=io.StringIO())
+
     try:
         r = interfaz.responder("temporizador de 1 segundo")
         assert r["respuesta"].startswith("hecho: te aviso")
+
         for _ in range(40):
             avisos = interfaz.avisos()["avisos"]
+
             if avisos:
                 break
+
             time.sleep(0.1)
+
         assert avisos == ["⏰ temporizador de 1 segundo"]
     finally:
         interfaz.cerrar()

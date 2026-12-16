@@ -44,10 +44,13 @@ def llamar_api(token: str):
         peticion = urllib.request.Request(API.format(token=token, metodo=metodo), data=datos,
                                           headers={"Content-Type": "application/json"})
         espera = params.get("timeout", 0) + 15
+
         with urllib.request.urlopen(peticion, timeout=espera) as r:
             respuesta = json.loads(r.read().decode("utf-8"))
+
         if not respuesta.get("ok"):
             raise RuntimeError(respuesta.get("description", "Telegram dijo que no"))
+
         return respuesta["result"]
 
     return api
@@ -61,21 +64,25 @@ class Bot:
         self.offset = 0
 
     def enviar(self, chat: int, texto: str) -> None:
-        # Telegram caps messages at 4096 characters; Gravity replies never get close, but just in case.
+        # Telegram caps messages at 4096 characters; Gravity replies never get close, just in case.
         self.api("sendMessage", chat_id=chat, text=(texto or "…")[:4000])
 
     def atender(self, mensaje: dict) -> None:
         chat = mensaje.get("chat", {}).get("id")
         texto = (mensaje.get("text") or "").strip()
+
         if chat is None or not texto:
             return
+
         if chat not in self.chats:
             self.enviar(chat, f"No te conozco. Tu chat id es {chat}: quien maneja este "
                               f"Gravity puede añadirlo con --chats {chat}.")
             return
+
         if texto in ("/start", "/ayuda", "/help"):
             self.enviar(chat, AYUDA)
             return
+
         respuesta = self.interfaz.responder(texto)
         lineas = [respuesta.get("respuesta") or "(no ha dicho nada)"]
         lineas += [f"· {a}" for a in respuesta.get("avisos", [])]
@@ -92,10 +99,13 @@ class Bot:
         novedades = self.api("getUpdates", offset=self.offset,
                              timeout=self.espera if espera is None else espera,
                              allowed_updates=["message"])
+
         for upd in novedades:
             self.offset = max(self.offset, upd["update_id"] + 1)
+
             if "message" in upd:
                 self.atender(upd["message"])
+
         self.avisar()
         return len(novedades)
 
@@ -108,11 +118,12 @@ def main(argv=None) -> int:
     ap.add_argument("--weights", default=None)
     ap.add_argument("--modo", default=None)
     args = ap.parse_args(argv)
-
     token = os.environ.get("GRAVITY_TELEGRAM_TOKEN", "").strip()
+
     if not token:
         print("falta GRAVITY_TELEGRAM_TOKEN (créalo con @BotFather en Telegram)", file=sys.stderr)
         return 2
+
     try:
         chats = {int(c) for c in args.chats.replace(" ", "").split(",") if c}
     except ValueError:
@@ -124,20 +135,25 @@ def main(argv=None) -> int:
 
     interfaz = Interfaz(weights=args.weights, modo=resolver(args.modo) if args.modo else None)
     api = llamar_api(token)
+
     try:
         yo = api("getMe")
     except (urllib.error.URLError, RuntimeError) as exc:
         print(f"Telegram no acepta el token: {exc}", file=sys.stderr)
         interfaz.cerrar()
         return 2
+
     print(f"Gravity en Telegram como @{yo.get('username')} | modo {interfaz.sesion.modo.nombre}"
-          f" | chats: {', '.join(map(str, sorted(chats))) or 'ninguno (escríbele y te dirá tu id)'}",
+          f" | chats: "
+          f"{', '.join(map(str, sorted(chats))) or 'ninguno (escríbele y te dirá tu id)'}",
           flush=True)
     # Poll more often while reminders are pending, so they fire on time.
     bot = Bot(api, interfaz, chats)
+
     try:
         while True:
             espera = 1 if interfaz.sesion.agenda.pendientes() else bot.espera
+
             try:
                 bot.una_vuelta(espera)
             except (urllib.error.URLError, TimeoutError, RuntimeError) as exc:
@@ -147,6 +163,7 @@ def main(argv=None) -> int:
         print()
     finally:
         interfaz.cerrar()
+
     return 0
 
 

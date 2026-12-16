@@ -14,7 +14,8 @@ same format as Claude. To let it use a computer from the Raspberry Pi, launch
 the server on that computer over SSH:
 
     {"mcpServers": {"pc": {"command": "ssh",
-        "args": ["<USER>@<HOST>", "npx", "-y", "@modelcontextprotocol/server-filesystem", "<FOLDER>"]}}}
+        "args": ["<USER>@<HOST>", "npx", "-y",
+                 "@modelcontextprotocol/server-filesystem", "<FOLDER>"]}}}
 
 A model this size cannot pick tools by itself, so tools are called explicitly
 (`/mcp pc read_file {"path": "..."}`) or through phrase-to-tool shortcuts in
@@ -65,14 +66,21 @@ class ClienteMCP:
             mid = self.n
             self._enviar({"jsonrpc": "2.0", "id": mid, "method": metodo, "params": params or {}})
             resultado: list = []
-            lector = threading.Thread(target=lambda: resultado.append(self._esperar(mid)), daemon=True)
+            lector = threading.Thread(target=lambda: resultado.append(self._esperar(mid)),
+                                      daemon=True)
             lector.start()
             lector.join(self.timeout)
+
             if not resultado:
-                raise TimeoutError(f"el servidor MCP no contestó a {metodo} en {self.timeout:.0f} s")
+                raise TimeoutError(
+                    f"el servidor MCP no contestó a {metodo} en {self.timeout:.0f} s"
+                )
+
             respuesta = resultado[0]
+
         if "error" in respuesta:
             raise RuntimeError(respuesta["error"].get("message", str(respuesta["error"])))
+
         return respuesta.get("result", {})
 
     def _esperar(self, mid: int) -> dict:
@@ -81,8 +89,10 @@ class ClienteMCP:
                 msg = json.loads(linea)
             except ValueError:
                 continue  # some servers write noise to stdout: ignored
+
             if msg.get("id") == mid and ("result" in msg or "error" in msg):
                 return msg
+
         return {"error": {"message": "el servidor MCP se cerró"}}
 
     def herramientas(self) -> list[dict]:
@@ -90,8 +100,13 @@ class ClienteMCP:
 
     def llamar(self, herramienta: str, argumentos: dict | None = None) -> str:
         r = self.pedir("tools/call", {"name": herramienta, "arguments": argumentos or {}})
-        texto = "\n".join(c.get("text", "") for c in r.get("content", []) if c.get("type") == "text")
-        return ("error: " if r.get("isError") else "") + (texto or json.dumps(r, ensure_ascii=False))
+        texto = "\n".join(
+            c.get("text", "") for c in r.get("content", []) if c.get("type") == "text"
+        )
+        return (
+            ("error: " if r.get("isError") else "")
+            + (texto or json.dumps(r, ensure_ascii=False))
+        )
 
     def cerrar(self) -> None:
         try:
@@ -117,14 +132,19 @@ class Conexiones:
     def cliente(self, nombre: str) -> ClienteMCP:
         if nombre not in self.abiertos:
             conf = self.servidores().get(nombre)
+
             if conf is None:
                 raise KeyError(f"no tengo ningún MCP llamado «{nombre}» en {self.ruta}")
-            self.abiertos[nombre] = ClienteMCP(conf["command"], conf.get("args", []), conf.get("env"))
+
+            self.abiertos[nombre] = ClienteMCP(conf["command"], conf.get("args", []),
+                                               conf.get("env"))
+
         return self.abiertos[nombre]
 
     def cerrar(self) -> None:
         for c in self.abiertos.values():
             c.cerrar()
+
         self.abiertos.clear()
 
 
@@ -136,6 +156,7 @@ def atajo(texto: str, ruta: Path | str | None = None) -> dict | None:
         atajos = json.loads(Path(ruta or CASA / "atajos.json").read_text("utf-8"))
     except (OSError, ValueError):
         return None
+
     return {clave(k): v for k, v in atajos.items()}.get(clave(texto))
 
 
@@ -143,7 +164,8 @@ def atajo(texto: str, ruta: Path | str | None = None) -> dict | None:
 # server
 # --------------------------------------------------------------------------- #
 HERRAMIENTAS = [
-    {"name": "hablar", "description": "Escribirle a Gravity, la IA local: responde, recuerda lo que le "
+    {"name": "hablar",
+     "description": "Escribirle a Gravity, la IA local: responde, recuerda lo que le "
      "cuentas, dice «no lo sé» y aprende la respuesta, y pone recordatorios.",
      "inputSchema": {"type": "object", "properties": {"mensaje": {"type": "string"}},
                      "required": ["mensaje"]}},
@@ -155,6 +177,7 @@ HERRAMIENTAS = [
 def atender(peticion: dict, interfaz) -> dict | None:
     """A JSON-RPC request → its response (None for a notification)."""
     metodo, mid = peticion.get("method"), peticion.get("id")
+
     if mid is None:
         return None
 
@@ -164,13 +187,17 @@ def atender(peticion: dict, interfaz) -> dict | None:
     if metodo == "initialize":
         return ok({"protocolVersion": VERSION_PROTOCOLO, "capabilities": {"tools": {}},
                    "serverInfo": {"name": "gravity", "version": "0.1"}})
+
     if metodo == "ping":
         return ok({})
+
     if metodo == "tools/list":
         return ok({"tools": HERRAMIENTAS})
+
     if metodo == "tools/call":
         nombre = peticion.get("params", {}).get("name")
         args = peticion.get("params", {}).get("arguments", {}) or {}
+
         if nombre == "hablar":
             texto = interfaz.responder(str(args.get("mensaje", "")))["respuesta"]
         elif nombre == "memoria":
@@ -179,17 +206,21 @@ def atender(peticion: dict, interfaz) -> dict | None:
         else:
             return ok({"content": [{"type": "text", "text": f"no tengo la herramienta {nombre}"}],
                        "isError": True})
+
         return ok({"content": [{"type": "text", "text": texto}]})
-    return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"no sé hacer {metodo}"}}
+
+    return {"jsonrpc": "2.0", "id": mid,
+            "error": {"code": -32601, "message": f"no sé hacer {metodo}"}}
 
 
 def servir(entrada=None, salida=None, interfaz=None) -> int:
     from .ui import Interfaz
 
-    salida = salida or sys.stdout
     # Anything training or reminders print must not corrupt the protocol stream.
+    salida = salida or sys.stdout
     sys.stdout = sys.stderr
     interfaz = interfaz or Interfaz()
+
     try:
         for linea in entrada or sys.stdin:
             try:
@@ -197,25 +228,29 @@ def servir(entrada=None, salida=None, interfaz=None) -> int:
             except ValueError:
                 respuesta = {"jsonrpc": "2.0", "id": None,
                              "error": {"code": -32700, "message": "JSON mal formado"}}
+
             if respuesta is not None:
                 salida.write(json.dumps(respuesta, ensure_ascii=False) + "\n")
                 salida.flush()
     finally:
         sys.stdout = sys.__stdout__
         interfaz.sesion.cerrar()
+
     return 0
 
 
 def main(argv=None) -> int:
     import argparse
 
-    ap = argparse.ArgumentParser(prog="gravity mcp", description="Gravity as an MCP server over stdio")
+    ap = argparse.ArgumentParser(prog="gravity mcp",
+                                 description="Gravity as an MCP server over stdio")
     ap.add_argument("--weights", default=None)
     args = ap.parse_args(argv)
     from .ui import Interfaz
 
+    # Nothing printed during loading may reach the protocol stream.
     salida = sys.stdout
-    sys.stdout = sys.stderr  # nothing printed during loading may reach the protocol stream
+    sys.stdout = sys.stderr
     return servir(salida=salida, interfaz=Interfaz(weights=args.weights))
 
 

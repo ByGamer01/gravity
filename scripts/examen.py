@@ -45,11 +45,13 @@ def bits(params, cfg, prefijo: str, respuesta: str) -> float:
 
 def examinar(params, cfg, preguntas) -> dict:
     aciertos = defaultdict(list)
+
     for p in preguntas:
         prefijo = f"{USER_MARK} {p['pregunta']}\n{BOT_MARK} "
         bien = bits(params, cfg, prefijo, p["bien"] + "\n")
         mal = bits(params, cfg, prefijo, p["mal"] + "\n")
         aciertos[p["tipo"]].append(bien < mal)
+
     total = [a for lista in aciertos.values() for a in lista]
     return {"total": sum(total) / len(total), **{t: sum(v) / len(v) for t, v in aciertos.items()}}
 
@@ -57,7 +59,8 @@ def examinar(params, cfg, preguntas) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", nargs="+", default=[str(RAIZ / "weights" / "gravity.npz")])
-    ap.add_argument("--respuestas", action="store_true", help="show what it answers for one question of each type")
+    ap.add_argument("--respuestas", action="store_true",
+                    help="show what it answers for one question of each type")
     args = ap.parse_args(argv)
     preguntas = json.loads(EXAMEN.read_text(encoding="utf-8"))
 
@@ -66,16 +69,21 @@ def main(argv=None) -> int:
         r = examinar(params, cfg, preguntas)
         detalle = "  ".join(f"{t} {v:.0%}" for t, v in r.items() if t != "total")
         print(f"{Path(w).name}: {r['total']:.0%} de {len(preguntas)}  ({detalle})")
+
         if args.respuestas:
             vistos = set()
+
             for p in preguntas:
                 if p["tipo"] in vistos:
                     continue
+
                 vistos.add(p["tipo"])
-                ids = np.array([[int(i) for i in encode(f"{USER_MARK} {p['pregunta']}\n{BOT_MARK} ")]])
+                ids = np.array([[int(i)
+                                 for i in encode(f"{USER_MARK} {p['pregunta']}\n{BOT_MARK} ")]])
                 out = M.sample(params, cfg, ids, 120, temperature=0.3, top_k=20, seed=0)
                 texto = bytes(int(i) for i in out[0, ids.shape[1]:]).decode("utf-8", "replace")
                 print(f"  {p['pregunta']}\n    -> {texto.split(chr(10))[0]}")
+
     return 0
 
 

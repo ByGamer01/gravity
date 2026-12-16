@@ -42,6 +42,7 @@ def apuntar(pregunta: str, mala: str, buena: str, errores: Path = ERRORES,
     for etiqueta, texto in (("pregunta", pregunta), ("buena", buena)):
         if not texto or not texto.strip():
             raise SystemExit(f"falta la {etiqueta}")
+
     if pregunta.strip().lower() == buena.strip().lower():
         raise SystemExit("la corrección es igual a la pregunta: no hay nada que aprender")
 
@@ -52,15 +53,19 @@ def apuntar(pregunta: str, mala: str, buena: str, errores: Path = ERRORES,
         "bien": buena.strip(),
     }
     errores.parent.mkdir(parents=True, exist_ok=True)
+
     with errores.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(registro, ensure_ascii=False) + "\n")
 
     correcciones.parent.mkdir(parents=True, exist_ok=True)
     nuevo = not correcciones.exists()
+
     with correcciones.open("a", encoding="utf-8") as fh:
         if nuevo:
             fh.write(MARCA)
+
         fh.write(_par(pregunta, buena))
+
     return registro
 
 
@@ -77,11 +82,12 @@ def main(argv=None):
                     help="deliberately low: a correction must not rewrite the model")
     ap.add_argument("--ratio", type=float, default=0.2, help="weight of the new material")
     ap.add_argument("--solo-ultima-capa", dest="solo_ultima", action="store_true",
-                    help="train only the last layer: the answer changes sooner and less is forgotten")
+                    help="train only the last layer: the answer changes sooner and less is "
+                         "forgotten")
     ap.add_argument("--weights", default=None)
     args = ap.parse_args(argv)
-
     registro = apuntar(args.pregunta, args.mal, args.bien)
+
     print(f"apuntado: «{registro['pregunta']}» -> «{registro['bien']}»")
     print(f"  registro: {ERRORES}")
 
@@ -96,24 +102,30 @@ def main(argv=None):
     ruta = str(resolve_weights(args.weights))
     params, cfg, meta = load(ruta)
     texto = read_bytes(CORRECCIONES)
+
     # repeat up to the minimum aprender() requires; otherwise no exam is possible
     while len(texto) < 4096:
         texto = texto + b"\n" + texto
+
     replay = read_bytes("data/mixto") or read_bytes("data/seed") or b""
 
     from .learn import ultima_capa
 
-    params, cfg, veredicto = aprender(params, cfg, texto, replay, steps=args.steps,
-                                      lr=args.lr, ratio=args.ratio, tolerance=0.05,
-                                      entrenables=ultima_capa(params, cfg) if args.solo_ultima else None)
-    print(f"examen: nuevo {veredicto['before']['new_bpb']:.3f} -> {veredicto['after']['new_bpb']:.3f} bpb | "
-          f"repaso {veredicto['before']['replay_bpb']:.3f} -> {veredicto['after']['replay_bpb']:.3f} bpb")
+    params, cfg, veredicto = aprender(
+        params, cfg, texto, replay, steps=args.steps, lr=args.lr, ratio=args.ratio,
+        tolerance=0.05, entrenables=ultima_capa(params, cfg) if args.solo_ultima else None)
+    print(f"examen: nuevo {veredicto['before']['new_bpb']:.3f} -> "
+          f"{veredicto['after']['new_bpb']:.3f} bpb | "
+          f"repaso {veredicto['before']['replay_bpb']:.3f} -> "
+          f"{veredicto['after']['replay_bpb']:.3f} bpb")
+
     if veredicto["accepted"]:
         save(ruta, params, cfg, meta={**{k: v for k, v in meta.items() if k != "cfg"},
                                       "correcciones": int(meta.get("correcciones", 0)) + 1})
         print(f"guardado en {ruta}")
     else:
         print("rechazado: los pesos no se tocan (no mejoraba lo suficiente o estropeaba el repaso)")
+
     return 0 if veredicto["accepted"] else 2
 
 

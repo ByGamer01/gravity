@@ -52,48 +52,64 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=str(RAIZ / "data" / "gutenberg-es"))
     ap.add_argument("--idioma", default="es", help="es or en")
     args = ap.parse_args(argv)
-
     out = Path(args.out)
+
     out.mkdir(parents=True, exist_ok=True)
     muestras = muestras_del_examen()
     print(f"{len(muestras)} trozos del examen para detectar contaminación")
 
     libros = []
+
     for pagina in range(1, args.paginas + 1):
         url = f"https://gutendex.com/books/?languages={args.idioma}&copyright=false&page={pagina}"
+
         try:
             with abrir(url, 60) as r:
                 datos = json.load(r)
         except Exception as exc:  # noqa: BLE001 — no network or API down: report it and continue
             print("no pude pedir", url, "->", exc)
             break
+
         libros += datos.get("results", [])
+
         if not datos.get("next"):
             break
+
     print("libros encontrados:", len(libros))
 
     total, fuera = 0, []
+
     for libro in libros:
-        fmt = libro["formats"].get("text/plain; charset=utf-8") or libro["formats"].get("text/plain")
+        fmt = (libro["formats"].get("text/plain; charset=utf-8")
+               or libro["formats"].get("text/plain"))
+
         if not fmt:
             continue
+
         destino = out / f"{libro['id']}.txt"
+
         if destino.exists():
             total += destino.stat().st_size
             continue
+
         try:
             with abrir(fmt, 90) as r:
                 crudo = r.read().decode("utf-8", "replace")
         except Exception:  # noqa: BLE001
             continue
+
         texto = FTR.sub("", HDR.sub("", crudo)).replace("\r\n", "\n").strip()
+
         if len(texto) < 20_000:
             continue
+
         if "quijote" in libro.get("title", "").lower() or contaminado(texto, muestras):
             fuera.append(libro.get("title", libro["id"]))
             continue
+
         destino.write_text(texto + "\n", encoding="utf-8")
         total += destino.stat().st_size
+
     print(f"guardados {total/1e6:.1f} MB en {out}")
     print(f"descartados por contener el examen o ser el Quijote: {fuera}")
     return 0

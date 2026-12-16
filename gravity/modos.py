@@ -25,6 +25,7 @@ AJUSTES = Path(os.environ.get("GRAVITY_HOME", Path.home() / ".gravity")) / "ajus
 
 @dataclass(frozen=True)
 class Modo:
+    # `en` and `summary`: English name and summary.
     nombre: str
     aprende: bool
     pregunta: bool
@@ -35,8 +36,8 @@ class Modo:
     umbral: int | None
     turnos_evolve: int
     resumen: str
-    en: str = ""          # English name
-    summary: str = ""     # English summary
+    en: str = ""
+    summary: str = ""
 
     @property
     def etiqueta(self) -> str:
@@ -91,8 +92,10 @@ ALIAS = {"ask": "preguntar", "pregunta": "preguntar", "readonly": "lectura",
 def resolver(nombre: str) -> Modo:
     clave = (nombre or "").strip().lower().lstrip("/")
     clave = ALIAS.get(clave, clave)
+
     if clave not in MODOS:
         raise KeyError(nombre)
+
     return MODOS[clave]
 
 
@@ -101,6 +104,7 @@ def resolver(nombre: str) -> Modo:
 # ---------------------------------------------------------------------- #
 def leer_ajustes(ruta: Path | None = None) -> dict:
     ruta = ruta or AJUSTES
+
     try:
         return json.loads(ruta.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -115,6 +119,7 @@ def guardar_ajustes(datos: dict, ruta: Path | None = None) -> None:
 
 def modo_guardado(ruta: Path | None = None) -> Modo:
     nombre = leer_ajustes(ruta).get("modo", "auto")
+
     try:
         return resolver(nombre)
     except KeyError:

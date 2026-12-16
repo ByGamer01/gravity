@@ -26,8 +26,10 @@ def test_wrap_splits_and_keeps_the_role():
 
 def test_editor_types_deletes_and_recalls():
     ed = tui.Editor()
+
     for ch in "hola":
         assert ed.tecla(ch) is None
+
     ed.tecla(curses.KEY_LEFT)
     ed.tecla("\x7f")              # deletes the "l"
     assert ed.texto == "hoa" and ed.cursor == 2
@@ -61,12 +63,14 @@ def test_menu_commands_exist(tmp_path):
     from gravity import model, repl
     from gravity.io import save
 
+    # /mejorar is left out of the loop: it trains, which is slow
     tiny = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_head": 2}
     base = save(tmp_path / "t.npz", model.init_params(tiny, 0), dict(tiny), meta={"name": "g"})
     charla = tui.Charla()
     sesion = repl.Sesion(base, out=charla, color=False, stats=False, auto=False)
     propios = {"/tema", "/theme", "/esfuerzo", "/effort", "/idioma", "/language", "/limpiar",
-               "/clear", "/salir", "/exit", "/mejorar", "/evolve"}  # mejorar trains: slow
+               "/clear", "/salir", "/exit", "/mejorar", "/evolve"}
+
     for orden in [c for es, _, en, _ in tui.COMANDOS for c in (es, en)]:
         if orden not in propios:
             sesion.linea(orden)

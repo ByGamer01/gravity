@@ -37,6 +37,7 @@ def sinkhorn(logits, iters=6):
     """Returns (B, cache). B is (n, n) with rows and columns summing to 1."""
     B = np.exp(logits - logits.max())
     etapas = []
+
     for _ in range(iters):
         # rows
         S = B.sum(-1, keepdims=True)
@@ -46,6 +47,7 @@ def sinkhorn(logits, iters=6):
         S = B.sum(-2, keepdims=True)
         B = B / (S + EPS)
         etapas.append((1, S + EPS, B))
+
     cache = dict(exp=np.exp(logits - logits.max()), etapas=etapas)
     return B, cache
 
@@ -53,13 +55,16 @@ def sinkhorn(logits, iters=6):
 def sinkhorn_backward(dB, cache):
     """Gradient w.r.t. the logits, undoing each normalization in turn."""
     d = dB
+
     for eje, S, Y in reversed(cache["etapas"]):
         # Y = X / S with S = sum(X) along that axis  ->  dX = (dY - (dY·Y) sum) / S
         if eje == 0:
             proy = (d * Y).sum(-1, keepdims=True)
         else:
             proy = (d * Y).sum(-2, keepdims=True)
+
         d = (d - proy) / S
+
     return d * cache["exp"]
 
 

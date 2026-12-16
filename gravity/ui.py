@@ -39,7 +39,9 @@ def hay_pantalla() -> bool:
 
     if sys.platform == "darwin" or sys.platform.startswith("win"):
         return True
+
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
 
 INDICE = """<!doctype html>
 <html lang="es">
@@ -87,11 +89,14 @@ INDICE = """<!doctype html>
   </div>
 </header>
 <main id="hilo">
-  <div class="aviso">Escribe y habla. Aprende solo de lo que le cuentas; si le corriges, lo apunta.</div>
+  <div class="aviso">
+    Escribe y habla. Aprende solo de lo que le cuentas; si le corriges, lo apunta.
+  </div>
 </main>
 <footer>
   <form id="formulario">
-    <textarea id="texto" placeholder="Escríbele…  (Enter envía, Shift+Enter salta línea)" autofocus></textarea>
+    <textarea id="texto" autofocus
+      placeholder="Escríbele…  (Enter envía, Shift+Enter salta línea)"></textarea>
     <button id="enviar" type="submit">Enviar</button>
   </form>
   <div class="pista" id="pista"></div>
@@ -135,10 +140,14 @@ function api(ruta, datos) {
 
 async function estado() {
   const r = await api('/api/estado');
-  if (r.status === 401) { pista.textContent = 'falta la clave: abre la URL completa que muestra Gravity'; return {}; }
+  if (r.status === 401) {
+    pista.textContent = 'falta la clave: abre la URL completa que muestra Gravity';
+    return {};
+  }
   const d = await r.json();
   document.getElementById('modelo').textContent = d.modelo;
-  document.getElementById('backend').textContent = d.backend + (d.bpb ? ' · ' + d.bpb.toFixed(3) + ' bpb' : '');
+  const bpb = d.bpb ? ' · ' + d.bpb.toFixed(3) + ' bpb' : '';
+  document.getElementById('backend').textContent = d.backend + bpb;
   selector.innerHTML = '';
   for (const m of d.modos) {
     const o = document.createElement('option');
@@ -177,7 +186,10 @@ document.getElementById('formulario').addEventListener('submit', async (e) => {
 });
 
 caja.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('formulario').requestSubmit(); }
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    document.getElementById('formulario').requestSubmit();
+  }
 });
 
 // Reminders: the page polls every few seconds for any that are due.
@@ -227,22 +239,27 @@ class Interfaz:
     def responder(self, mensaje: str) -> dict:
         if not mensaje.strip():
             return {"respuesta": "", "avisos": []}
+
         with self.candado:
             buffer = io.StringIO()
             anterior, self.sesion.out = self.sesion.out, buffer
+
             try:
                 respuesta = self.sesion.preguntar(mensaje)
                 avisos = list(self.sesion._avisos)
                 self.sesion._avisos.clear()
             finally:
                 self.sesion.out = anterior
+
         return {"respuesta": respuesta, "avisos": avisos, "modo": self.sesion.modo.nombre}
 
     def avisos(self) -> dict:
         """Reminders that have come due since the page last polled."""
         pendientes = []
+
         while self.sesion.alarmas:  # pop one at a time: the clock may append meanwhile
             pendientes.append(self.sesion.alarmas.pop(0))
+
         return {"avisos": pendientes}
 
     def cerrar(self) -> None:
@@ -257,6 +274,7 @@ def ip_local() -> str:
     import socket
 
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
     try:
         s.connect(("10.255.255.255", 1))  # UDP, nothing sent: only selects the interface
         return s.getsockname()[0]
@@ -280,12 +298,14 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
 
     if host not in LOCALES and not clave:
         raise ValueError("escuchar fuera de este equipo exige una clave")
+
     oido, altavoz = kwargs.pop("oido", None), kwargs.pop("altavoz", None)
     interfaz = Interfaz(**kwargs)
 
     def autorizado(cabeceras) -> bool:
         if not clave:
             return True
+
         return hmac.compare_digest(cabeceras.get("X-Gravity-Clave", ""), clave)
 
     class Manejador(BaseHTTPRequestHandler):
@@ -312,14 +332,19 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
 
         def do_GET(self):  # noqa: N802
             ruta = self.path.split("?")[0]
+
             if ruta in ("/", "/index.html"):
                 return self._html()
+
             if not autorizado(self.headers):
                 return self._json({"error": "falta la clave"}, 401)
+
             if ruta == "/api/estado":
                 return self._json(interfaz.estado())
+
             if ruta == "/api/avisos":
                 return self._json(interfaz.avisos())
+
             return self._json({"error": "no existe"}, 404)
 
         def _voz(self, pcm: bytes) -> None:
@@ -328,11 +353,14 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
 
             if oido is None or altavoz is None:
                 return self._json({"error": "el centro no tiene voz: arráncalo con --voz"}, 503)
+
             try:
                 oido_texto = oido.transcribir(pcm)
             except RuntimeError as exc:
                 return self._json({"error": str(exc)}, 503)
-            respuesta = interfaz.responder(oido_texto)["respuesta"] if oido_texto else "no te he oído bien"
+
+            respuesta = (interfaz.responder(oido_texto)["respuesta"] if oido_texto
+                         else "no te he oído bien")
             wav = altavoz.sintetizar(respuesta) or b""
             self.send_response(200)
             self.send_header("Content-Type", "audio/wav" if wav else "text/plain; charset=utf-8")
@@ -346,26 +374,35 @@ def crear_servidor(host: str = "127.0.0.1", puerto: int = PUERTO, clave: str | N
         def do_POST(self):  # noqa: N802
             ruta = self.path.split("?")[0]
             largo = int(self.headers.get("Content-Length") or 0)
+
             if largo > MAX_AUDIO:
                 self.close_connection = True  # do not read a body that large
                 return self._json({"error": "demasiado audio (máx. 15 s)"}, 413)
+
             crudo = self.rfile.read(largo) if largo else b"{}"
-            # Checked after reading the body: otherwise it would linger on the keep-alive connection.
+
+            # Checked after reading the body: otherwise it would linger on the
+            # keep-alive connection.
             if not autorizado(self.headers):
                 return self._json({"error": "falta la clave"}, 401)
+
             if ruta == "/api/voz":
                 return self._voz(crudo)
+
             try:
                 datos = json.loads(crudo or b"{}")
             except ValueError:
                 return self._json({"error": "json inválido"}, 400)
+
             if ruta == "/api/chat":
                 return self._json(interfaz.responder(str(datos.get("mensaje", ""))))
+
             if ruta == "/api/modo":
                 try:
                     return self._json(interfaz.cambiar_modo(str(datos.get("modo", ""))))
                 except KeyError:
                     return self._json({"error": "modo desconocido"}, 400)
+
             return self._json({"error": "no existe"}, 404)
 
     servidor = ThreadingHTTPServer((host, puerto), Manejador)
@@ -390,14 +427,17 @@ def main(argv=None) -> int:
     ap.add_argument("--vosk", default=str(Path.home() / ".gravity" / "vosk"))
     ap.add_argument("--piper", default=None, help="Piper voice (.onnx) for replies")
     args = ap.parse_args(argv)
+
     if args.movil and args.host in LOCALES:
         args.host = "0.0.0.0"
+
     if args.host not in LOCALES and not args.clave:
         import secrets
 
         args.clave = secrets.token_urlsafe(9)
 
     modo = None
+
     if args.modo:
         try:
             modo = resolver(args.modo)
@@ -406,10 +446,12 @@ def main(argv=None) -> int:
             return 2
 
     voz = {}
+
     if args.voz:
         from .voz import Altavoz, Oido
 
         voz = {"oido": Oido(args.vosk), "altavoz": Altavoz(args.piper, escribir=lambda _t: None)}
+
     try:
         servidor, interfaz = crear_servidor(args.host, args.puerto, clave=args.clave,
                                             weights=args.weights, modo=modo, **voz)
@@ -422,19 +464,26 @@ def main(argv=None) -> int:
                                                 weights=args.weights, modo=modo, **voz)
         else:
             raise
+
     puerto = servidor.server_address[1]
     sufijo = f"?k={args.clave}" if args.clave else ""
-    url = f"http://127.0.0.1:{puerto}/{sufijo}" if args.host == "0.0.0.0" else \
-        f"http://{args.host}:{puerto}/{sufijo}"
-    print(f"Gravity en {url} | {describe_backend()} | modo {interfaz.sesion.modo.nombre}", flush=True)
+    url = (f"http://127.0.0.1:{puerto}/{sufijo}" if args.host == "0.0.0.0"
+           else f"http://{args.host}:{puerto}/{sufijo}")
+    print(f"Gravity en {url} | {describe_backend()} | modo {interfaz.sesion.modo.nombre}",
+          flush=True)
+
     if args.host == "0.0.0.0":
-        print(f"Desde el móvil (misma wifi): http://{ip_local()}:{puerto}/{sufijo}", flush=True)
+        print(f"Desde el móvil (misma wifi): http://{ip_local()}:{puerto}/{sufijo}",
+              flush=True)
+
     print("Ctrl-C para cerrar.", flush=True)
+
     if args.navegador and hay_pantalla():
         try:
             webbrowser.open(url)
         except Exception:  # noqa: BLE001 — without a browser the server keeps running
             pass
+
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:
@@ -443,6 +492,7 @@ def main(argv=None) -> int:
         servidor.shutdown()
         servidor.server_close()
         interfaz.cerrar()
+
     return 0
 
 

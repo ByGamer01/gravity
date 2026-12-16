@@ -27,56 +27,70 @@ from pathlib import Path
 
 import numpy as np
 
+# POR_DEFECTO: measured, same exam score and bpb as float32 with 1/4 of the RAM.
+# TABLAS: indexed by row; `wte` is also multiplied transposed.
 QK = 32
 FUENTE = Path(__file__).with_name("cuant.c")
 TIPOS = {"q8", "q4"}
-POR_DEFECTO = "q8"  # measured: same exam score and bpb as float32, with 1/4 of the RAM
-TABLAS = {"wte", "wpe"}  # indexed by row; `wte` is also multiplied transposed
+POR_DEFECTO = "q8"
+TABLAS = {"wte", "wpe"}
 _lib = None
 
 
 def biblioteca():
     """The compiled `cuant.c`, or None if it cannot be compiled."""
     global _lib
+
     if _lib is not None:
         return _lib or None
+
     cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "gravity"
     huella = hashlib.sha1(FUENTE.read_bytes() + platform.machine().encode()).hexdigest()[:12]
     so = cache / f"cuant-{huella}.so"
+
     if not so.exists():
         cache.mkdir(parents=True, exist_ok=True)
         temporal = so.with_suffix(f".{os.getpid()}.so")
+
         for cpu in (["-mcpu=native"], ["-march=native"], []):  # first set the compiler accepts
-            orden = ["cc", "-O3", "-shared", "-fPIC", *cpu, str(FUENTE), "-o", str(temporal), "-lpthread", "-lm"]
+            orden = ["cc", "-O3", "-shared", "-fPIC", *cpu, str(FUENTE), "-o", str(temporal),
+                     "-lpthread", "-lm"]
+
             try:
                 if subprocess.run(orden, capture_output=True).returncode == 0:
                     os.replace(temporal, so)
                     break
             except FileNotFoundError:
                 break
+
     if not so.exists():
         print("gravity: no se pudo compilar cuant.c (¿falta cc?); sigo con float32")
         _lib = False
         return None
+
     lib = ctypes.CDLL(str(so))
     lib.gv_matmul.restype = ctypes.c_int
     lib.gv_matmul.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_void_p,
-                              ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+                              ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                              ctypes.c_void_p]
     _lib = lib
     return lib
 
 
 def cuantiza(w: np.ndarray, tipo: str):
     """W (K, N) in float -> (blocks, scales), each column contiguous, as the C code reads it."""
+    # K not a multiple of 32: zero-padded, zeros contribute nothing.
     K, N = w.shape
-    kp = -(-K // QK) * QK  # K not a multiple of 32: zero-padded, zeros contribute nothing
+    kp = -(-K // QK) * QK
     b = np.zeros((N, kp), np.float32)
     b[:, :K] = w.T
     b = b.reshape(N, kp // QK, QK)
+
     if tipo == "q8":
         d = np.abs(b).max(-1) / 127.0
         q = np.rint(b / np.where(d == 0, 1, d)[..., None]).astype(np.int8)
         return q.reshape(N, -1), d.astype(np.float32)
+
     # ggml Q4_0: the largest-magnitude value maps exactly to -8, so the full range is used
     mx = np.take_along_axis(b, np.abs(b).argmax(-1)[..., None], -1)[..., 0]
     d = mx / -8.0
@@ -90,13 +104,14 @@ class QMatriz:
     __array_ufunc__ = None  # make NumPy defer `x @ W` to __rmatmul__
 
     def __init__(self, w, tipo: str, hilos: int | None = None):
+        # The Pi has 4 cores; the pointers are cached because `.ctypes` is costly on every call.
         self.shape = tuple(w.shape)
         self.ndim = 2
         self.tipo = tipo
         self.q, self.d = cuantiza(np.asarray(w), tipo)
         self.kp = self.d.shape[1] * QK
-        self.hilos = hilos or min(os.cpu_count() or 1, 4)  # the Pi has 4 cores
-        self._q, self._d = self.q.ctypes.data, self.d.ctypes.data  # cached pointers: .ctypes is costly on every call
+        self.hilos = hilos or min(os.cpu_count() or 1, 4)
+        self._q, self._d = self.q.ctypes.data, self.d.ctypes.data
 
     @property
     def nbytes(self) -> int:
@@ -107,13 +122,17 @@ class QMatriz:
         K, N = self.shape
         lead = x.shape[:-1]
         x2 = x.reshape(-1, K)
+
         if self.kp != K:
             x2 = np.pad(x2, ((0, 0), (0, self.kp - K)))
+
         y = np.empty((x2.shape[0], N), np.float32)
         r = biblioteca().gv_matmul(x2.ctypes.data, x2.shape[0], self.kp, self._q, self._d,
                                    N, int(self.tipo == "q4"), self.hilos, y.ctypes.data)
+
         if r:
             raise RuntimeError(f"cuant.c falló ({r})")
+
         return y.reshape(*lead, N)
 
 
@@ -124,14 +143,19 @@ def descuantiza(q: np.ndarray, d: np.ndarray, tipo: str) -> np.ndarray:
     else:
         b = q.reshape(len(q), -1, QK // 2)
         v = np.concatenate([b & 0x0F, b >> 4], -1).astype(np.float32) - 8
+
     return (v * d[..., None]).reshape(len(q), -1)
 
 
 class QTabla:
-    """A (V, D) table in Q8_0/Q4_0: `t[ids]` returns float rows and `h @ t.T` multiplies in integers."""
+    """A (V, D) table in Q8_0/Q4_0.
+
+    `t[ids]` returns float rows and `h @ t.T` multiplies in integers.
+    """
 
     def __init__(self, w, tipo: str):
-        self.T = QMatriz(np.asarray(w).T, tipo)  # columns of W.T = rows of W, already in the layout the C code reads
+        # Columns of W.T = rows of W, already in the layout the C code reads.
+        self.T = QMatriz(np.asarray(w).T, tipo)
         self.shape = tuple(w.shape)
         self.ndim = 2
 
@@ -147,7 +171,9 @@ class QTabla:
 
 
 def tipo_pedido(tipo: str | None = None) -> str | None:
-    """"q8", "q4" or None: the requested type (or GRAVITY_CUANT; q8 by default), if the C code compiles.
+    """"q8", "q4" or None: the requested type, if the C code compiles.
+
+    The type comes from the argument or GRAVITY_CUANT; q8 by default.
 
     `GRAVITY_CUANT=f32` reverts to float32 (for comparison or debugging).
     """
@@ -158,6 +184,7 @@ def tipo_pedido(tipo: str | None = None) -> str | None:
 def _cuantiza_uno(k, w, tipo):
     if getattr(w, "ndim", 0) != 2:
         return w  # vectors stay in float32
+
     return QTabla(w, tipo) if k in TABLAS else QMatriz(w, tipo)
 
 
@@ -168,11 +195,14 @@ def cargar(z, tipo: str) -> dict:
     """
     params = {}
     nombres = set(z.files)
+
     for k in sorted(n for n in nombres if not n.endswith("__scale") and not n.startswith("__")):
         w = z[k]
         escala = z[k + "__scale"] if k + "__scale" in nombres else None
-        w = w.astype(np.float32) * np.float32(escala) if escala is not None else w.astype(np.float32)
+        w = (w.astype(np.float32) * np.float32(escala) if escala is not None
+             else w.astype(np.float32))
         params[k] = _cuantiza_uno(k, w, tipo)
+
     return params
 
 
@@ -182,7 +212,10 @@ def aplicar(params: dict, tipo: str | None = None) -> dict:
     Inference only: training needs float weights.
     """
     tipo = tipo_pedido(tipo)
+
     if tipo:
         for k, w in list(params.items()):
-            params[k] = _cuantiza_uno(k, w, tipo)  # the float32 array is freed when the reference is dropped
+            # the float32 array is freed when the reference is dropped
+            params[k] = _cuantiza_uno(k, w, tipo)
+
     return params

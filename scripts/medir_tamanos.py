@@ -88,26 +88,32 @@ def main(argv=None):
 
     if args.crear:
         return crear(*args.crear)
+
     if args.escribir:
         return escribir(args.escribir)
 
     base = subprocess.run(
         [sys.executable, "-c",
          "import resource,sys;sys.path.insert(0,'.');import numpy;from gravity import model;"
-         "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/(1024*1024 if sys.platform=='darwin' else 1024))"],
+         "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss"
+         "/(1024*1024 if sys.platform=='darwin' else 1024))"],
         capture_output=True, text=True, check=True)
     suelo = float(base.stdout.strip().splitlines()[-1])
 
     print(f"{'caso':<20}{'params':>12}{'disco':>9}{'RAM pico':>10}{'bytes/s':>9}")
     print(f"{'solo Python+NumPy':<20}{'-':>12}{'-':>9}{suelo:>9.0f}M{'-':>9}")
+
     for nombre, dm, nl, dff, nh in CASOS:
-        creado = subprocess.run([sys.executable, __file__, "--crear", str(dm), str(nl), str(dff), str(nh)],
-                                capture_output=True, text=True, check=True)
+        creado = subprocess.run(
+            [sys.executable, __file__, "--crear", str(dm), str(nl), str(dff), str(nh)],
+            capture_output=True, text=True, check=True)
         info = json.loads(creado.stdout.strip().splitlines()[-1])
         escrito = subprocess.run([sys.executable, __file__, "--escribir", str(args.bytes)],
                                  capture_output=True, text=True, check=True)
         res = json.loads(escrito.stdout.strip().splitlines()[-1])
-        print(f"{nombre:<20}{info['params']:>12,}{info['kb']:>8.0f}k{res['ram_mb']:>9.0f}M{res['bytes_s']:>9.0f}")
+        print(f"{nombre:<20}{info['params']:>12,}{info['kb']:>8.0f}k"
+              f"{res['ram_mb']:>9.0f}M{res['bytes_s']:>9.0f}")
+
     print("\nRAM = pico del proceso que solo carga y escribe (Linux/macOS).")
     print("Disco = int8 con una escala por tensor; en RAM se desquantiza a float32.")
     return 0

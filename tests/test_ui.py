@@ -17,11 +17,13 @@ TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_hea
 
 @pytest.fixture()
 def servidor(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     httpd, interfaz = ui.crear_servidor("127.0.0.1", 0, weights=base, salida=io.StringIO())
     hilo = threading.Thread(target=httpd.serve_forever, daemon=True)
     hilo.start()
     url = f"http://127.0.0.1:{httpd.server_address[1]}"
+
     try:
         yield url, interfaz
     finally:
@@ -34,6 +36,7 @@ def pedir(url, ruta, datos=None):
     cuerpo = json.dumps(datos).encode() if datos is not None else None
     peticion = urllib.request.Request(url + ruta, data=cuerpo,
                                       headers={"Content-Type": "application/json"})
+
     with urllib.request.urlopen(peticion, timeout=30) as respuesta:
         return respuesta.status, respuesta.read().decode("utf-8")
 
@@ -76,8 +79,10 @@ def test_switch_mode_from_the_page(servidor):
 
 def test_missing_route_returns_404(servidor):
     url, _ = servidor
+
     with pytest.raises(urllib.error.HTTPError) as fallo:
         pedir(url, "/nada")
+
     assert fallo.value.code == 404
 
 
@@ -85,7 +90,8 @@ def test_missing_route_returns_404(servidor):
 # -p: headless
 # --------------------------------------------------------------------- #
 def test_plain_mode_prints_no_banner_or_colours(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     sesion = repl.Sesion(base, out=io.StringIO(), plano=True)
     assert sesion.banner() == ""
     assert sesion.color is False
@@ -93,7 +99,8 @@ def test_plain_mode_prints_no_banner_or_colours(tmp_path):
 
 
 def test_run_with_p_prints_no_decorations(tmp_path, capsys):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     guion = tmp_path / "sesion.txt"
     guion.write_text("/ayuda\n/salir\n", encoding="utf-8")
     assert repl.run(["--weights", str(base), "--entrada", str(guion), "-p"]) == 0
@@ -175,8 +182,10 @@ def test_busy_port_falls_back_to_a_free_one(monkeypatch, capsys):
 
     def crear(host, puerto, **kwargs):
         llamadas.append(puerto)
+
         if len(llamadas) == 1:
             raise OSError(48, "Address already in use")
+
         return ServidorFalso(), InterfazFalsa()
 
     monkeypatch.setattr(ui, "crear_servidor", crear)
@@ -187,13 +196,16 @@ def test_busy_port_falls_back_to_a_free_one(monkeypatch, capsys):
 
 
 def test_non_local_bind_without_key_refuses_to_start(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
+
     with pytest.raises(ValueError):
         ui.crear_servidor("0.0.0.0", 0, weights=base, salida=io.StringIO())
 
 
 def test_with_key_api_requires_it_but_page_does_not(tmp_path):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     httpd, interfaz = ui.crear_servidor("127.0.0.1", 0, clave="s3cr3t", weights=base,
                                         salida=io.StringIO())
     hilo = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -202,9 +214,12 @@ def test_with_key_api_requires_it_but_page_does_not(tmp_path):
 
     def llamar(ruta, clave=None, datos=None):
         cabeceras = {"Content-Type": "application/json"}
+
         if clave is not None:
             cabeceras["X-Gravity-Clave"] = clave
+
         cuerpo = json.dumps(datos).encode() if datos is not None else None
+
         try:
             with urllib.request.urlopen(urllib.request.Request(url + ruta, data=cuerpo,
                                                                headers=cabeceras), timeout=30) as r:

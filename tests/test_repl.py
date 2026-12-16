@@ -148,8 +148,12 @@ def test_run_reads_lines_from_a_file_and_stops(tmp_path, capsys):
     assert "temperatura" in salida
 
 def test_banner_with_colour_does_not_crash(tmp_path):
-    """With a real terminal (colour) the banner uses ANSI codes: regression test for a past crash."""
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    """With a real terminal (colour) the banner uses ANSI codes.
+
+    Regression test for a past crash.
+    """
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     sesion = repl.Sesion(base, out=io.StringIO(), color=True)
     texto = sesion.banner()
     assert "Gravity" in texto and "\x1b[" in texto
@@ -165,16 +169,20 @@ def _teclas(monkeypatch, teclas):
     def falso_input(*args, **kwargs):
         if not pendientes:
             raise EOFError
+
         siguiente = pendientes.pop(0)
+
         if isinstance(siguiente, BaseException):
             raise siguiente
+
         return siguiente
 
     monkeypatch.setattr("builtins.input", falso_input)
 
 
 def test_two_consecutive_ctrl_c_close_the_session(tmp_path, monkeypatch, capsys):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     _teclas(monkeypatch, [KeyboardInterrupt(), KeyboardInterrupt()])
     assert repl.run(["--weights", str(base)]) == 0
     salida = capsys.readouterr().out
@@ -182,7 +190,8 @@ def test_two_consecutive_ctrl_c_close_the_session(tmp_path, monkeypatch, capsys)
 
 
 def test_single_ctrl_c_does_not_close_and_a_line_resets_the_streak(tmp_path, monkeypatch, capsys):
-    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "gravity"})
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
     _teclas(monkeypatch, [KeyboardInterrupt(), "hola", KeyboardInterrupt(), EOFError()])
     assert repl.run(["--weights", str(base)]) == 0
     salida = capsys.readouterr().out
@@ -208,7 +217,8 @@ def test_remembers_the_last_turns_that_fit(tmp_path):
     assert sesion._contexto() == ""
     sesion.memoria = [("uno", "a"), ("dos", "b"), ("tres", "c")]
     assert sesion._contexto() == ""        # ctx 32: not even one full turn fits
-    sesion.cfg = dict(sesion.cfg, ctx=128)  # 64 bytes of room: the last two
+    # ctx 128 leaves 64 bytes of room: the last two turns
+    sesion.cfg = dict(sesion.cfg, ctx=128)
     contexto = sesion._contexto()
     assert "tres" in contexto and "dos" in contexto and "uno" not in contexto
     assert contexto.startswith(repl.USER_MARK)

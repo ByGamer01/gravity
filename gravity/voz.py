@@ -43,10 +43,13 @@ ESCUCHA_SEGUNDOS = 8.0
 def tras_palabra(frase: str, palabras=PALABRAS) -> str | None:
     """The text after the wake word, or None if the wake word is absent."""
     t = clave(frase)
+
     for p in sorted((clave(x) for x in palabras), key=len, reverse=True):
         m = re.search(rf"(?:^|\b)(?:oye |hey |ok |vale )?{re.escape(p)}\b(.*)$", t)
+
         if m:
             return m.group(1).strip()
+
     return None
 
 
@@ -67,14 +70,18 @@ def wav_simple(datos: bytes) -> bytes:
     with wave.open(io.BytesIO(datos)) as f:
         canales, ancho, frec = f.getnchannels(), f.getsampwidth(), f.getframerate()
         pcm = f.readframes(f.getnframes())
+
     if ancho != 2 or canales != 1:
         raise ValueError(f"el satélite espera PCM 16 bits mono, no {ancho * 8} bits x {canales}")
+
     salida = io.BytesIO()
+
     with wave.open(salida, "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(frec)
         f.writeframes(pcm)
+
     return salida.getvalue()
 
 
@@ -92,33 +99,43 @@ class Altavoz:
     def motor(self) -> str:
         if self.piper and self.reproductor:
             return "piper"
+
         return "espeak" if self.espeak else "say" if self.say else "pantalla"
 
     def sintetizar(self, texto: str) -> bytes | None:
         """The reply as WAV, to send to a satellite (None if no TTS engine is available)."""
         texto = para_decir(texto)
+
         if not texto:
             return None
+
         with tempfile.TemporaryDirectory() as tmp:
             wav = Path(tmp) / "r.wav"
+
             if self.piper:
                 orden = ["piper", "--model", self.piper, "--output_file", str(wav)]
                 subprocess.run(orden, input=texto, text=True, capture_output=True, check=False)
             elif self.espeak:
-                subprocess.run([self.espeak, "-v", "es", "-w", str(wav), texto], capture_output=True, check=False)
+                subprocess.run([self.espeak, "-v", "es", "-w", str(wav), texto],
+                               capture_output=True, check=False)
             elif self.say:
                 subprocess.run([self.say, "-o", str(wav), "--data-format=LEI16@16000", texto],
                                capture_output=True, check=False)
+
             if not wav.exists() or wav.stat().st_size <= 44:
                 return None
+
             return wav_simple(wav.read_bytes())
 
     def hablar(self, texto: str) -> None:
         texto = para_decir(texto)
+
         if not texto:
             return
+
         self.escribir(f"🔊 {texto}")
         motor = self.motor
+
         if motor == "piper":
             with tempfile.NamedTemporaryFile(suffix=".wav") as wav:
                 subprocess.run(["piper", "--model", self.piper, "--output_file", wav.name],
@@ -143,12 +160,15 @@ class Oido:
             from vosk import KaldiRecognizer, Model, SetLogLevel
         except ImportError:
             raise RuntimeError("el centro necesita Vosk para oír: pip install vosk") from None
+
         with self.candado:
             if self._modelo is None:
                 if not self.ruta.exists():
                     raise RuntimeError(f"no encuentro el modelo de Vosk en {self.ruta}")
+
                 SetLogLevel(-1)
                 self._modelo = Model(str(self.ruta))
+
         reconocedor = KaldiRecognizer(self._modelo, 16000)
         reconocedor.AcceptWaveform(pcm)
         return json.loads(reconocedor.FinalResult()).get("text", "")
@@ -160,17 +180,24 @@ def oir_microfono(ruta_vosk: Path):
         import sounddevice as sd
         from vosk import KaldiRecognizer, Model, SetLogLevel
     except ImportError:
-        raise SystemExit("para oír hace falta: pip install vosk sounddevice  (o usa --escrito)") from None
+        raise SystemExit("para oír hace falta: pip install vosk sounddevice  "
+                         "(o usa --escrito)") from None
+
     if not ruta_vosk.exists():
         raise SystemExit(f"no encuentro el modelo de Vosk en {ruta_vosk}: bájalo de "
-                         "https://alphacephei.com/vosk/models y descomprímelo ahí (o --vosk RUTA)")
+                         "https://alphacephei.com/vosk/models y descomprímelo ahí "
+                         "(o --vosk RUTA)")
+
     SetLogLevel(-1)
     reconocedor = KaldiRecognizer(Model(str(ruta_vosk)), 16000)
+
     with sd.RawInputStream(samplerate=16000, blocksize=8000, dtype="int16", channels=1) as micro:
         while True:
             datos, _ = micro.read(4000)
+
             if reconocedor.AcceptWaveform(bytes(datos)):
                 texto = json.loads(reconocedor.Result()).get("text", "")
+
                 if texto:
                     yield texto
 
@@ -185,16 +212,21 @@ def bucle(frases, responder, altavoz: Altavoz, palabras=PALABRAS, siempre=False,
           reloj=time.monotonic) -> None:
     """Listen, wake on the wake word and reply aloud."""
     despierto_hasta = 0.0
+
     for frase in frases:
         orden = frase if siempre else tras_palabra(frase, palabras)
+
         if orden is None and reloj() < despierto_hasta:
             orden = frase  # said «gravity», then the sentence
+
         if orden is None:
             continue
+
         if not orden:
             altavoz.hablar("dime")
             despierto_hasta = reloj() + ESCUCHA_SEGUNDOS
             continue
+
         despierto_hasta = 0.0
         altavoz.hablar(responder(orden))
 
@@ -220,10 +252,12 @@ def main(argv=None) -> int:
         while True:
             for aviso in interfaz.avisos()["avisos"]:
                 altavoz.hablar(aviso)
+
             time.sleep(1)
 
     threading.Thread(target=avisos, daemon=True).start()
     frases = oir_teclado() if args.escrito else oir_microfono(Path(args.vosk).expanduser())
+
     try:
         bucle(frases, lambda t: interfaz.responder(t)["respuesta"], altavoz, palabras,
               siempre=args.escrito)
@@ -231,6 +265,7 @@ def main(argv=None) -> int:
         pass
     finally:
         interfaz.sesion.cerrar()
+
     return 0
 
 

@@ -22,10 +22,12 @@ def bits_per_byte(loss: float) -> float:
 
 def evaluate(params, cfg, corpus, batch=8, iters=6):
     losses = []
+
     for i in range(iters):
         x, y = corpus.val_batch(batch, cfg["ctx"], offset_tokens=i * corpus_span(cfg))
         loss, _, _ = M.forward(params, cfg, xp.asarray(x), xp.asarray(y))
         losses.append(float(loss))
+
     return float(np.mean(losses))
 
 
@@ -42,8 +44,10 @@ def build_cfg(args) -> dict:
         n_layer=args.n_layer,
         n_head=args.n_head,
     )
+
     if getattr(args, "nope", False):
         cfg["nope"] = 1
+
     if args.moe_experts:
         cfg.update(
             moe=1,
@@ -53,6 +57,7 @@ def build_cfg(args) -> dict:
             d_ff_expert=args.d_ff_expert,
             d_ff_shared=args.d_ff_shared,
         )
+
     if args.arch == "k3":
         # K3 always routes: the latent MoE is half of the block.
         cabezas = args.kda_heads or (4 if cfg["d_model"] % 4 == 0 and cfg["d_model"] >= 32 else 2)
@@ -68,24 +73,32 @@ def build_cfg(args) -> dict:
             d_ff_expert=args.d_ff_expert,
             d_ff_shared=args.d_ff_shared,
         )
+
         if args.hyper:
             cfg["hyper"] = args.hyper
             cfg["hc_iters"] = 6
+
         if cfg["kda_heads"] * cfg["kda_dim"] != cfg["d_model"]:
             raise SystemExit("--kda-heads * --kda-dim must equal --d-model")
+
     gamma = 0.01 if args.moe_balance is None else args.moe_balance
+
     if gamma and cfg.get("moe"):
         cfg["moe_balance"] = gamma
+
     if cfg["d_model"] % cfg["n_head"]:
         raise SystemExit("--d-model must be divisible by --n-head")
+
     return cfg
 
 
 def train(args):
     rng = np.random.default_rng(args.seed)
     raw = read_bytes(args.data)
+
     if not raw:
         raise SystemExit(f"no .txt/.md files under {args.data}")
+
     corpus = Corpus(raw, val_bytes=args.val_bytes)
     cfg = build_cfg(args)
     tokens_budget = args.steps * args.batch * cfg["ctx"]
@@ -95,12 +108,15 @@ def train(args):
 
         params, cfg, _ = load(args.resume)
         print(f"resumed {args.resume}: {M.n_params(cfg):,} params")
+
         if args.moe_balance and cfg.get("moe") and not cfg.get("moe_balance"):
             # A checkpoint from before balancing: the bias starts at zero, so it
             # initially routes exactly the same, and spreads the load from there.
             cfg["moe_balance"] = args.moe_balance
+
             for i in range(cfg["n_layer"]):
                 params.setdefault(f"l{i}.route_bias", xp.zeros(cfg["n_experts"], dtype=xp.float32))
+
             print(f"equilibrado DeepSeek V3 añadido al reanudar (γ={args.moe_balance:g})")
     else:
         params = M.init_params(cfg, seed=args.seed)
@@ -113,7 +129,8 @@ def train(args):
 
     print(
         f"gravity: {M.n_params(cfg):,} params | {len(corpus.train):,} train bytes | "
-        f"{len(corpus.val):,} val bytes | {tokens_budget/1e6:.1f}M tokens | ctx {cfg['ctx']} | {describe_backend()}"
+        f"{len(corpus.val):,} val bytes | {tokens_budget/1e6:.1f}M tokens | ctx {cfg['ctx']} | "
+        f"{describe_backend()}"
     )
     best = float("inf")
     t0 = time.time()
@@ -121,6 +138,7 @@ def train(args):
     seen = 0
     running = []
     step = 0
+
     for step in range(1, args.steps + 1):
         lr = cosine_lr(step - 1, args.steps, args.lr, warmup=args.warmup)
         x, y = corpus.batch(rng, args.batch, cfg["ctx"])
@@ -142,10 +160,13 @@ def train(args):
             log.flush()
 
         if step % args.eval_every == 0 or step == args.steps:
-            val = evaluate(params, cfg, corpus) if len(corpus.val) > cfg["ctx"] + 2 else float("nan")
+            val = (evaluate(params, cfg, corpus) if len(corpus.val) > cfg["ctx"] + 2
+                   else float("nan"))
             print(f"  val loss {val:.3f} | {bits_per_byte(val):.3f} bits/byte", flush=True)
-            log.write(json.dumps({"step": step, "val_loss": val, "val_bpb": bits_per_byte(val)}) + "\n")
+            log.write(json.dumps({"step": step, "val_loss": val, "val_bpb": bits_per_byte(val)})
+                      + "\n")
             log.flush()
+
             if val < best:
                 best = val
                 save(
@@ -162,13 +183,16 @@ def train(args):
                         "lr": args.lr,
                     },
                 )
+
         if deadline and time.time() > deadline:
             print(f"time budget reached at step {step}", flush=True)
             break
 
     val = evaluate(params, cfg, corpus) if len(corpus.val) > cfg["ctx"] + 2 else float("nan")
+
     if val < best:
         best = val
+
     save(
         out,
         params,
@@ -220,7 +244,8 @@ def parser(prog="gravity.train", doc=__doc__):
     moe.add_argument("--moe-balance", dest="moe_balance", type=float, default=None,
                      help="γ for DeepSeek V3 auxiliary-loss-free balancing (0 = off). "
                           "From scratch it defaults to 0.01; with --resume it is only added if "
-                          "requested, because it costs quality on an already trained model (see README)")
+                          "requested, because it costs quality on an already trained model "
+                          "(see README)")
     ap.add_argument("--arch", choices=["k3", "gpt"], default="k3",
                     help="k3 (default) = the Gravity block: KDA + latent MoE + SiTU-GLU; "
                          "gpt = the old dense block, kept for compatibility")

@@ -30,21 +30,23 @@ from pathlib import Path
 
 RUTA = Path(os.environ.get("GRAVITY_HOME", Path.home() / ".gravity")) / "recuerdos.json"
 
+# NOMBRE: bare «soy» is too broad («soy de Madrid», «soy programador»):
+# only a proper name counts.
 _FIN = r"\s*[.!?¡¿]*\s*$"
 ME_LLAMO = re.compile(r"^(?:me llamo|mi nombre es|soy|my name is|call me)\s+(.+?)" + _FIN, re.I)
-RECUERDA = re.compile(r"^(?:recuerda|acuérdate de|acuerdate de|apunta|remember)\s+(?:que|that)?\s*(.+?)"
-                      + _FIN, re.I)
+RECUERDA = re.compile(r"^(?:recuerda|acuérdate de|acuerdate de|apunta|remember)\s+"
+                      r"(?:que|that)?\s*(.+?)" + _FIN, re.I)
 MI_X_ES = re.compile(r"^(?:mi|mis|my)\s+(.+?)\s+(?:es|son|is|are)\s+(.+?)" + _FIN, re.I)
 COMO_ME_LLAMO = re.compile(r"^[¿\s]*(?:c[oó]mo me llamo|cu[aá]l es mi nombre|what'?s my name|"
                            r"what is my name|qui[eé]n soy)" + _FIN, re.I)
-CUAL_ES_MI = re.compile(r"^[¿\s]*(?:cu[aá]l es|qu[eé] es|cu[aá]les son|what'?s|what is|what are)\s+"
-                        r"(?:mi|mis|my)\s+(.+?)" + _FIN, re.I)
+CUAL_ES_MI = re.compile(r"^[¿\s]*(?:cu[aá]l es|qu[eé] es|cu[aá]les son|what'?s|what is|"
+                        r"what are)\s+(?:mi|mis|my)\s+(.+?)" + _FIN, re.I)
 QUE_SABES = re.compile(r"^[¿\s]*(?:qu[eé] sabes de m[ií]|qu[eé] recuerdas|"
                        r"what do you know about me|what do you remember)" + _FIN, re.I)
 OLVIDA = re.compile(r"^(?:olvida|borra)\s+(?:todo\s+)?(?:lo que sabes de m[ií]|tus recuerdos|"
                     r"lo que recuerdas)" + _FIN, re.I)
-# bare «soy» is too broad («soy de Madrid», «soy programador»): only a proper name counts.
-NOMBRE = re.compile(r"^[A-ZÁÉÍÓÚÑ][\wáéíóúñü-]*(?:\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñü-]*){0,2}$")
+NOMBRE = re.compile(r"^[A-ZÁÉÍÓÚÑ][\wáéíóúñü-]*"
+                    r"(?:\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñü-]*){0,2}$")
 
 
 def clave(texto: str) -> str:
@@ -64,6 +66,7 @@ class Recuerdos:
             datos = json.loads(self.ruta.read_text("utf-8"))
         except (OSError, ValueError):
             datos = {}
+
         return {"hechos": datos.get("hechos", {}), "notas": datos.get("notas", []),
                 "respuestas": datos.get("respuestas", {}), "preguntas": datos.get("preguntas", {})}
 
@@ -93,47 +96,63 @@ class Recuerdos:
             def poner(d):
                 d["respuestas"][clave(pregunta)] = correcta.strip()
                 d.setdefault("preguntas", {})[clave(pregunta)] = pregunta.strip()
+
             self._cambiar(poner)
 
     def atender(self, texto: str) -> str | None:
         """Reply if the sentence is for the memory; None if it goes to the model."""
         texto = (texto or "").strip()
+
         if not texto:
             return None
+
         if OLVIDA.match(texto):
             self._cambiar(lambda d: d.update(hechos={}, notas=[], respuestas={}, preguntas={}))
             return "hecho: ya no recuerdo nada de ti."
+
         if QUE_SABES.match(texto):
-            return self.resumen() or "todavía no sé nada de ti. cuéntame: «me llamo …», «mi … es …»."
+            return self.resumen() or (
+                "todavía no sé nada de ti. cuéntame: «me llamo …», «mi … es …»."
+            )
+
         if COMO_ME_LLAMO.match(texto):
             nombre = self.todo()["hechos"].get("nombre")
             return f"te llamas {nombre}." if nombre else "no me lo has dicho. ¿cómo te llamas?"
+
         if m := CUAL_ES_MI.match(texto):
             que = m.group(1).strip().lower()
             valor = self.todo()["hechos"].get(que)
+
             if valor:
                 return f"tu {que} es {valor}."
+
         if m := ME_LLAMO.match(texto):
             nombre = m.group(1).strip()
+
             if not texto.lower().startswith("soy") or NOMBRE.match(nombre):
                 self._cambiar(lambda d: d["hechos"].__setitem__("nombre", nombre))
                 return f"encantado, {nombre}. me acuerdo."
+
         if m := MI_X_ES.match(texto):
             que, valor = m.group(1).strip().lower(), m.group(2).strip()
             self._cambiar(lambda d: d["hechos"].__setitem__(que, valor))
             return f"apuntado: tu {que} es {valor}."
+
         if m := RECUERDA.match(texto):
             nota = m.group(1).strip()
             self._cambiar(lambda d: d["notas"].append(nota) if nota not in d["notas"] else None)
             return f"apuntado: {nota}."
+
         return self.todo()["respuestas"].get(clave(texto))
 
     def resumen(self) -> str:
         datos = self.todo()
         lineas = [f"- tu {k}: {v}" for k, v in datos["hechos"].items()]
         lineas += [f"- {n}" for n in datos["notas"]]
+
         if datos["respuestas"]:
             lineas.append(f"- y {len(datos['respuestas'])} cosas que me enseñaste")
+
         return "esto sé de ti:\n" + "\n".join(lineas) if lineas else ""
 
 
@@ -141,11 +160,17 @@ def memoria_md(datos: dict) -> str:
     """Same content as recuerdos.json, in human-readable form."""
     partes = ["# MEMORY.md — lo que Gravity sabe de ti", "",
               "Lo escribe Gravity cada vez que aprende algo; la copia buena es recuerdos.json.", ""]
+
     if datos["hechos"]:
-        partes += ["## Sobre ti", ""] + [f"- **{k}**: {v}" for k, v in datos["hechos"].items()] + [""]
+        partes += (["## Sobre ti", ""] + [f"- **{k}**: {v}" for k, v in datos["hechos"].items()]
+                   + [""])
+
     if datos["notas"]:
         partes += ["## Notas", ""] + [f"- {n}" for n in datos["notas"]] + [""]
+
     if datos["respuestas"]:
         partes += ["## Lo que me enseñaste", ""]
-        partes += [f"- {datos['preguntas'].get(k, k)} → {v}" for k, v in datos["respuestas"].items()] + [""]
+        partes += [f"- {datos['preguntas'].get(k, k)} → {v}"
+                   for k, v in datos["respuestas"].items()] + [""]
+
     return "\n".join(partes)
