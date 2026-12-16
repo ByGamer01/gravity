@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 from . import model as M
+from .cuant import tipo_pedido
 from .io import describe, load, resolve_weights
 from .tokenizer import decode, encode
 
@@ -18,7 +19,7 @@ CHAT_PROMPT = f"{USER_MARK} {{message}}\n{BOT_MARK} "
 
 def generate(weights, prompt="", max_tokens=200, temperature=0.8, top_k=40, seed=None,
              stream=True, stats=True):
-    params, cfg, meta = load(weights)
+    params, cfg, meta = load(weights, cuant=tipo_pedido())
     ids = [int(i) for i in encode(prompt)]
     if not ids:
         ids = [int(i) for i in encode("\n")]
@@ -68,7 +69,7 @@ def _visible(text: str) -> str:
 
 def chat_reply(weights, message, max_tokens=200, temperature=0.7, top_k=40, seed=None):
     """One turn in the <usuario>/<gravity> format; stops at the next user turn."""
-    params, cfg, meta = load(weights)
+    params, cfg, meta = load(weights, cuant=tipo_pedido())
     prompt = CHAT_PROMPT.format(message=message.strip())
     ids = [int(i) for i in encode(prompt)]
     n_prompt = len(ids)

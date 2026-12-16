@@ -225,6 +225,8 @@ def init_params(cfg, seed=0):
     V, T, D, F, L = cfg["vocab"], cfg["ctx"], cfg["d_model"], cfg["d_ff"], cfg["n_layer"]
 
     def mat(n, m, scale):
+        if _SOLO_FORMAS:  # n_params: memoria sin tocar, el sistema no la llega a reservar
+            return onp.empty((n, m), onp.float32)
         return (rng.standard_normal((n, m)) * scale).astype(np.float32)
 
     p = {
@@ -270,6 +272,8 @@ def _init_k3_layer(cfg, rng, k):
     Fs = cfg["d_ff_shared"]
 
     def mat(n, m, scale):
+        if _SOLO_FORMAS:  # n_params: memoria sin tocar, el sistema no la llega a reservar
+            return onp.empty((n, m), onp.float32)
         return (rng.standard_normal((n, m)) * scale).astype(np.float32)
 
     q = {k + "ln1_g": np.ones(D, np.float32), k + "ln2_g": np.ones(D, np.float32)}
@@ -312,6 +316,8 @@ def _init_moe(cfg, rng):
     Fs = cfg["d_ff_shared"]
 
     def mat(n, m, scale):
+        if _SOLO_FORMAS:  # n_params: memoria sin tocar, el sistema no la llega a reservar
+            return onp.empty((n, m), onp.float32)
         return (rng.standard_normal((n, m)) * scale).astype(np.float32)
 
     q = {
@@ -333,9 +339,20 @@ def _init_moe(cfg, rng):
     return q
 
 
+_SOLO_FORMAS = False
+
+
 def n_params(cfg):
-    """Sum of every parameter the model actually allocates."""
-    return int(sum(v.size for v in init_params(cfg).values()))
+    """Sum of every parameter the model actually allocates.
+
+    Sin rellenar las matrices: con un modelo de 0,5B, contar no debe costar 2 GB de RAM.
+    """
+    global _SOLO_FORMAS
+    _SOLO_FORMAS = True
+    try:
+        return int(sum(v.size for v in init_params(cfg).values()))
+    finally:
+        _SOLO_FORMAS = False
 
 
 # --------------------------------------------------------------------------- #

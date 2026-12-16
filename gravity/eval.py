@@ -10,6 +10,7 @@ import numpy as np
 from . import model as M
 from .backend import xp
 from .data import find_texts, to_array
+from .cuant import tipo_pedido
 from .io import describe, load, resolve_weights
 
 
@@ -48,7 +49,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     args.weights = str(resolve_weights(args.weights))
-    params, cfg, meta = load(args.weights)
+    params, cfg, meta = load(args.weights, cuant=tipo_pedido())
     report = {"weights": str(args.weights), "config": describe(cfg),
               "checkpoint": {k: meta[k] for k in ("val_bpb", "steps", "tokens_seen") if k in meta},
               "files": {}}
