@@ -1,8 +1,9 @@
-"""Conversaciones de asistente de voz en español, escritas por otra IA (Antigravity).
+"""Conversaciones de asistente de voz en español, escritas por otra IA (Antigravity o Mistral).
 
     python scripts/conversar.py --out ~/gravity-checkpoints/voz-agy.txt --llamadas 2000 --hilos 4
+    python scripts/conversar.py --ia vibe --out ~/gravity-checkpoints/voz-agy.txt   # con Mistral Vibe
 
-Cada llamada a `agy -p` pide un puñado de conversaciones sobre un tema al azar
+Cada llamada a `agy -p` (o `vibe -p`) pide un puñado de conversaciones sobre un tema al azar
 (casa, cocina, recordatorios, dudas rápidas…) en el formato del corpus:
 `<usuario> …` / `<gravity> …`, una línea en blanco entre conversaciones. Una
 conversación solo se queda si empieza por el usuario, alterna turnos y no se
@@ -66,12 +67,17 @@ def conversaciones(texto: str) -> list[str]:
     return buenas
 
 
-def llamar(tema: str, n: int, carpeta: str) -> str:
-    salida = subprocess.run(
-        ["agy", "--print-timeout", "180s", "--sandbox", "--effort", "low", "--output-format", "json",
-         f"-p={PETICION.format(n=n, tema=tema)}"],
-        cwd=carpeta, capture_output=True, text=True, timeout=240)
-    return json.loads(salida.stdout).get("response", "")
+def orden(ia: str, peticion: str) -> list[str]:
+    if ia == "vibe":
+        return ["vibe", "-p", peticion, "--max-turns", "1", "--output", "text"]
+    return ["agy", "--print-timeout", "180s", "--sandbox", "--effort", "low", "--output-format", "json",
+            f"-p={peticion}"]
+
+
+def llamar(tema: str, n: int, carpeta: str, ia: str = "agy") -> str:
+    salida = subprocess.run(orden(ia, PETICION.format(n=n, tema=tema)),
+                            cwd=carpeta, capture_output=True, text=True, timeout=240)
+    return salida.stdout if ia == "vibe" else json.loads(salida.stdout).get("response", "")
 
 
 def main(argv=None) -> int:
@@ -80,19 +86,20 @@ def main(argv=None) -> int:
     ap.add_argument("--llamadas", type=int, default=500)
     ap.add_argument("--por-llamada", type=int, default=20, help="conversaciones pedidas en cada llamada")
     ap.add_argument("--hilos", type=int, default=4)
+    ap.add_argument("--ia", choices=["agy", "vibe"], default="agy", help="quién escribe: Antigravity o Mistral Vibe")
     args = ap.parse_args(argv)
 
     out = Path(args.out).expanduser()
     vistas = set(out.read_text(encoding="utf-8").split("\n\n")) if out.exists() else set()
     candado = threading.Lock()
     fallos = [0]
-    carpeta = tempfile.mkdtemp(prefix="conversar-")  # agy trabaja en una carpeta vacía, lejos del repo
+    carpeta = tempfile.mkdtemp(prefix="conversar-")  # la IA trabaja en una carpeta vacía, lejos del repo
 
     def una(i: int) -> None:
         if fallos[0] >= 20:  # cuota agotada o la CLI caída: no seguir golpeando
             return
         try:
-            nuevas = conversaciones(llamar(random.choice(TEMAS), args.por_llamada, carpeta))
+            nuevas = conversaciones(llamar(random.choice(TEMAS), args.por_llamada, carpeta, args.ia))
         except Exception as e:  # una llamada mala no para las demás
             with candado:
                 fallos[0] += 1
