@@ -3,8 +3,8 @@
     from .idioma import t
     t("no hay nada que guardar", "nothing to save")
 
-Chosen in the TUI right after the theme (or with /idioma) and stored in
-~/.gravity/ajustes.json. It only changes interface text: the language the
+Chosen in the TUI right after the theme (or with /language) and stored in
+~/.gravity/settings.json. It only changes interface text: the language the
 model answers in depends on what its weights were trained on.
 """
 
@@ -28,4 +28,4 @@ def cargar() -> str:
     """The saved language, or English if none has been chosen."""
     from .modos import leer_ajustes
 
-    return poner(leer_ajustes().get("idioma", "en"))
+    return poner(leer_ajustes().get("language", "en"))

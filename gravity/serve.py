@@ -1,8 +1,8 @@
 """Gravity as a local service, so other AIs can use it.
 
     python -m gravity serve                        # 127.0.0.1:8000
-    python -m gravity serve --aprender --vigilar ~/mis-notas   # learns unattended
-    python -m gravity serve --port 8080 --aprender --weights weights/gravity.npz
+    python -m gravity serve --learn --watch ~/mis-notas   # learns unattended
+    python -m gravity serve --port 8080 --learn --weights weights/gravity.npz
 
 Standard library only: `http.server` and `json`. No Flask, nothing to install,
 so it fits anywhere.
@@ -11,7 +11,7 @@ so it fits anywhere.
   POST /generate        {"prompt": "...", "max_tokens": 64, "temperature": 0.8}
   POST /generate?chat=1 same, wrapped in the conversation markers
   POST /learn           {"text": "..."} learns it behind the usual guard
-                        (only when started with --aprender)
+                        (only when started with --learn)
 
 `/learn` lets each user keep their model learning from whatever they feed it:
 the text enters as new material, is mixed with the old corpus and **is only
@@ -270,7 +270,7 @@ def _handler(motor: Motor, token: str | None):
             if url.path == "/learn":
                 if not motor.aprender:
                     return self._json(403, {
-                        "error": "arranca con --aprender para poder enseñarle"})
+                        "error": "arranca con --learn para poder enseñarle"})
 
                 texto = datos.get("text") or ""
 
@@ -296,13 +296,14 @@ def main(argv=None):
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--token", default=None, help="if set, require Authorization: Bearer")
-    ap.add_argument("--aprender", action="store_true", help="enable POST /learn")
+    ap.add_argument("--learn", dest="aprender", action="store_true", help="enable POST /learn")
     ap.add_argument("--out", default=None, help="where to save the learned weights")
     ap.add_argument("--steps", type=int, default=300, help="steps per /learn")
     ap.add_argument("--log", default="weights/learn-log.jsonl")
-    ap.add_argument("--vigilar", default=None,
-                    help="folder polled every --cada seconds to learn new files")
-    ap.add_argument("--cada", type=int, default=30, help="seconds between watcher passes")
+    ap.add_argument("--watch", dest="vigilar", default=None,
+                    help="folder polled every --every seconds to learn new files")
+    ap.add_argument("--every", dest="cada", type=int, default=30,
+                    help="seconds between watcher passes")
     args = ap.parse_args(argv)
     motor = Motor(args.weights, aprender=args.aprender, out=args.out, log=args.log,
                   steps=args.steps)

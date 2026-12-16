@@ -1,0 +1,3 @@
+{
+  "qué hay en mis documentos": {"server": "pc", "tool": "list_directory", "arguments": {"path": "<CARPETA_QUE_COMPARTES>"}}
+}

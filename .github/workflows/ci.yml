@@ -50,7 +50,7 @@ jobs:
           kill %1
       - name: A correction is recorded, and the guard never mutates on reject
         run: |
-          python -m gravity corregir "quien eres" --mal "un caballero" --bien "soy Gravity" --weights /tmp/ci.npz
+          python -m gravity fix "quien eres" --wrong "un caballero" --right "soy Gravity" --weights /tmp/ci.npz
           grep -q "<gravity> soy Gravity" data/chat/correcciones.txt
           grep -q "un caballero" weights/errores.jsonl
           rm -f data/chat/correcciones.txt weights/errores.jsonl

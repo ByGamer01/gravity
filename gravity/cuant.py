@@ -1,8 +1,8 @@
 """int8 / int4 weights kept in RAM and multiplied in integer arithmetic (as in llama.cpp).
 
     python -m gravity sample ...                      # int8 (Q8_0), ~1.13 bytes per weight: default
-    GRAVITY_CUANT=q4 python -m gravity sample ...     # int4 (Q4_0), ~0.63 bytes per weight
-    GRAVITY_CUANT=f32 python -m gravity sample ...    # float32, previous behaviour
+    GRAVITY_QUANT=q4 python -m gravity sample ...     # int4 (Q4_0), ~0.63 bytes per weight
+    GRAVITY_QUANT=f32 python -m gravity sample ...    # float32, previous behaviour
 
 Without this, Gravity converts all weights to float32 on load (4 bytes per weight).
 With it, each large matrix stays in blocks of 32 values with one scale
@@ -173,11 +173,11 @@ class QTabla:
 def tipo_pedido(tipo: str | None = None) -> str | None:
     """"q8", "q4" or None: the requested type, if the C code compiles.
 
-    The type comes from the argument or GRAVITY_CUANT; q8 by default.
+    The type comes from the argument or GRAVITY_QUANT; q8 by default.
 
-    `GRAVITY_CUANT=f32` reverts to float32 (for comparison or debugging).
+    `GRAVITY_QUANT=f32` reverts to float32 (for comparison or debugging).
     """
-    tipo = (tipo or os.environ.get("GRAVITY_CUANT") or POR_DEFECTO).strip().lower()
+    tipo = (tipo or os.environ.get("GRAVITY_QUANT") or POR_DEFECTO).strip().lower()
     return tipo if tipo in TIPOS and biblioteca() is not None else None
 
 

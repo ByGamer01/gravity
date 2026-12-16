@@ -19,9 +19,9 @@ the server on that computer over SSH:
 
 A model this size cannot pick tools by itself, so tools are called explicitly
 (`/mcp pc read_file {"path": "..."}`) or through phrase-to-tool shortcuts in
-`~/.gravity/atajos.json`, like Alexa routines:
+`~/.gravity/shortcuts.json`, like Alexa routines:
 
-    {"apaga la luz": {"servidor": "casa", "herramienta": "luz", "argumentos": {"on": false}}}
+    {"apaga la luz": {"server": "casa", "tool": "luz", "arguments": {"on": false}}}
 """
 
 from __future__ import annotations
@@ -149,11 +149,11 @@ class Conexiones:
 
 
 def atajo(texto: str, ruta: Path | str | None = None) -> dict | None:
-    """Is the sentence, ignoring accents and punctuation, a shortcut in `atajos.json`?"""
+    """Is the sentence, ignoring accents and punctuation, a shortcut in `shortcuts.json`?"""
     from .recuerdos import clave
 
     try:
-        atajos = json.loads(Path(ruta or CASA / "atajos.json").read_text("utf-8"))
+        atajos = json.loads(Path(ruta or CASA / "shortcuts.json").read_text("utf-8"))
     except (OSError, ValueError):
         return None
 
@@ -164,12 +164,12 @@ def atajo(texto: str, ruta: Path | str | None = None) -> dict | None:
 # server
 # --------------------------------------------------------------------------- #
 HERRAMIENTAS = [
-    {"name": "hablar",
+    {"name": "chat",
      "description": "Escribirle a Gravity, la IA local: responde, recuerda lo que le "
      "cuentas, dice «no lo sé» y aprende la respuesta, y pone recordatorios.",
-     "inputSchema": {"type": "object", "properties": {"mensaje": {"type": "string"}},
-                     "required": ["mensaje"]}},
-    {"name": "memoria", "description": "Lo que Gravity sabe del usuario (su MEMORY.md).",
+     "inputSchema": {"type": "object", "properties": {"message": {"type": "string"}},
+                     "required": ["message"]}},
+    {"name": "memory", "description": "Lo que Gravity sabe del usuario (su MEMORY.md).",
      "inputSchema": {"type": "object", "properties": {}}},
 ]
 
@@ -198,9 +198,9 @@ def atender(peticion: dict, interfaz) -> dict | None:
         nombre = peticion.get("params", {}).get("name")
         args = peticion.get("params", {}).get("arguments", {}) or {}
 
-        if nombre == "hablar":
-            texto = interfaz.responder(str(args.get("mensaje", "")))["respuesta"]
-        elif nombre == "memoria":
+        if nombre == "chat":
+            texto = interfaz.responder(str(args.get("message", "")))["respuesta"]
+        elif nombre == "memory":
             md = interfaz.sesion.recuerdos.ruta.with_name("MEMORY.md")
             texto = md.read_text("utf-8") if md.exists() else "todavía no sé nada del usuario."
         else:

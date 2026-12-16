@@ -19,6 +19,6 @@ weights/errores.jsonl
 *.env
 !ejemplos/*.env
 /mcp.json
-/atajos.json
+/shortcuts.json
 .gravity/
 evolve-log.jsonl

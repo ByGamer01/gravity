@@ -45,9 +45,9 @@ def test_quantized_model_keeps_no_large_float_tensors(tipo):
 
 
 def test_int8_by_default_float32_on_request(monkeypatch):
-    monkeypatch.delenv("GRAVITY_CUANT", raising=False)
+    monkeypatch.delenv("GRAVITY_QUANT", raising=False)
     assert cuant.tipo_pedido() == "q8"
-    monkeypatch.setenv("GRAVITY_CUANT", "f32")
+    monkeypatch.setenv("GRAVITY_QUANT", "f32")
     p = {"w": np.ones((64, 64), np.float32)}
     assert cuant.aplicar(p)["w"] is p["w"]
 

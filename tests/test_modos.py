@@ -29,8 +29,8 @@ def veredicto(aceptado=True):
 
 def test_resolve_understands_aliases_and_rejects_unknown():
     assert modos.resolver("plan").nombre == "plan"
-    assert modos.resolver("ask").nombre == "preguntar"
-    assert modos.resolver("read-only").nombre == "lectura"
+    assert modos.resolver("ask").nombre == "ask"
+    assert modos.resolver("readonly").nombre == "read-only"
     assert modos.resolver("yolo").nombre == "bypass"
 
     with pytest.raises(KeyError):
@@ -38,10 +38,10 @@ def test_resolve_understands_aliases_and_rejects_unknown():
 
 
 def test_setting_is_saved_and_read(tmp_path, monkeypatch):
-    ajustes = tmp_path / "ajustes.json"
+    ajustes = tmp_path / "settings.json"
     monkeypatch.setattr(modos, "AJUSTES", ajustes)
     modos.recordar(modos.PLAN)
-    assert json.loads(ajustes.read_text())["modo"] == "plan"
+    assert json.loads(ajustes.read_text())["mode"] == "plan"
     assert modos.modo_guardado().nombre == "plan"
 
 
@@ -65,7 +65,7 @@ def test_plan_reports_correction_without_touching_files(tmp_path, monkeypatch):
 
 
 def test_read_only_records_nothing(tmp_path, monkeypatch):
-    sesion, salida = make_session(tmp_path, modo="lectura", hilo=False)
+    sesion, salida = make_session(tmp_path, modo="read-only", hilo=False)
     monkeypatch.setattr(corregir, "apuntar", lambda *a, **k: pytest.fail("no debería escribir"))
     sesion.preguntar("quien eres")
     sesion.linea("no, es soy gravity")
@@ -86,7 +86,7 @@ def test_bypass_learns_from_almost_nothing(tmp_path, monkeypatch):
 
 
 def test_ask_mode_requests_permission_before_saving(tmp_path, monkeypatch):
-    sesion, salida = make_session(tmp_path, modo="preguntar", hilo=False, umbral=32,
+    sesion, salida = make_session(tmp_path, modo="ask", hilo=False, umbral=32,
                                   preguntable=True)
     antes = Path(sesion.weights).read_bytes()
     monkeypatch.setattr(learn, "aprender",
@@ -107,16 +107,16 @@ def test_ask_mode_requests_permission_before_saving(tmp_path, monkeypatch):
 
 
 def test_mode_change_is_remembered(tmp_path, monkeypatch):
-    ajustes = tmp_path / "ajustes.json"
+    ajustes = tmp_path / "settings.json"
     monkeypatch.setattr(modos, "AJUSTES", ajustes)
     sesion, salida = make_session(tmp_path, hilo=False)
-    sesion.linea("/modo plan")
+    sesion.linea("/mode plan")
     assert sesion.modo.nombre == "plan"
     assert sesion.auto.modo.nombre == "plan"
-    assert json.loads(ajustes.read_text())["modo"] == "plan"
+    assert json.loads(ajustes.read_text())["mode"] == "plan"
     sesion.linea("/auto")
     assert sesion.modo.nombre == "auto"
-    sesion.linea("/modo")
+    sesion.linea("/mode")
     assert "modo auto" in salida.getvalue()
 
 
@@ -133,7 +133,7 @@ def test_shell_works_in_auto_and_is_blocked_in_plan(tmp_path):
 
 def test_single_word_switches_mode(tmp_path, monkeypatch):
     sesion, salida = make_session(tmp_path, hilo=False)
-    monkeypatch.setattr(modos, "AJUSTES", tmp_path / "ajustes.json")
+    monkeypatch.setattr(modos, "AJUSTES", tmp_path / "settings.json")
     sesion.linea("plan")
     assert sesion.modo.nombre == "plan"
     sesion.linea("auto")
@@ -150,5 +150,5 @@ def test_plan_warns_once_and_tracks_what_it_would_learn(tmp_path, monkeypatch):
     texto = salida.getvalue()
     assert texto.count("en plan no aprendo") == 1
     assert sesion.auto.plan_bytes > 80
-    sesion.linea("/modelo")
+    sesion.linea("/model")
     assert "en plan habría aprendido" in salida.getvalue()

@@ -142,8 +142,8 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--weights", default=None)
     ap.add_argument("--data", nargs="+", required=True, help="new text to learn from")
-    ap.add_argument("--correcciones", default="data/chat/correcciones.txt",
-                    help="mistakes fixed with `gravity corregir`: learned as new material")
+    ap.add_argument("--corrections", dest="correcciones", default="data/chat/correcciones.txt",
+                    help="mistakes fixed with `gravity fix`: learned as new material")
     ap.add_argument("--replay", default="data/seed", help="old text kept in the mix")
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--lr", type=float, default=1e-4)

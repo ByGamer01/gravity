@@ -1,8 +1,8 @@
 """Gravity with voice, like a smart speaker: «oye Gravity, …» and it answers out loud.
 
-    gravity voz                          # microphone, wake word «gravity»
-    gravity voz --palabra troko          # a different wake word
-    gravity voz --escrito                # no microphone: typed sentences, spoken replies
+    gravity voice                        # microphone, wake word «gravity»
+    gravity voice --wake-word troko      # a different wake word
+    gravity voice --typed                # no microphone: typed sentences, spoken replies
 
 Fully offline, on the Raspberry Pi itself:
 
@@ -181,7 +181,7 @@ def oir_microfono(ruta_vosk: Path):
         from vosk import KaldiRecognizer, Model, SetLogLevel
     except ImportError:
         raise SystemExit("para oír hace falta: pip install vosk sounddevice  "
-                         "(o usa --escrito)") from None
+                         "(o usa --typed)") from None
 
     if not ruta_vosk.exists():
         raise SystemExit(f"no encuentro el modelo de Vosk en {ruta_vosk}: bájalo de "
@@ -232,12 +232,13 @@ def bucle(frases, responder, altavoz: Altavoz, palabras=PALABRAS, siempre=False,
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="gravity voz", description=__doc__,
+    ap = argparse.ArgumentParser(prog="gravity voice", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--palabra", action="append", help="wake word (repeatable)")
+    ap.add_argument("--wake-word", dest="palabra", action="append", help="wake word (repeatable)")
     ap.add_argument("--vosk", default=str(CASA / "vosk"), help="Vosk model folder")
     ap.add_argument("--piper", default=None, help="Piper voice (.onnx)")
-    ap.add_argument("--escrito", action="store_true", help="typed sentences instead of microphone")
+    ap.add_argument("--typed", dest="escrito", action="store_true",
+                    help="typed sentences instead of microphone")
     ap.add_argument("--weights", default=None)
     args = ap.parse_args(argv)
 
