@@ -79,7 +79,7 @@ class Bot:
                               f"Gravity puede añadirlo con --chats {chat}.")
             return
 
-        if texto in ("/start", "/ayuda", "/help"):
+        if texto in ("/start", "/help"):
             self.enviar(chat, AYUDA)
             return
 
@@ -116,7 +116,7 @@ def main(argv=None) -> int:
     ap.add_argument("--chats", default=os.environ.get("GRAVITY_TELEGRAM_CHATS", ""),
                     help="authorized chat ids, comma-separated")
     ap.add_argument("--weights", default=None)
-    ap.add_argument("--modo", default=None)
+    ap.add_argument("--mode", dest="modo", default=None)
     args = ap.parse_args(argv)
     token = os.environ.get("GRAVITY_TELEGRAM_TOKEN", "").strip()
 

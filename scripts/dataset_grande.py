@@ -2,7 +2,7 @@
 
     pip install datasets
     python scripts/dataset_grande.py                       # -> data/grande/
-    python scripts/dataset_grande.py --wiki-mb 600 --dialogo 0.15
+    python scripts/dataset_grande.py --wiki-mb 600 --dialogue 0.15
 
 Four sources, each for what it contributes:
 
@@ -23,7 +23,7 @@ published model's 1.832.
 Code: programming dialogues under open licenses (self-oss-instruct,
 CodeAlpaca, CodeFeedback) and English educational text (Cosmopedia v2).
 
-Reasoning (`--razonamiento-mb`, `--mates-mb`): multi-turn and
+Reasoning (`--reasoning-mb`, `--math-mb`): multi-turn and
 instruction-following conversations from SmolTalk (smol-magpie-ultra,
 smol-constraints, everyday-conversations; Apache 2.0), GSM8K problems solved
 step by step (MIT) and math explanations from FineMath (ODC-By). All in
@@ -35,7 +35,7 @@ English: the same sources in English (Wikipedia, Gutenberg, oasst2 and Aya),
 weighted below Spanish by default (`--wiki-en-mb 250` vs `--wiki-mb 400`):
 Gravity reads bytes, so it learns both with no changes.
 
-Conversation is repeated until it makes up `--dialogo` of the total (15 % by
+Conversation is repeated until it makes up `--dialogue` of the total (15 % by
 default): otherwise 20 MB of dialogue gets lost among hundreds of MB of
 encyclopedia and the model forgets how to answer.
 """
@@ -308,16 +308,18 @@ def main(argv=None) -> int:
     ap.add_argument("--wiki-mb", type=int, default=400, help="MB of Spanish Wikipedia")
     ap.add_argument("--wiki-en-mb", type=int, default=250,
                     help="MB of English Wikipedia (0 = Spanish only)")
-    ap.add_argument("--libros-en-paginas", type=int, default=15,
+    ap.add_argument("--book-pages", dest="libros_en_paginas", type=int, default=15,
                     help="Gutendex pages in English (32 books each)")
-    ap.add_argument("--dialogo", type=float, default=0.15,
+    ap.add_argument("--dialogue", dest="dialogo", type=float, default=0.15,
                     help="fraction of the total that must be conversation")
-    ap.add_argument("--sin-libros", action="store_true")
+    ap.add_argument("--no-books", dest="sin_libros", action="store_true")
     ap.add_argument("--cosmo-mb", type=int, default=300, help="MB of English educational text")
-    ap.add_argument("--codigo-mb", type=int, default=150, help="MB of programming dialogue")
-    ap.add_argument("--razonamiento-mb", type=int, default=0,
+    ap.add_argument("--code-mb", dest="codigo_mb", type=int, default=150,
+                    help="MB of programming dialogue")
+    ap.add_argument("--reasoning-mb", dest="razonamiento_mb", type=int, default=0,
                     help="MB of SmolTalk conversation, plus all of GSM8K (0 = none)")
-    ap.add_argument("--mates-mb", type=int, default=0, help="MB of FineMath explanations")
+    ap.add_argument("--math-mb", dest="mates_mb", type=int, default=0,
+                    help="MB of FineMath explanations")
     args = ap.parse_args(argv)
     out = Path(args.out)
 
@@ -330,8 +332,8 @@ def main(argv=None) -> int:
         gutenberg_es.main(["--out", str(out / "libros")])
 
         if args.wiki_en_mb:
-            gutenberg_es.main(["--out", str(out / "libros-en"), "--idioma", "en",
-                               "--paginas", str(args.libros_en_paginas)])
+            gutenberg_es.main(["--out", str(out / "libros-en"), "--language", "en",
+                               "--pages", str(args.libros_en_paginas)])
 
     libros = sum(p.stat().st_size for p in out.glob("libros*/*.txt"))
     wiki = wikipedia(out / "wiki-es.txt", args.wiki_mb, muestras, "es")

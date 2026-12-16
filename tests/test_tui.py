@@ -54,8 +54,8 @@ def test_moons_use_the_palette():
 
 def test_bar_shows_commands_and_filters():
     assert len(tui.sugerencias("/")) == len(tui.COMANDOS)
-    assert [c for c, _ in tui.sugerencias("/m")] == ["/modelo", "/modo", "/mejorar"]
-    assert tui.sugerencias("/modo plan") == []      # with arguments it no longer gets in the way
+    assert [c for c, _ in tui.sugerencias("/m")] == ["/model", "/mode"]
+    assert tui.sugerencias("/mode plan") == []      # with arguments it no longer gets in the way
     assert tui.sugerencias("hola") == []
 
 
@@ -63,24 +63,22 @@ def test_menu_commands_exist(tmp_path):
     from gravity import model, repl
     from gravity.io import save
 
-    # /mejorar is left out of the loop: it trains, which is slow
+    # /evolve is left out of the loop: it trains, which is slow
     tiny = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_head": 2}
     base = save(tmp_path / "t.npz", model.init_params(tiny, 0), dict(tiny), meta={"name": "g"})
     charla = tui.Charla()
     sesion = repl.Sesion(base, out=charla, color=False, stats=False, auto=False)
-    propios = {"/tema", "/theme", "/esfuerzo", "/effort", "/idioma", "/language", "/limpiar",
-               "/clear", "/salir", "/exit", "/mejorar", "/evolve"}
+    propios = {"/theme", "/effort", "/language", "/clear", "/exit", "/evolve"}
 
-    for orden in [c for es, _, en, _ in tui.COMANDOS for c in (es, en)]:
+    for orden, _, _ in tui.COMANDOS:
         if orden not in propios:
             sesion.linea(orden)
             assert "no conozco" not in charla.lineas[-2], orden
 
 
-def test_menu_and_levels_in_english_too(monkeypatch):
+def test_menu_in_english_too(monkeypatch):
     from gravity import idioma
 
     monkeypatch.setattr(idioma, "ACTUAL", "en")
     assert [c for c, _ in tui.sugerencias("/m")] == ["/model", "/mode"]
     assert tui.sugerencias("/he") == [("/help", "every command, with its usage")]
-    assert tui.nivel("medio") == "medium"

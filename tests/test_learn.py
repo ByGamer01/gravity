@@ -114,8 +114,8 @@ def test_corrections_are_new_material(tmp_path):
         assert code == 0
         return json.loads(log.read_text().strip().splitlines()[-1])["material_bytes"]
 
-    plain = run(["--correcciones", str(tmp_path / "nada.txt")], "sin.jsonl")
-    with_corr = run(["--correcciones", str(corr)], "con.jsonl")
+    plain = run(["--corrections", str(tmp_path / "nada.txt")], "sin.jsonl")
+    with_corr = run(["--corrections", str(corr)], "con.jsonl")
 
     assert plain == corpus.stat().st_size
     assert with_corr == plain + 2 + corr.stat().st_size

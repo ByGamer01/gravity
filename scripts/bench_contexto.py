@@ -159,8 +159,8 @@ def tabla(resultados: list[dict]) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="context benchmark across checkpoints")
     ap.add_argument("pesos", nargs="+")
-    ap.add_argument("--muestras", type=int, default=6, help="reads per test")
-    ap.add_argument("--pares", type=int, default=40, help="dialogues from data/chat")
+    ap.add_argument("--samples", dest="muestras", type=int, default=6, help="reads per test")
+    ap.add_argument("--pairs", dest="pares", type=int, default=40, help="dialogues from data/chat")
     ap.add_argument("--json", default=None)
     args = ap.parse_args(argv)
     val = Corpus(read_bytes(["data/mixto"])).val

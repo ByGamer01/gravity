@@ -125,7 +125,7 @@ class Autopiloto:
                 if not self._plan_avisado:  # once, not on every message
                     self._plan_avisado = True
                     self.avisar(t(
-                        "en plan no aprendo; lo apunto y te digo cuánto sería (/modelo)",
+                        "en plan no aprendo; lo apunto y te digo cuánto sería (/model)",
                         "in plan I don't learn; I keep count and tell you how much (/model)",
                     ))
 
