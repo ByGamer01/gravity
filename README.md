@@ -414,7 +414,7 @@ All of them are near chance on knowledge: they write Spanish, they do not know t
 
 ### Where training is now
 
-The next model is being trained on a T4 with the PyTorch trainer: **37 M parameters** (D=512, 8 layers, 16 experts top-2, ctx 512 so that multi-turn conversations fit), on a 1.2 GB set where **half is dialogue**, in fp16 and compiled, ~22 hours. A Spanish fine-tune on the translated conversations comes after. It will replace `weights/gravity.npz` only if it beats it on the choice exam and on the held-out *Quijote*, and the RAM and speed cost on a Pi will be stated here.
+The next model is **0.5 B parameters** (counted with the trainer's own `n_params`: **475,599,648**), a scale-up of the same recipe: D=1536, 12 layers, KDA 24 heads × 64, 64 experts top-2 (latent 256, expert 256, shared 3072), ctx 1,024 so that whole multi-turn conversations fit. It is trained with the PyTorch trainer on the 1.2 GB set where **half is dialogue**, followed by a Spanish fine-tune on the translated conversations. It will replace `weights/gravity.npz` only if it beats it on the choice exam and on the held-out *Quijote*, and the RAM and speed cost on a Pi will be stated here; by the table above, expect ~560 MB in int8 and ~310 MB in int4 on the device. The 37 M `gravity-d512.npz` stays in `weights/` as the half-trained step towards it.
 
 ## Self-learning, with a brake
 
@@ -849,7 +849,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs them on Python 
 - [x] Expert balancing without an auxiliary loss (DeepSeek V3): imbalance 2.04 → 1.09, same quality
 - [x] PyTorch trainer with chunked KDA, checked against NumPy
 - [x] Open datasets for conversation and reasoning, Spanish translation, and the choice exam
-- [ ] Conversation-focused 37 M model (training now), then a Spanish fine-tune; adopt only if it beats the shipped model on the exam
+- [ ] Conversation-focused **0.5 B** model (D=1536, 12 layers, 64 experts top-2), then a Spanish fine-tune; adopt only if it beats the shipped model on the exam
 - [x] 1,024 bytes of context with no learned positions (NoPE): better on every prediction benchmark ([`scripts/bench_contexto.py`](scripts/bench_contexto.py))
 - [ ] Go to 4 kB of context: KDA's constant state makes it cost no extra RAM
 - [x] Inference in C with int8/int4 weights ([`gravity/cuant.c`](gravity/cuant.c), NEON): half the RAM of float32 on the 37 M model at the same quality; the loop around it is still Python
