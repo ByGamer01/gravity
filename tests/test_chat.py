@@ -14,7 +14,8 @@ def test_chat_prompt_has_the_turn_markers():
 
 
 def test_chat_reply_returns_only_the_answer(tmp_path):
-    path = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "tiny"})
+    path = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "tiny"})
     answer = sample.chat_reply(str(path), "hola", max_tokens=12, temperature=0.0, seed=0)
     assert isinstance(answer, str)
     assert sample.USER_MARK not in answer

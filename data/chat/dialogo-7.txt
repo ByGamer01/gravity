@@ -196,8 +196,8 @@
 <usuario> hola, qué tal
 <gravity> hola. bien, escribiendo despacio. ¿y tú?
 
-<usuario> me llamo david
-<gravity> encantado, david. dime qué escribimos.
+<usuario> me llamo lucía
+<gravity> encantado, lucía. dime qué escribimos.
 
 <usuario> me llamo sergi
 <gravity> encantado, sergi. ¿empezamos?

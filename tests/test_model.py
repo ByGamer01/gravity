@@ -29,8 +29,10 @@ def _gradcheck(cfg, params, idx, tgt, h=1e-4, per_param=4, seed=7):
     rng = np.random.default_rng(seed)
     worst = 0.0
     checked = 0
+
     for name, arr in params.items():
         flat = arr.reshape(-1)
+
         for j in rng.choice(flat.size, size=min(per_param, flat.size), replace=False):
             old = flat[j]
             flat[j] = old + h
@@ -42,6 +44,7 @@ def _gradcheck(cfg, params, idx, tgt, h=1e-4, per_param=4, seed=7):
             ana = float(grads[name].reshape(-1)[j])
             worst = max(worst, abs(num - ana) / max(1e-3, abs(num), abs(ana)))
             checked += 1
+
     assert checked > 40
     return worst
 
@@ -66,9 +69,11 @@ def test_moe_block_with_hard_top_k():
     """Top-k routing is piecewise constant, so check the block with routing away from ties."""
     cfg = dict(TINY, moe=1, n_experts=4, moe_topk=2, d_latent=8, d_ff_expert=12, d_ff_shared=20)
     params = {k: v.astype(np.float64) for k, v in model.init_params(cfg, 0).items()}
+
     for k in list(params):
         if k.endswith("gate_w"):
             params[k] = params[k] * 10.0
+
     rng = np.random.default_rng(0)
     h_in = rng.standard_normal((2, 4, cfg["d_model"]))
     R = rng.standard_normal((2, 4, cfg["d_model"]))
@@ -80,8 +85,8 @@ def test_moe_block_with_hard_top_k():
     _, cache = model.moe_mlp_forward(params, "l0.", h_in, cfg)
     grads = {}
     dx = model.moe_mlp_backward(params, "l0.", cfg, cache, R, grads)
-
     eps = 1e-5
+
     # input gradient
     for i, j, d in [(0, 0, 0), (1, 2, 5), (0, 3, 11)]:
         old = h_in[i, j, d]
@@ -91,9 +96,12 @@ def test_moe_block_with_hard_top_k():
         lm = loss_of()
         h_in[i, j, d] = old
         assert abs((lp - lm) / (2 * eps) - dx[i, j, d]) < 1e-4
+
     # parameter gradients, including the shared expert, the latent projections and one expert
-    for name in ["l0.sh1_w", "l0.sh2_b", "l0.down_w", "l0.up_b", "l0.gate_w", "l0.e0.w1", "l0.e3.w2"]:
+    for name in ["l0.sh1_w", "l0.sh2_b", "l0.down_w", "l0.up_b", "l0.gate_w", "l0.e0.w1",
+                 "l0.e3.w2"]:
         arr = params[name].reshape(-1)
+
         for j in range(min(2, arr.size)):
             old = arr[j]
             arr[j] = old + eps
@@ -117,8 +125,10 @@ def test_every_parameter_gets_a_gradient_even_with_idle_experts():
     _, _, cache = model.forward(params, cfg, idx, tgt)
     routed = set(np.asarray(cache["layers"][0]["mlp"]["part"]).reshape(-1).tolist())
     assert 0 < len(routed) < 8
+
     for e in range(8):
         keys = [f"l0.e{e}.{p}" for p in ("w1", "b1", "w2", "b2")]
+
         if e in routed:
             assert any(np.any(grads[k] != 0) for k in keys), e
         else:

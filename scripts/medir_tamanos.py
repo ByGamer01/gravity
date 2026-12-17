@@ -1,18 +1,18 @@
-"""Cuánta RAM y cuánta velocidad cuesta cada tamaño de Gravity.
+"""How much RAM and speed each Gravity size costs.
 
-Los datos NO cambian el tamaño del modelo: el tamaño lo fijan `d_model`,
-`n_layer` y el ancho del MLP. Lo que cambian los datos es la calidad a ese
-tamaño. Este script mide la otra mitad de la decisión, la que se puede medir
-sin entrenar: parámetros, bytes en disco, RAM de pico y bytes por segundo
-generando.
+Data does NOT change the model size: size is set by `d_model`, `n_layer` and
+the MLP width. What data changes is the quality at that size. This script
+measures the other half of the decision, the part that can be measured
+without training: parameters, bytes on disk, peak RAM and bytes per second
+when generating.
 
-Cada caso se mide en **dos procesos**: uno crea el modelo y lo guarda (su RAM
-no cuenta, es la de entrenar), y otro solo carga el `.npz` y escribe, que es
-lo que hace una Raspberry al arrancar. Así la RAM de la tabla es la de usar
-Gravity, no la de construirlo.
+Each case is measured in **two processes**: one builds the model and saves it
+(its RAM does not count, it is training RAM), and another only loads the
+`.npz` and generates, which is what a Raspberry Pi does at startup. So the RAM
+in the table is the cost of using Gravity, not of building it.
 
     python scripts/medir_tamanos.py
-    python scripts/medir_tamanos.py --bytes 8     # barrido más rápido
+    python scripts/medir_tamanos.py --bytes 8     # faster sweep
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-# (nombre, d_model, n_layer, d_ff, n_head)
+# (name, d_model, n_layer, d_ff, n_head)
 CASOS = [
     ("0,6 M (el de hoy)", 128, 3, 512, 4),
     ("3 M", 256, 6, 1024, 8),
@@ -45,7 +45,7 @@ def pico_mb() -> float:
 
 
 # --------------------------------------------------------------------------- #
-# proceso 2: solo cargar y escribir (lo que hace la Raspberry)
+# process 2: only load and generate (what the Raspberry Pi does)
 # --------------------------------------------------------------------------- #
 def escribir(nbytes: int) -> int:
     import time
@@ -67,7 +67,7 @@ def escribir(nbytes: int) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# proceso 1: crear y guardar
+# process 1: build and save
 # --------------------------------------------------------------------------- #
 def crear(d_model, n_layer, d_ff, n_head) -> int:
     from gravity import model as M
@@ -81,33 +81,39 @@ def crear(d_model, n_layer, d_ff, n_head) -> int:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--bytes", type=int, default=32, help="bytes a generar por caso")
-    ap.add_argument("--crear", nargs=4, type=int, help=argparse.SUPPRESS)
-    ap.add_argument("--escribir", type=int, help=argparse.SUPPRESS)
+    ap.add_argument("--bytes", type=int, default=32, help="bytes to generate per case")
+    ap.add_argument("--create", dest="crear", nargs=4, type=int, help=argparse.SUPPRESS)
+    ap.add_argument("--write", dest="escribir", type=int, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
     if args.crear:
         return crear(*args.crear)
+
     if args.escribir:
         return escribir(args.escribir)
 
     base = subprocess.run(
         [sys.executable, "-c",
          "import resource,sys;sys.path.insert(0,'.');import numpy;from gravity import model;"
-         "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/(1024*1024 if sys.platform=='darwin' else 1024))"],
+         "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss"
+         "/(1024*1024 if sys.platform=='darwin' else 1024))"],
         capture_output=True, text=True, check=True)
     suelo = float(base.stdout.strip().splitlines()[-1])
 
     print(f"{'caso':<20}{'params':>12}{'disco':>9}{'RAM pico':>10}{'bytes/s':>9}")
     print(f"{'solo Python+NumPy':<20}{'-':>12}{'-':>9}{suelo:>9.0f}M{'-':>9}")
+
     for nombre, dm, nl, dff, nh in CASOS:
-        creado = subprocess.run([sys.executable, __file__, "--crear", str(dm), str(nl), str(dff), str(nh)],
-                                capture_output=True, text=True, check=True)
+        creado = subprocess.run(
+            [sys.executable, __file__, "--create", str(dm), str(nl), str(dff), str(nh)],
+            capture_output=True, text=True, check=True)
         info = json.loads(creado.stdout.strip().splitlines()[-1])
-        escrito = subprocess.run([sys.executable, __file__, "--escribir", str(args.bytes)],
+        escrito = subprocess.run([sys.executable, __file__, "--write", str(args.bytes)],
                                  capture_output=True, text=True, check=True)
         res = json.loads(escrito.stdout.strip().splitlines()[-1])
-        print(f"{nombre:<20}{info['params']:>12,}{info['kb']:>8.0f}k{res['ram_mb']:>9.0f}M{res['bytes_s']:>9.0f}")
+        print(f"{nombre:<20}{info['params']:>12,}{info['kb']:>8.0f}k"
+              f"{res['ram_mb']:>9.0f}M{res['bytes_s']:>9.0f}")
+
     print("\nRAM = pico del proceso que solo carga y escribe (Linux/macOS).")
     print("Disco = int8 con una escala por tensor; en RAM se desquantiza a float32.")
     return 0

@@ -66,7 +66,6 @@ def test_cli_records_verdict_and_only_saves_when_accepted(tmp_path):
     base = make_model(tmp_path)
     out = tmp_path / "learned.npz"
     log = tmp_path / "learn-log.jsonl"
-
     code = L.main([
         "--weights", str(base), "--data", str(corpus), "--replay", str(corpus),
         "--steps", "20", "--lr", "2e-3", "--batch", "4", "--out", str(out),
@@ -75,6 +74,7 @@ def test_cli_records_verdict_and_only_saves_when_accepted(tmp_path):
     record = json.loads(log.read_text().strip().splitlines()[-1])
     assert set(record) >= {"before", "after", "accepted", "weights_out", "material_bytes"}
     assert code in (0, 2)
+
     if record["accepted"]:
         assert code == 0 and out.exists() and record["weights_out"] == str(out)
     else:
@@ -97,7 +97,7 @@ def test_impossible_tolerance_rejects(tmp_path):
 
 
 def test_corrections_are_new_material(tmp_path):
-    """Lo que el usuario corrigió entra en learn como material nuevo."""
+    """User corrections enter learn as new material."""
     corpus = make_corpus(tmp_path)
     base = make_model(tmp_path)
     corr = tmp_path / "correcciones.txt"
@@ -114,14 +114,14 @@ def test_corrections_are_new_material(tmp_path):
         assert code == 0
         return json.loads(log.read_text().strip().splitlines()[-1])["material_bytes"]
 
-    plain = run(["--correcciones", str(tmp_path / "nada.txt")], "sin.jsonl")
-    with_corr = run(["--correcciones", str(corr)], "con.jsonl")
+    plain = run(["--corrections", str(tmp_path / "nada.txt")], "sin.jsonl")
+    with_corr = run(["--corrections", str(corr)], "con.jsonl")
 
     assert plain == corpus.stat().st_size
     assert with_corr == plain + 2 + corr.stat().st_size
 
 
-def test_solo_la_ultima_capa_deja_quieto_el_resto():
+def test_last_layer_only_leaves_the_rest_untouched():
     from gravity import model as M
     from gravity.learn import learn, ultima_capa
 
@@ -132,5 +132,6 @@ def test_solo_la_ultima_capa_deja_quieto_el_resto():
     assert entrenables and all(k.startswith("l1.") for k in entrenables)
     learn(params, cfg, b"hola mundo " * 200, b"adios " * 200, steps=5, lr=1e-2,
           entrenables=entrenables, log_every=0)
+
     for k in params:
         assert (params[k] == antes[k]).all() != (k in entrenables), k

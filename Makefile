@@ -1,16 +1,16 @@
 PY ?= python3
 WEIGHTS ?= weights/gravity.npz
 
-.PHONY: help install test train sample chat ui plano eval learn evolve serve bench info clean
+.PHONY: help install test train sample chat ui plain eval learn evolve serve bench info clean
 
 help:
 	@echo "make install   dependencias (numpy y pytest)"
 	@echo "make test      tests + comprobación numérica de gradientes"
 	@echo "make train     entrenar Gravity desde cero (~28 min en un portátil)"
 	@echo "make sample    hablar con el modelo"
-	@echo "make chat      abrir la CLI (hablar, /aprender, /corregir)"
+	@echo "make chat      abrir la CLI (hablar, /learn, /fix)"
 	@echo "make ui        abrir la interfaz gráfica en el navegador"
-	@echo "make plano     sesión sin pantalla (Raspberry, SSH)"
+	@echo "make plain     sesión sin pantalla (Raspberry, SSH)"
 	@echo "make eval      bits por byte del checkpoint"
 	@echo "make learn     aprender texto de data/mis-notas/"
 	@echo "make evolve    mejorarse solo: escribe, se filtra y se examina"
@@ -24,7 +24,7 @@ install:
 test:
 	$(PY) -m pytest -q
 
-# Un solo modelo: KDA + latent MoE + SiTU-GLU (el bloque de Kimi K3).
+# A single model: KDA + latent MoE + SiTU-GLU (the Kimi K3 block).
 train:
 	$(PY) -m gravity train --data data/seed --steps 6000 --batch 24 \
 		--ctx 128 --d-model 128 --n-layer 2 --n-head 4 --d-ff 512 \
@@ -42,7 +42,7 @@ chat:
 ui:
 	$(PY) -m gravity ui --weights $(WEIGHTS)
 
-plano:
+plain:
 	$(PY) -m gravity -p --weights $(WEIGHTS)
 
 eval:
@@ -56,7 +56,7 @@ evolve:
 		--out weights/gravity-v2.npz
 
 serve:
-	$(PY) -m gravity serve --weights $(WEIGHTS) --aprender --vigilar data/mis-notas
+	$(PY) -m gravity serve --weights $(WEIGHTS) --learn --watch data/mis-notas
 
 bench:
 	$(PY) -m gravity bench --weights $(WEIGHTS)

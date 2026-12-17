@@ -1,35 +1,35 @@
-# Gravity — ficha del modelo
+# Gravity — model card
 
-Un modelo de lenguaje diminuto en español, entrenado desde cero con [`gravity`](../README.md). **El modelo se llama Gravity**; los sufijos de los ficheros (`-chat`, `-moe`, `-kda`) dicen qué se le hizo a ese checkpoint, no son modelos distintos.
+A tiny Spanish language model, trained from scratch with [`gravity`](../README.md). **The model is called Gravity**; file suffixes (`-chat`, `-moe`, `-kda`) say what was done to that checkpoint, they are not different models.
 
 | | |
 |---|---|
-| Parámetros | **644.224** |
-| Arquitectura | Transformer decodificador (GPT), pre-norm, GELU, cabeza atada a los embeddings |
-| Capas / cabezas | 3 / 4 |
+| Parameters | **644,224** |
+| Architecture | Decoder-only Transformer (GPT), pre-norm, GELU, head tied to the embeddings |
+| Layers / heads | 3 / 4 |
 | `d_model` / `d_ff` | 128 / 512 |
-| Contexto | 1024 bytes, sin posiciones aprendidas (NoPE); el anterior, de 128 con posiciones, queda como `gravity-pos128.npz` |
-| Vocabulario | 256 (bytes, sin tokenizer) |
-| Pesos | `gravity.npz`, int8 con escala por tensor, **588 kB** |
-| Entrenamiento | 15.000 pasos × 24 secuencias × 128 bytes = **46,1 M tokens** (21 pasadas sobre 2,1 MB de texto) |
-| Tiempo de entrenamiento | **29,8 min** en un MacBook Pro (CPU, NumPy) |
-| Pérdida de validación | 1,195 → **1,725 bits/byte** |
-| Perplejidad por byte | ≈ 3,3 |
-| RAM en inferencia | **≈ 54 MB** de pico |
-| Velocidad | ≈ 2.600 bytes/s en CPU del portátil, máquina sola (≈ 0,4 ms por byte) |
+| Context | 1024 bytes, no learned positions (NoPE); the previous one, 128 bytes with positions, is kept as `gravity-pos128.npz` |
+| Vocabulary | 256 (bytes, no tokenizer) |
+| Weights | `gravity.npz`, int8 with per-tensor scale, **588 kB** |
+| Training | 15,000 steps × 24 sequences × 128 bytes = **46.1 M tokens** (21 passes over 2.1 MB of text) |
+| Training time | **29.8 min** on an Apple Silicon laptop (CPU, NumPy) |
+| Validation loss | 1.195 → **1.725 bits/byte** |
+| Per-byte perplexity | ≈ 3.3 |
+| Inference RAM | **≈ 54 MB** peak |
+| Speed | ≈ 2,600 bytes/s on a laptop CPU, machine otherwise idle (≈ 0.4 ms per byte) |
 
-## Datos
+## Data
 
-- `data/seed/quijote.txt`: *Don Quijote de la Mancha*, Cervantes (dominio público), 2,1 MB.
-- `data/seed/moderno.txt`: 3,9 kB de texto propio en español moderno, escrito para darle voz al modelo.
+- `data/seed/quijote.txt`: *Don Quijote de la Mancha*, Cervantes (public domain), 2.1 MB.
+- `data/seed/moderno.txt`: 3.9 kB of original text in modern Spanish, written to give the model a voice.
 
-Validación: los últimos 131.072 bytes del corpus, que el modelo nunca vio en entrenamiento.
+Validation: the last 131,072 bytes of the corpus, never seen during training.
 
-## Para qué sirve
+## What it is for
 
-Escribir español con la voz de esos dos textos, y servir de banco de pruebas reproducible: entrenar, evaluar, aprender texto nuevo y medir. No responde preguntas ni conoce hechos del mundo.
+Writing Spanish in the voice of those two texts, and serving as a reproducible test bench: train, evaluate, learn new text and measure. It does not answer questions or know facts about the world.
 
-## Cómo cargarlo
+## How to load it
 
 ```bash
 python -m gravity "En un lugar de la Mancha" --weights weights/gravity.npz --max-tokens 200
@@ -41,66 +41,66 @@ from gravity import model as M
 from gravity.tokenizer import encode, decode
 
 params, cfg, meta = load("weights/gravity.npz")
-texto = decode(M.sample(params, cfg, encode("Hola"), max_new_tokens=120, seed=1)[0])
+text = decode(M.sample(params, cfg, encode("Hola"), max_new_tokens=120, seed=1)[0])
 ```
 
-## El mismo Gravity, conversando
+## The same Gravity, conversing
 
-`gravity-chat.npz` es el mismo modelo continuado solo con `data/chat` (118 pares
-pregunta/respuesta, 1.200 pasos, 0,08 bits/byte). Responde de memoria a esos
-pares y no generaliza fuera de ellos. Se usa con `--chat`:
+`gravity-chat.npz` is the same model continued only on `data/chat` (118
+question/answer pairs, 1,200 steps, 0.08 bits/byte). It answers those pairs
+from memory and does not generalise beyond them. Use it with `--chat`:
 
 ```bash
 python -m gravity --chat "quién eres" --weights weights/gravity-chat.npz
 ```
 
-## El mismo Gravity, con mezcla de expertos
+## The same Gravity, with a mixture of experts
 
-`gravity-moe.npz` es la misma red con la mezcla de expertos latente inspirada en Kimi K3 (8 expertos, top-2, latente 48, experto compartido a 256):
+`gravity-moe.npz` is the same network with the latent mixture of experts inspired by Kimi K3 (8 experts, top-2, latent 48, shared expert at 256):
 
-| | densa | MoE |
+| | dense | MoE |
 |---|---|---|
-| Parámetros | 644.224 | 711.952 |
-| Peso en disco | 519 kB | 640 kB |
-| Validación | **1,725 bits/byte** | 1,743 bits/byte |
-| Generación (Mac, CPU) | **932 bytes/s** | 716 bytes/s |
+| Parameters | 644,224 | 711,952 |
+| Size on disk | 519 kB | 640 kB |
+| Validation | **1.725 bits/byte** | 1.743 bits/byte |
+| Generation (Mac, CPU) | **932 bytes/s** | 716 bytes/s |
 
-Con 15.000 pasos cada uno, la versión densa es mejor y más pequeña. El MoE se queda en el repo como banco de pruebas de la idea, no como recomendación.
+With 15,000 steps each, the dense version is better and smaller. The MoE stays in the repo as a test bench for the idea, not as a recommendation.
 
-## El mismo Gravity, con la atención de Kimi K3 (KDA)
+## The same Gravity, with Kimi K3 attention (KDA)
 
-`gravity-kda.npz` es Gravity con el bloque de KDA y el MoE latente con SiTU-GLU: estado recurrente fijo en vez de atención con softmax, sin caché KV. `gravity-kda-chat.npz` es ese mismo modelo continuado con `data/chat`, y `gravity-kda-chat-v2.npz` sale de pasarle `evolve`.
+`gravity-kda.npz` is Gravity with the KDA block and the latent MoE with SiTU-GLU: a fixed recurrent state instead of softmax attention, no KV cache. `gravity-kda-chat.npz` is that same model continued on `data/chat`, and `gravity-kda-chat-v2.npz` is the result of running `evolve` on it.
 
-| | densa | KDA (K3) |
+| | dense | KDA (K3) |
 |---|---|---|
-| Parámetros | 644.224 | 660.712 |
-| Peso en disco | 519 kB | 590 kB |
-| Validación (18,4 M bytes de presupuesto) | 1,789 bits/byte | **1,781 bits/byte** |
-| Entrenar esos 18,4 M bytes | 7,5 min | 27,9 min |
-| Generación (Mac, CPU) | ≈ 2.600 bytes/s | ≈ 650–780 bytes/s |
+| Parameters | 644,224 | 660,712 |
+| Size on disk | 519 kB | 590 kB |
+| Validation (18.4 M-byte budget) | 1.789 bits/byte | **1.781 bits/byte** |
+| Training on those 18.4 M bytes | 7.5 min | 27.9 min |
+| Generation (Mac, CPU) | ≈ 2,600 bytes/s | ≈ 650–780 bytes/s |
 
-A este tamaño el medio por ciento de validación no paga el coste; lo que KDA aporta es contexto largo con estado constante, y el contexto de Gravity hoy son 128 bytes. Los detalles, en el [README principal](../README.md#kimi-k3-pieza-a-pieza).
+At this size the half-percent gain in validation does not pay for the cost; what KDA brings is long context with constant state, and Gravity's context at the time was 128 bytes. Details in the [main README](../README.md#gravity-with-the-kimi-k3-architecture-piece-by-piece).
 
-## El Gravity grande, a medio entrenar
+## The large Gravity, partly trained
 
-`gravity-d512.npz` es un checkpoint del Gravity grande, entrenado en una T4 de Colab con unos 1,2 GB de texto abierto: Wikipedia en español e inglés, Cosmopedia, SmolTalk, GSM8K, FineMath, diálogos de código, OpenAssistant y Aya. **No está terminado**: se cortó en el paso 12.000 de 56.000 previstos, cuando se perdió la sesión de Colab. Todavía no escribe frases con sentido; está aquí para probarlo y para retomar el entrenamiento desde él. El modelo por defecto sigue siendo `gravity.npz`.
+`gravity-d512.npz` is a checkpoint of the large Gravity, trained on a Colab T4 with about 1.2 GB of open text: Spanish and English Wikipedia, Cosmopedia, SmolTalk, GSM8K, FineMath, code dialogues, OpenAssistant and Aya. **It is not finished**: training stopped at step 12,000 of a planned 56,000 when the Colab session was lost. It does not yet write meaningful sentences; it is here to try out and to resume training from. The default model is still `gravity.npz`.
 
-| | por defecto | grande (paso 12.000) |
+| | default | large (step 12,000) |
 |---|---|---|
-| Parámetros | 775.400 | **37.259.008** |
-| Arquitectura | KDA (K3) + MoE, 2 capas, `d_model` 128 | KDA (K3) + MoE de 16 expertos (top-2), 8 capas, `d_model` 512 |
-| Contexto | 1024 bytes | 512 bytes |
-| Peso en disco (int8) | 588 kB | 31 MB |
-| Visto en entrenamiento | — | 147 M bytes de un corpus de 1,2 GB |
-| Validación | — | 2,039 bits/byte (sobre su propio corpus mezclado, no comparable con las cifras de arriba) |
-| RAM de pico (Mac, CPU) | 44 MB | 383 MB |
-| Generación (Mac, CPU) | ≈ 1.000 bytes/s | ≈ 107 bytes/s |
+| Parameters | 775,400 | **37,259,008** |
+| Architecture | KDA (K3) + MoE, 2 layers, `d_model` 128 | KDA (K3) + MoE with 16 experts (top-2), 8 layers, `d_model` 512 |
+| Context | 1024 bytes | 512 bytes |
+| Size on disk (int8) | 588 kB | 31 MB |
+| Seen during training | — | 147 M bytes of a 1.2 GB corpus |
+| Validation | — | 2.039 bits/byte (on its own mixed corpus, not comparable with the figures above) |
+| Peak RAM (Mac, CPU) | 44 MB | 383 MB |
+| Generation (Mac, CPU) | ≈ 1,000 bytes/s | ≈ 107 bytes/s |
 
 ```bash
 python -m gravity --weights weights/gravity-d512.npz --max-tokens 120 "<usuario> hola
 <gravity>"
 ```
 
-## Licencia
+## Licence
 
-MIT, igual que el código. Puedes usarlo, copiarlo, modificarlo y volver a entrenarlo; se agradece mención a Shacortes y ByGamer01.
+MIT, same as the code. You may use, copy, modify and retrain it; credit to Shacortes and ByGamer01 is appreciated.

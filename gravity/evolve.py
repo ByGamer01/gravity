@@ -45,31 +45,45 @@ def viable(text: str, prompt: str, min_bytes=12, max_bytes=180) -> bool:
     (the classic loop of a tiny model).
     """
     raw = text.encode("utf-8")
+
     if not (min_bytes <= len(raw) <= max_bytes):
         return False
+
     if not text.strip() or BAD in text:
         return False
+
     if USER_MARK in text or BOT_MARK in text:
         return False
+
     if text.count("\n") > 1:
         return False
+
     norm = " ".join(text.split()).lower()
     bare = norm.rstrip(".!?…:;)")
     prompt_norm = " ".join(prompt.split()).lower()
+
     if bare and bare == prompt_norm:
         return False
+
     if len(prompt_norm.split()) >= 3 and bare.startswith(prompt_norm):
         return False
+
     if len(bare.split()) >= 2 and bare in prompt_norm:
         return False
+
     words = norm.split()
+
     if len(words) < 3:
         return False
+
     if text.rstrip()[-1:] not in ".!?…:;)":
         return False
+
     grams = [" ".join(words[i : i + 4]) for i in range(max(len(words) - 3, 0))]
+
     if len(grams) != len(set(grams)):
         return False
+
     return True
 
 
@@ -77,13 +91,16 @@ def load_pairs(paths, limit=None):
     """Question/answer pairs out of the dialogue corpus (duplicates collapsed)."""
     raw = read_bytes(paths).decode("utf-8", "replace")
     seen, pairs = set(), []
+
     for block in raw.split("\n\n"):
         if USER_MARK in block and BOT_MARK in block:
             q = block.split(USER_MARK, 1)[1].split(BOT_MARK)[0].strip()
             a = block.split(BOT_MARK, 1)[1].strip()
+
             if q and a and q not in seen:
                 seen.add(q)
                 pairs.append((q, a))
+
     return pairs[:limit] if limit else pairs
 
 
@@ -91,66 +108,85 @@ def fidelity(params, cfg, pairs, prefix=20):
     """How many of its known answers it still gives, greedily (forgetting check)."""
     if not pairs:
         return float("nan")
+
     ok = 0
+
     for q, a in pairs:
         ids = [int(i) for i in encode(CHAT_PROMPT.format(message=q))]
         out = M.sample(params, cfg, ids, max_new_tokens=len(encode(a)) + 6,
                        temperature=0.0, top_k=40, seed=0)
         got = decode(out[0][len(ids) :]).split(USER_MARK)[0].strip()
         ok += int(got[:prefix] == a[:prefix])
+
     return ok / len(pairs)
 
 
 def retention(params, cfg, pairs):
     """Mean log-prob (nats/byte) of the known answers: the smooth forgetting check.
 
-    El examen exacto de arriba compara 20 caracteres del argmax: con 17 pares,
-    un par que cambia una letra son 6 puntos y una ronda inofensiva se rechaza.
-    Esto mide lo mismo sin depender de una letra (medido: 20 pasos a 5e-5 dejan
-    la retención igual mientras el exacto salta de 76 % a 53 %).
+    The exact exam above compares 20 argmax characters: with 17 pairs, one pair
+    changing a single letter is 6 points and a harmless round gets rejected.
+    This measures the same thing without hinging on one letter (measured: 20
+    steps at 5e-5 leave retention unchanged while the exact score drops from
+    76 % to 53 %).
     """
     if not pairs:
         return float("nan")
+
     scores = []
+
     for q, a in pairs:
         prompt = [int(i) for i in encode(CHAT_PROMPT.format(message=q))]
         scores.append(score_reply(params, cfg, prompt, [int(i) for i in encode(a)]))
+
     return float(np.mean(scores))
 
 
 def evaluate_prompts(params, cfg, prompts, k=3, seed=0, temperature=1.0):
     """Fraction of prompts with at least one viable reply, and how sure it is."""
     passes, best = 0, []
+
     for i, prompt in enumerate(prompts):
         prompt_ids = [int(i) for i in encode(CHAT_PROMPT.format(message=prompt))]
         scores = []
+
         for j in range(k):
             ids = list(prompt_ids)
+
             for nxt in M.sample_stream(params, cfg, ids, 90, temperature, 40, seed + 97 * i + j):
                 ids.append(nxt)
+
                 if USER_MARK in decode(ids[len(prompt_ids) :]):
                     break
+
             text = decode(ids[len(prompt_ids) :]).split(USER_MARK)[0].strip()
+
             if viable(text, prompt):
                 scores.append(score_reply(params, cfg, prompt_ids, [int(i) for i in encode(text)]))
+
         if scores:
             passes += 1
             best.append(max(scores))
+
     return passes / max(len(prompts), 1), float(np.mean(best)) if best else float("-inf")
 
 
 def score_reply(params, cfg, prompt_ids, reply_ids) -> float:
     """Mean log-probability the model gives its own reply (higher = surer)."""
     seq = list(prompt_ids) + list(reply_ids)
+
     if len(seq) < 3:
         return -99.0
+
     seq = seq[-cfg["ctx"] - 1 :]
     x = np.array([seq[:-1]], dtype=np.int64)
     y = np.array([seq[1:]], dtype=np.int64)
     keep = min(len(reply_ids), x.shape[1])
     mask = np.zeros_like(x, dtype=np.float32)
+
     if keep:
         mask[:, -keep:] = 1.0
+
     loss, _, _ = M.forward(params, cfg, xp.asarray(x), xp.asarray(y), xp.asarray(mask))
     return -float(loss)
 
@@ -159,16 +195,23 @@ def candidates(params, cfg, prompt, k=4, max_tokens=90, temperature=0.9, top_k=4
     """k replies to one prompt, each filtered by the verifier and scored."""
     prompt_ids = [int(i) for i in encode(CHAT_PROMPT.format(message=prompt))]
     out = []
+
     for j in range(k):
         ids = list(prompt_ids)
+
         for nxt in M.sample_stream(params, cfg, ids, max_tokens, temperature, top_k, seed + j):
             ids.append(nxt)
+
             if USER_MARK in decode(ids[len(prompt_ids) :]):
                 break
+
         text = decode(ids[len(prompt_ids) :]).split(USER_MARK)[0].strip()
+
         if not viable(text, prompt):
             continue
+
         out.append((score_reply(params, cfg, prompt_ids, [int(i) for i in encode(text)]), text))
+
     out.sort(reverse=True)
     return out
 
@@ -183,24 +226,30 @@ def synthetic_corpus(pairs) -> bytes:
 # one round
 # --------------------------------------------------------------------------- #
 def one_round(params, cfg, prompts, replay, keep_from, steps, lr, batch, k, seed, verbose=True):
-    # Copia defensiva: AdamW actualiza en el sitio, así que sin esto una ronda
-    # rechazada seguía contaminando la siguiente («weights of this round are
-    # discarded» era mentira). Mismo invariante que `learn.aprender`.
+    # Defensive copy: AdamW updates in place, so without this a rejected round
+    # would leak into the next one (and "weights of this round are discarded"
+    # would be false). Same invariant as `learn.aprender`.
     params = {key: np.array(val, copy=True) for key, val in params.items()}
     rng = np.random.default_rng(seed)
     kept, pass_count = [], 0
     t0 = time.time()
+
     for i, prompt in enumerate(prompts):
         cands = candidates(params, cfg, prompt, k=k, seed=seed + 1000 * i)
+
         if not cands:
             continue
+
         pass_count += 1
+
         if cands[0][0] >= keep_from:
             kept.append((prompt, cands[0][1]))
+
         if verbose and (i + 1) % 10 == 0:
             print(f"  wrote {i+1}/{len(prompts)} prompts | kept {len(kept)}", flush=True)
 
     pass_rate = pass_count / max(len(prompts), 1)
+
     if not kept:
         return params, cfg, {"kept": 0, "pass_rate": pass_rate, "trained": False}, float("nan")
 
@@ -213,12 +262,14 @@ def one_round(params, cfg, prompts, replay, keep_from, steps, lr, batch, k, seed
 
     opt = AdamW(params, lr=opt_lr, weight_decay=0.01)
     losses = []
+
     for step in range(1, steps + 1):
         x, y = sample_batch(buf, rng, batch, cfg_local["ctx"])
         loss, grads = M.loss_and_grads(params, cfg_local, x, y)
         clip_grads(grads, 1.0)
         opt.step(params, grads, lr=cosine_lr(step - 1, steps, opt_lr, warmup=max(steps // 20, 5)))
         losses.append(float(loss))
+
     info = {
         "kept": len(kept),
         "pass_rate": pass_rate,
@@ -235,7 +286,8 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--weights", default=None)
     ap.add_argument("--prompts", nargs="+", default=["data/evolve/prompts.txt"])
-    ap.add_argument("--replay", default="data/chat", help="text it keeps practising so it does not forget")
+    ap.add_argument("--replay", default="data/chat",
+                    help="text it keeps practising so it does not forget")
     ap.add_argument("--guard", default="data/chat", help="held-out text the round must not ruin")
     ap.add_argument("--reference", default="data/chat",
                     help="questions with known answers: the forgetting exam")
@@ -251,23 +303,26 @@ def main(argv=None):
     ap.add_argument("--tolerance", type=float, default=0.05)
     ap.add_argument("--out", default="weights/gravity-v2.npz")
     ap.add_argument("--replace", action="store_true",
-                    help="si la ronda se acepta, guardarla sobre --weights")
+                    help="if the round is accepted, save it over --weights")
     ap.add_argument("--log", default="weights/evolve-log.jsonl")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args(argv)
-
     args.weights = str(resolve_weights(args.weights))
-    prompts = [line.strip() for line in read_bytes(args.prompts).decode("utf-8", "replace").splitlines()
+    prompts = [line.strip()
+               for line in read_bytes(args.prompts).decode("utf-8", "replace").splitlines()
                if line.strip()]
+
     if not prompts:
         raise SystemExit(f"no prompts in {args.prompts}")
-    replay = read_bytes(args.replay)
 
+    replay = read_bytes(args.replay)
     params, cfg, meta = load(args.weights)
+
     print(f"{describe(cfg)} | {args.weights}")
     print(f"{len(prompts)} prompts | {len(replay)/1024:.0f} kB of replay | {args.rounds} round(s)")
 
     reference = load_pairs(args.reference)
+
     if reference:
         rng = np.random.default_rng(args.seed)
         order = rng.permutation(len(reference))
@@ -285,6 +340,7 @@ def main(argv=None):
     log.parent.mkdir(parents=True, exist_ok=True)
     out = Path(args.weights) if args.replace else Path(args.out)
     history = []
+
     for r in range(1, args.rounds + 1):
         print(f"round {r}: the model writes, the verifier chooses")
         params, cfg, info, last_loss = one_round(
@@ -323,13 +379,16 @@ def main(argv=None):
             **info,
         }
         history.append(record)
-        print(f"  kept {info['kept']}/{len(prompts)} replies | pass {guard_pass:.0%} ({base_pass:.0%}) | "
+        print(f"  kept {info['kept']}/{len(prompts)} replies | "
+              f"pass {guard_pass:.0%} ({base_pass:.0%}) | "
               f"sure {guard_score:+.3f} ({base_score:+.3f}) | guard {guard:.3f} bpb ({delta:+.3f})"
               + (f" | retention {guard_ret:+.3f} ({base_ret:+.3f})"
                  f" | fidelity {guard_fid:.0%} ({base_fid:.0%})" if reference else "")
               + f" | {'ACCEPTED' if ok else 'REJECTED'}")
+
         with log.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
         if ok:
             save(out, params, cfg, meta={
                 "name": out.stem,
