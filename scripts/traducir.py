@@ -52,10 +52,11 @@ def valida(original: str, traduccion: str) -> str | None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(RAIZ / "data" / "grande" / "traducido-es.txt"))
-    ap.add_argument("--smoltalk", type=int, default=40000, help="SmolTalk conversations")
-    ap.add_argument("--batch", dest="lote", type=int, default=4000)
-    ap.add_argument("--model", dest="modelo", default=MODELO,
-                    help="another Apache 2.0 Qwen2.5, e.g. the -AWQ one for the T4")
+    ap.add_argument("--smoltalk", type=int, default=40000, help="conversaciones de SmolTalk")
+    ap.add_argument("--lote", "--batch", dest="lote", type=int, default=500, help="se guarda al acabar cada lote")
+    ap.add_argument("--desde", type=int, default=0, help="saltar las ya traducidas (lo que dejó escrito <out>.hecho)")
+    ap.add_argument("--modelo", "--model", dest="modelo", default=MODELO,
+                    help="otro Qwen2.5 Apache 2.0, p. ej. el -AWQ para la T4")
     args = ap.parse_args(argv)
 
     from gutenberg_es import muestras_del_examen
@@ -65,7 +66,7 @@ def main(argv=None) -> int:
     # ~1,500 bytes per conversation on average: the MB cap follows from the requested count
     muestras = muestras_del_examen()
     todas = gsm8k(muestras) + smoltalk(muestras, max(1, args.smoltalk * 1500 // 1_000_000))
-    todas = [c for c in todas if len(c) <= 4000]
+    todas = [c for c in todas if len(c) <= 4000][args.desde:]
     import torch
 
     # the T4 (7.5) has no bf16: float16
@@ -91,8 +92,9 @@ def main(argv=None) -> int:
                     buenas += 1
 
             f.flush()
-            print(f"{i + len(lote)}/{len(todas)} traducidas, {buenas} válidas", flush=True)
-
+            hechas = args.desde + i + len(lote)
+            Path(args.out + ".hecho").write_text(str(hechas))  # para retomar si la sesión se cae
+            print(f"{hechas}/{args.desde + len(todas)} traducidas, {buenas} válidas", flush=True)
     return 0
 
 
