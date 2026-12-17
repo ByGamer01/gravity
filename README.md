@@ -103,7 +103,7 @@ Measured with [`scripts/medir_tamanos.py`](scripts/medir_tamanos.py) and `gravit
 What that means for the target device, **a Raspberry Pi with 2 GB**:
 
 - **RAM is not the limit.** Leaving ~800 MB for the OS, Vosk (50–300 MB) and the window server, ~1.2 GB remains for the model. Gravity keeps the weights in int8 in RAM (see [below](#int8-and-int4-weights-like-llamacpp)), so that is ~1 B parameters, or ~1.9 B in int4; a 0.5 B model is ~560 MB in int8 and ~310 MB in int4.
-- **Speed is the limit on the device.** In Gravity a token is a byte, so 2,000 tokens/s is ~400 words per second. A person reads ~5 words per second and a speech synthesizer says ~15 bytes per second, so 100–200 B/s is plenty for a voice assistant. Writing the inference loop in C or Rust (like llama.cpp) would remove the Python overhead and is expected to give 5–10×.
+- **Speed is the limit on the device.** In Gravity a token is a byte, so 2,000 tokens/s is ~400 words per second. A person reads ~5 words per second and a speech synthesizer says ~15 bytes per second, so 100–200 B/s is plenty for a voice assistant. The integer kernels of [int8/int4 weights](#int8-and-int4-weights-like-llamacpp) already do the multiplying in C with NEON; what remains between bytes is Python overhead, and taking the whole inference loop there is expected to give another 5–10×.
 - **Training compute is the limit on quality.** Bigger only helps if the model sees enough text; see [Training](#train-your-own-gravity).
 - **Below 27 MB of RAM is not possible with this implementation**: that is the Python + NumPy floor, not Gravity's.
 
@@ -392,7 +392,9 @@ Two things learned the hard way: **a Colab session dies after 24 hours** and tak
 
 Every dialogue is converted to Gravity's turn format (`<usuario> …` / `<gravity> …`, several turns allowed, always ending on Gravity). Answers that claim to be another assistant (ChatGPT, OpenAssistant, Claude…) are dropped: Gravity is called Gravity. Dialogue is repeated until it weighs `--dialogue` of the total (15 % by default, 50 % for the conversation-focused run). The validation tail of `data/mixto` (the end of the *Quijote*) never appears in training: any document containing a piece of it is discarded, so `val_bpb` stays comparable with the shipped 1.832.
 
-There are no Spanish reasoning datasets on the Hub with a declared licence, so [`scripts/traducir.py`](scripts/traducir.py) translates GSM8K and SmolTalk conversations with **Qwen2.5-7B-Instruct** (Apache 2.0) on vLLM; on a T4, the `-AWQ` int4 version fits in 15 GB. Whole conversations are translated at once so the thread is kept, and a translation is kept only if it has the same turns in the same order, no CJK characters (Qwen sometimes drifts into Chinese) and a sane length.
+The hand-written dialogues of `data/chat` can be added to: [`scripts/conversar.py`](scripts/conversar.py) asks Antigravity (`--ai agy`, the default) or Mistral Vibe (`--ai vibe`) for handfuls of conversations on random home topics (timers, reminders, cooking…), and keeps a conversation only if it starts with the user, alternates turns and is no duplicate. It writes as it goes, so a run can be stopped at any time (`--calls`, `--threads`); mind the terms of use of the generator before publishing the output.
+
+There are no Spanish reasoning datasets on the Hub with a declared licence, so [`scripts/traducir.py`](scripts/traducir.py) translates GSM8K and SmolTalk conversations with **Qwen2.5-7B-Instruct** (Apache 2.0) on vLLM; on a T4, the `-AWQ` int4 version fits in 15 GB. Whole conversations are translated at once so the thread is kept, and a translation is kept only if it has the same turns in the same order, no CJK characters (Qwen sometimes drifts into Chinese) and a sane length. Progress survives a dead session: every `--lote` (500 by default) conversations the output is flushed and the count written to `<out>.hecho`, so a rerun with `--desde $(cat <out>.hecho)` picks up after the last completed batch; `--batch` and `--model` are the English aliases of `--lote` and `--modelo`.
 
 ### The choice exam: does it know, or only write nicely?
 
@@ -412,7 +414,7 @@ All of them are near chance on knowledge: they write Spanish, they do not know t
 
 ### Where training is now
 
-The next model is being trained on a T4 with the PyTorch trainer: **37 M parameters** (D=512, 8 layers, 16 experts top-2, ctx 512 so that multi-turn conversations fit), on a 1.2 GB set where **half is dialogue**, in fp16 and compiled, ~22 hours. A Spanish fine-tune on the translated conversations comes after. It will replace `weights/gravity.npz` only if it beats it on the choice exam and on the held-out *Quijote*, and the RAM and speed cost on a Pi will be stated here.
+The next model is **0.5 B parameters** (counted with the trainer's own `n_params`: **475,599,648**), a scale-up of the same recipe: D=1536, 12 layers, KDA 24 heads × 64, 64 experts top-2 (latent 256, expert 256, shared 3072), ctx 1,024 so that whole multi-turn conversations fit. It is trained with the PyTorch trainer on the 1.2 GB set where **half is dialogue**, followed by a Spanish fine-tune on the translated conversations. It will replace `weights/gravity.npz` only if it beats it on the choice exam and on the held-out *Quijote*, and the RAM and speed cost on a Pi will be stated here. **The target format is int4** (Q4_0, `GRAVITY_QUANT=q4`): ~310 MB on the device instead of ~560 MB in int8, with the quality cost measured on the 37 M checkpoint as the warning of what to expect. The 37 M `gravity-d512.npz` stays in `weights/` as the half-trained step towards it.
 
 ## Self-learning, with a brake
 
@@ -790,6 +792,7 @@ gravity/               the package
   model.py             embeddings, loss, sampling, recurrent generation
   k3.py                KDA + LatentMoE + SiTU-GLU + DeepSeek V3 balancing (NumPy, backward by hand)
   hc.py                mHC from DeepSeek V4: residual streams + Sinkhorn
+  cuant.py, cuant.c    int8/int4 weights in RAM and integer matmuls in C, like llama.cpp
   torch_train.py       the same model trained with PyTorch: chunked KDA, batched experts
   train.py             pre-training (NumPy or CuPy)
   learn.py             continual learning with a verdict
@@ -836,7 +839,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs them on Python 
 
 - **1,024 bytes of context**, about 200 words. It does not remember a long conversation by itself (the memory file does).
 - **No knowledge of the world.** Its corpus is a novel and some sentences of our own; 55 % on the choice exam, near chance.
-- **Generation is slow on small hardware in Python**: thousands of bytes per second for the shipped model on a laptop, and 7× slower for a 15.8 M model. A C or Rust inference loop is the fix.
+- **Generation is slow on small hardware in Python**: thousands of bytes per second for the shipped model on a laptop, and 7× slower for a 15.8 M model. The multiplications are already integer C kernels ([int8/int4 weights](#int8-and-int4-weights-like-llamacpp)); moving the whole inference loop out of Python is the remaining fix.
 - **Training on the Pi itself is possible but slow.** Better to train on a computer or Colab and copy the `.npz`.
 - **Not measured on a physical Raspberry Pi** in this repository; all RAM and speed numbers are from an Apple Silicon laptop.
 
@@ -846,10 +849,10 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs them on Python 
 - [x] Expert balancing without an auxiliary loss (DeepSeek V3): imbalance 2.04 → 1.09, same quality
 - [x] PyTorch trainer with chunked KDA, checked against NumPy
 - [x] Open datasets for conversation and reasoning, Spanish translation, and the choice exam
-- [ ] Conversation-focused 37 M model (training now), then a Spanish fine-tune; adopt only if it beats the shipped model on the exam
+- [ ] Conversation-focused **0.5 B** model (D=1536, 12 layers, 64 experts top-2) served in **int4** on the Pi (~310 MB), then a Spanish fine-tune; adopt only if it beats the shipped model on the exam
 - [x] 1,024 bytes of context with no learned positions (NoPE): better on every prediction benchmark ([`scripts/bench_contexto.py`](scripts/bench_contexto.py))
 - [ ] Go to 4 kB of context: KDA's constant state makes it cost no extra RAM
-- [ ] Inference in C or Rust with int8 weights: 5–10× faster on the Pi, a quarter of the RAM
+- [x] Inference in C with int8/int4 weights ([`gravity/cuant.c`](gravity/cuant.c), NEON): half the RAM of float32 on the 37 M model at the same quality; the loop around it is still Python
 - [ ] mHC (DeepSeek V4) with 8–12 layers: measure whether the Birkhoff constraint changes anything
 - [ ] `evolve` with a verifier that checks more than form (coherence with the question)
 - [ ] A `learn` with spaced repetition of old material
