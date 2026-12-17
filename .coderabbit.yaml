@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit config for ByGamer01/gravity
+language: "es-ES"
+
+reviews:
+  profile: "chill"
+  auto_review:
+    enabled: true
+    drafts: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  request_changes_workflow: false
+
+  path_filters:
+    - "!weights/**"
+    - "!data/**"
+    - "!notebooks/**"
+    - "!**/*.npz"
+    - "!**/*.bin"
+
+  path_instructions:
+    - path: "gravity/**"
+      instructions: "Code, docstrings and comments in English. This is a pure-NumPy project: do not suggest heavy dependencies (torch, jax, transformers, numpy extras). Standard library + NumPy only."
+    - path: "scripts/**"
+      instructions: "Scripts and comments in English; prefer the standard library. Training must keep working on a plain CPU."
+    - path: "tests/**"
+      instructions: "Tests in English; they must run with plain python -m unittest or pytest, no GPU and no network."
+    - path: "CHANGELOG.md"
+      instructions: "One line per release, newest first, in English."
+    - path: "README.md"
+      instructions: "README in English, professional tone. No personal names, no references to personal machines or private notes."
+
+  knowledge_base:
+    code_guidelines:
+      - "Public open-source repo aimed at experts: never include personal names, local machine names or personal notes in code, docs or commit messages."
+      - "Model weights (weights/) and training data (data/) are not code; ignore large binary diffs."
+
+chat:
+  auto_reply: true
