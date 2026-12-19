@@ -31,10 +31,17 @@ reviews:
     - path: "README.md"
       instructions: "README in English, professional tone. No personal names, no references to personal machines or private notes."
 
-  knowledge_base:
-    code_guidelines:
-      - "Public open-source repo aimed at experts: never include personal names, local machine names or personal notes in code, docs or commit messages."
-      - "Model weights (weights/) and training data (data/) are not code; ignore large binary diffs."
+    - path: "**"
+      instructions: "Public open-source repo aimed at experts: never include personal names, local machine names or personal notes in code, docs or commit messages. Model weights (weights/) and training data (data/) are not code; ignore large binary diffs."
+
+  # Auto-fix: fix review comments, failing CI and merge conflicts from the PR
+  finishing_touches:
+    autofix:
+      enabled: true
+    fix_ci:
+      enabled: true
+    resolve_merge_conflict:
+      enabled: true
 
 chat:
   auto_reply: true
