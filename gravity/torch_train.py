@@ -283,6 +283,9 @@ def train(args):
 
     if args.compile:
         global kda  # forward looks it up by name, so the compiled version is picked up
+        # Each layer's key prefix is a new guard: past the default 8 recompiles the
+        # remaining layers ran uncompiled (40% slower and more memory at 16 layers).
+        torch._dynamo.config.cache_size_limit = max(torch._dynamo.config.cache_size_limit, 128)
         kda = torch.compile(kda, dynamic=False)
 
     torch.manual_seed(args.seed)
