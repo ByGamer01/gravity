@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-from conversar import conversaciones
+from conversar import conversaciones, orden
 
 
 def test_only_well_formed_conversations_remain():
@@ -40,3 +40,9 @@ def test_vibe_runs_without_tools_on_mistral_5_flash():
     o = orden("vibe", "hola")
     assert o[o.index("--enabled-tools") + 1] == "none"
     assert o[o.index("--model") + 1] == "mistral-5-0-flash"
+
+
+def test_vibe_con_razonamiento():
+    o = orden("vibe", "hola", "zai-glm-5-3", "max")
+    assert o[-4:] == ["--model", "zai-glm-5-3", "--thinking", "max"]
+    assert "--thinking" not in orden("vibe", "hola")
