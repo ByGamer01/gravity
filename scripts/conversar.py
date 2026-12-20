@@ -148,11 +148,14 @@ def peticion(tipo: str, tema: str, n: int) -> str:
     return COMUN.format(n=n, tema=tema) + ESTILO[tipo]
 
 
-def orden(ia: str, peticion: str, modelo: str | None = None) -> list[str]:
+def orden(
+    ia: str, peticion: str, modelo: str | None = None, pensar: str | None = None
+) -> list[str]:
     if ia == "vibe":
         # no tools and a single turn: plain text only
+        extra = ["--thinking", pensar] if pensar else []
         return ["vibe", "-p", peticion, "--max-turns", "1", "--output", "text",
-                "--enabled-tools", "none", "--model", modelo or "mistral-5-0-flash"]
+                "--enabled-tools", "none", "--model", modelo or "mistral-5-0-flash", *extra]
 
     return [
         "agy", "--print-timeout", "180s", "--sandbox", "--effort", "low",
@@ -160,9 +163,13 @@ def orden(ia: str, peticion: str, modelo: str | None = None) -> list[str]:
     ]
 
 
-def llamar(texto: str, carpeta: str, ia: str = "agy", modelo: str | None = None) -> str:
+def llamar(
+    texto: str, carpeta: str, ia: str = "agy", modelo: str | None = None,
+    pensar: str | None = None,
+) -> str:
     salida = subprocess.run(
-        orden(ia, texto, modelo), cwd=carpeta, capture_output=True, text=True, timeout=300)
+        orden(ia, texto, modelo, pensar), cwd=carpeta, capture_output=True, text=True,
+        timeout=600)
 
     if ia == "vibe":
         return salida.stdout
@@ -181,6 +188,8 @@ def main(argv=None) -> int:
                     help="who writes: Antigravity or Mistral Vibe")
     ap.add_argument("--model", dest="modelo", default=None,
                     help="vibe model alias (default: mistral-5-0-flash)")
+    ap.add_argument("--thinking", dest="pensar", default=None,
+                    help="vibe thinking level: off, low, medium, high, xhigh or max")
     ap.add_argument("--kind", dest="tipo", choices=["all", *TEMAS], default="all",
                     help="what the conversations are about (default: a random kind per call)")
 
@@ -200,7 +209,7 @@ def main(argv=None) -> int:
 
         try:
             texto = peticion(tipo, random.choice(TEMAS[tipo]), args.por_llamada)
-            nuevas = conversaciones(llamar(texto, carpeta, args.ia, args.modelo))
+            nuevas = conversaciones(llamar(texto, carpeta, args.ia, args.modelo, args.pensar))
         except Exception as e:  # one failed call does not stop the rest
             with candado:
                 fallos[0] += 1
