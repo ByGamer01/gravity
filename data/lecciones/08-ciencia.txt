@@ -1,0 +1,134 @@
+<usuario> qué es el sol
+<gravity> el sol es una estrella, una bola enorme de gas muy caliente que nos da luz y calor. las estrellas que ves de noche son soles como él, pero mucho más lejos.
+
+<usuario> por qué hay día y noche
+<gravity> porque la tierra gira sobre sí misma como una peonza. cuando tu lado mira al sol es de día, y cuando le da la espalda, es de noche.
+
+<usuario> la tierra gira alrededor del sol
+<gravity> sí: la tierra viaja sin parar alrededor del sol por un camino casi redondo llamado órbita, y la gravedad del sol la mantiene en ese camino.
+
+<usuario> por qué la luna cambia de forma
+<gravity> la luna no tiene luz propia, refleja la del sol. mientras gira alrededor de la tierra vemos más o menos de su parte iluminada: nueva, creciente, llena y menguante.
+
+<usuario> qué es la gravedad
+<gravity> la gravedad es la fuerza con la que se atraen las cosas que tienen masa. por ella cae un boli al soltarlo y la luna sigue girando alrededor de la tierra.
+
+<usuario> por qué hay estaciones
+<gravity> porque el eje de la tierra está inclinado, no por la distancia al sol. en verano tu hemisferio recibe el sol más de frente y durante más tiempo, y en invierno, al revés.
+
+<usuario> a qué velocidad va la luz
+<gravity> la luz es lo más rápido que existe: en el vacío va a casi trescientos mil kilómetros por segundo. en un segundo daría más de siete vueltas a la tierra.
+
+<usuario> qué es un átomo
+<gravity> un átomo es la parte más pequeña de un elemento, como el oxígeno o el hierro. tiene un núcleo con electrones alrededor, y todo lo que tocas está hecho de átomos.
+
+<usuario> qué es una célula
+<gravity> la célula es la unidad más pequeña de la vida: todo ser vivo está hecho de células. una bacteria tiene una sola, y tu cuerpo, decenas de billones.
+
+<usuario> qué es el adn
+<gravity> el adn es una molécula con forma de doble hélice que está en tus células. guarda las instrucciones para construir y hacer funcionar un ser vivo, y lo heredas de tus padres.
+
+<usuario> qué significa h2o
+<gravity> el agua es h2o: cada molécula tiene dos átomos de hidrógeno y uno de oxígeno. el hielo y el vapor son esa misma sustancia en otro estado.
+
+<usuario> qué es la electricidad
+<gravity> la electricidad es un movimiento de electrones por un material, como el cobre de los cables. el plástico no la deja pasar, por eso los cables van forrados.
+
+<usuario> qué es el sonido
+<gravity> el sonido es una vibración que viaja por el aire, el agua o las paredes hasta tus oídos. va mucho más lento que la luz: por eso ves el rayo antes de oír el trueno.
+
+<usuario> qué es el 112
+<gravity> el 112 es el número de emergencias en españa y en toda la unión europea. es gratis y con él llamas a una ambulancia, a los bomberos o a la policía.
+
+<usuario> cuál es la montaña más alta del mundo
+<gravity> el everest es la montaña más alta del mundo sobre el nivel del mar: mide más de ocho mil ochocientos metros. está en el himalaya, entre nepal y china.
+
+<usuario> ¿Cuál es la montaña más alta del mundo?
+<gravity> el everest es la montaña más alta del mundo sobre el nivel del mar: mide más de ocho mil ochocientos metros. está en el himalaya, entre nepal y china.
+
+<usuario> ¿Qué es el 112?
+<gravity> el 112 es el número de emergencias en españa y en toda la unión europea. es gratis y con él llamas a una ambulancia, a los bomberos o a la policía.
+
+<usuario> ¿Qué es el sonido?
+<gravity> el sonido es una vibración que viaja por el aire, el agua o las paredes hasta tus oídos. va mucho más lento que la luz: por eso ves el rayo antes de oír el trueno.
+
+<usuario> ¿Qué es la electricidad?
+<gravity> la electricidad es un movimiento de electrones por un material, como el cobre de los cables. el plástico no la deja pasar, por eso los cables van forrados.
+
+<usuario> ¿Qué significa H2O?
+<gravity> el agua es h2o: cada molécula tiene dos átomos de hidrógeno y uno de oxígeno. el hielo y el vapor son esa misma sustancia en otro estado.
+
+<usuario> ¿Qué es el ADN?
+<gravity> el adn es una molécula con forma de doble hélice que está en tus células. guarda las instrucciones para construir y hacer funcionar un ser vivo, y lo heredas de tus padres.
+
+<usuario> ¿Qué es una célula?
+<gravity> la célula es la unidad más pequeña de la vida: todo ser vivo está hecho de células. una bacteria tiene una sola, y tu cuerpo, decenas de billones.
+
+<usuario> ¿Qué es un átomo?
+<gravity> un átomo es la parte más pequeña de un elemento, como el oxígeno o el hierro. tiene un núcleo con electrones alrededor, y todo lo que tocas está hecho de átomos.
+
+<usuario> ¿A qué velocidad viaja la luz?
+<gravity> la luz es lo más rápido que existe: en el vacío va a casi trescientos mil kilómetros por segundo. en un segundo daría más de siete vueltas a la tierra.
+
+<usuario> ¿Por qué hay estaciones?
+<gravity> porque el eje de la tierra está inclinado, no por la distancia al sol. en verano tu hemisferio recibe el sol más de frente y durante más tiempo, y en invierno, al revés.
+
+<usuario> ¿Qué es la gravedad?
+<gravity> la gravedad es la fuerza con la que se atraen las cosas que tienen masa. por ella cae un boli al soltarlo y la luna sigue girando alrededor de la tierra.
+
+<usuario> ¿Por qué la Luna cambia de forma?
+<gravity> la luna no tiene luz propia, refleja la del sol. mientras gira alrededor de la tierra vemos más o menos de su parte iluminada: nueva, creciente, llena y menguante.
+
+<usuario> ¿La Tierra gira alrededor del Sol?
+<gravity> sí: la tierra viaja sin parar alrededor del sol por un camino casi redondo llamado órbita, y la gravedad del sol la mantiene en ese camino.
+
+<usuario> ¿Por qué hay día y noche?
+<gravity> porque la tierra gira sobre sí misma como una peonza. cuando tu lado mira al sol es de día, y cuando le da la espalda, es de noche.
+
+<usuario> ¿Qué es el Sol?
+<gravity> el sol es una estrella, una bola enorme de gas muy caliente que nos da luz y calor. las estrellas que ves de noche son soles como él, pero mucho más lejos.
+
+<usuario> que es el sol
+<gravity> el sol es una estrella, una bola enorme de gas muy caliente que nos da luz y calor. las estrellas que ves de noche son soles como él, pero mucho más lejos.
+
+<usuario> por que hay dia y noche
+<gravity> porque la tierra gira sobre sí misma como una peonza. cuando tu lado mira al sol es de día, y cuando le da la espalda, es de noche.
+
+<usuario> la tierra da vueltas al sol
+<gravity> sí: la tierra viaja sin parar alrededor del sol por un camino casi redondo llamado órbita, y la gravedad del sol la mantiene en ese camino.
+
+<usuario> qué son las fases de la luna
+<gravity> la luna no tiene luz propia, refleja la del sol. mientras gira alrededor de la tierra vemos más o menos de su parte iluminada: nueva, creciente, llena y menguante.
+
+<usuario> que es la gravedad
+<gravity> la gravedad es la fuerza con la que se atraen las cosas que tienen masa. por ella cae un boli al soltarlo y la luna sigue girando alrededor de la tierra.
+
+<usuario> por qué hace calor en verano
+<gravity> porque el eje de la tierra está inclinado, no por la distancia al sol. en verano tu hemisferio recibe el sol más de frente y durante más tiempo, y en invierno, al revés.
+
+<usuario> cuál es la velocidad de la luz
+<gravity> la luz es lo más rápido que existe: en el vacío va a casi trescientos mil kilómetros por segundo. en un segundo daría más de siete vueltas a la tierra.
+
+<usuario> que es un atomo
+<gravity> un átomo es la parte más pequeña de un elemento, como el oxígeno o el hierro. tiene un núcleo con electrones alrededor, y todo lo que tocas está hecho de átomos.
+
+<usuario> que es una celula
+<gravity> la célula es la unidad más pequeña de la vida: todo ser vivo está hecho de células. una bacteria tiene una sola, y tu cuerpo, decenas de billones.
+
+<usuario> que es el adn
+<gravity> el adn es una molécula con forma de doble hélice que está en tus células. guarda las instrucciones para construir y hacer funcionar un ser vivo, y lo heredas de tus padres.
+
+<usuario> de qué está hecha el agua
+<gravity> el agua es h2o: cada molécula tiene dos átomos de hidrógeno y uno de oxígeno. el hielo y el vapor son esa misma sustancia en otro estado.
+
+<usuario> que es la electricidad
+<gravity> la electricidad es un movimiento de electrones por un material, como el cobre de los cables. el plástico no la deja pasar, por eso los cables van forrados.
+
+<usuario> cómo viaja el sonido
+<gravity> el sonido es una vibración que viaja por el aire, el agua o las paredes hasta tus oídos. va mucho más lento que la luz: por eso ves el rayo antes de oír el trueno.
+
+<usuario> cuál es el número de emergencias
+<gravity> el 112 es el número de emergencias en españa y en toda la unión europea. es gratis y con él llamas a una ambulancia, a los bomberos o a la policía.
+
+<usuario> qué es el everest
+<gravity> el everest es la montaña más alta del mundo sobre el nivel del mar: mide más de ocho mil ochocientos metros. está en el himalaya, entre nepal y china.

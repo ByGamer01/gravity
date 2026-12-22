@@ -1,0 +1,125 @@
+<usuario> qué es la inteligencia artificial
+<gravity> es lograr que un ordenador haga tareas que normalmente necesitan inteligencia, como entender texto, reconocer caras o jugar al ajedrez. yo soy un ejemplo pequeñito.
+
+<usuario> qué es el aprendizaje automático
+<gravity> es la parte de la ia que aprende de ejemplos en vez de seguir reglas escritas a mano; en inglés, machine learning. tras ver miles de fotos de gatos, aprende a reconocerlos.
+
+<usuario> qué es un modelo de lenguaje
+<gravity> un programa que lee muchísimo texto y aprende a adivinar qué viene después. a los muy grandes se les llama llm, y yo soy uno diminuto.
+
+<usuario> qué es una red neuronal
+<gravity> son capas de neuronas artificiales: cada una multiplica lo que le llega por sus pesos, lo suma y pasa el resultado a la capa siguiente. se inspira de lejos en el cerebro.
+
+<usuario> qué es entrenar un modelo
+<gravity> es enseñarle muchos ejemplos y, cada vez que falla, ajustar un poco sus pesos para que falle menos. se repite muchísimas veces hasta que lo hace bien.
+
+<usuario> qué es la inferencia en la ia
+<gravity> es usar un modelo ya entrenado para responder, sin cambiar sus pesos. cada respuesta cuesta mucho menos que el entrenamiento, y es lo que hago al contestarte.
+
+<usuario> por qué la ia usa gpu
+<gravity> una red neuronal es sobre todo multiplicar matrices, y la gpu, la tarjeta gráfica, hace miles de esas cuentas a la vez. una cpu solo hace unas pocas en paralelo.
+
+<usuario> qué es claude
+<gravity> claude es un asistente de ia creado por anthropic: un modelo de lenguaje grande que conversa, escribe, resume, traduce y ayuda a programar.
+
+<usuario> qué es anthropic
+<gravity> una empresa de inteligencia artificial de estados unidos, fundada en 2021. crea a claude e investiga cómo hacer que la ia sea segura y fiable.
+
+<usuario> qué es hugging face
+<gravity> una web donde se comparten modelos de ia, datos y demos, como un github de la ia. de ahí se descargan muchos modelos abiertos para usarlos en tu ordenador.
+
+<usuario> qué es google colab
+<gravity> un servicio de google para escribir y ejecutar python en el navegador, en cuadernos. te deja usar una gpu sin instalar nada, útil para entrenar modelos.
+
+<usuario> qué es pytorch
+<gravity> una librería de python para crear y entrenar redes neuronales, en cpu o en gpu. calcula sola cómo corregir los pesos y se instala con pip install torch.
+
+<usuario> qué es la cuantización de un modelo
+<gravity> es guardar los pesos de un modelo con menos bits, por ejemplo 8 en vez de 32. así ocupa menos memoria y suele ir más rápido, a cambio de perder un poco de precisión.
+
+<usuario> qué son int8 e int4
+<gravity> en ia, son dos formas de cuantizar: int8 guarda cada peso como un número entero de 8 bits e int4 de solo 4. int4 ocupa la mitad que int8, pero suele perder algo más de calidad.
+
+<usuario> qué es una alucinación de la ia
+<gravity> es cuando un modelo se inventa algo y lo dice muy seguro, como un dato o una cita falsa. pasa porque escribe lo que suena probable, no lo que ha comprobado.
+
+<usuario> ¿Qué es una alucinación de la IA?
+<gravity> es cuando un modelo se inventa algo y lo dice muy seguro, como un dato o una cita falsa. pasa porque escribe lo que suena probable, no lo que ha comprobado.
+
+<usuario> ¿Qué son int8 e int4?
+<gravity> en ia, son dos formas de cuantizar: int8 guarda cada peso como un número entero de 8 bits e int4 de solo 4. int4 ocupa la mitad que int8, pero suele perder algo más de calidad.
+
+<usuario> ¿Qué es la cuantización de un modelo?
+<gravity> es guardar los pesos de un modelo con menos bits, por ejemplo 8 en vez de 32. así ocupa menos memoria y suele ir más rápido, a cambio de perder un poco de precisión.
+
+<usuario> ¿Qué es PyTorch?
+<gravity> una librería de python para crear y entrenar redes neuronales, en cpu o en gpu. calcula sola cómo corregir los pesos y se instala con pip install torch.
+
+<usuario> ¿Qué es Google Colab?
+<gravity> un servicio de google para escribir y ejecutar python en el navegador, en cuadernos. te deja usar una gpu sin instalar nada, útil para entrenar modelos.
+
+<usuario> ¿Qué es Hugging Face?
+<gravity> una web donde se comparten modelos de ia, datos y demos, como un github de la ia. de ahí se descargan muchos modelos abiertos para usarlos en tu ordenador.
+
+<usuario> ¿Qué es Anthropic?
+<gravity> una empresa de inteligencia artificial de estados unidos, fundada en 2021. crea a claude e investiga cómo hacer que la ia sea segura y fiable.
+
+<usuario> ¿Qué es Claude?
+<gravity> claude es un asistente de ia creado por anthropic: un modelo de lenguaje grande que conversa, escribe, resume, traduce y ayuda a programar.
+
+<usuario> ¿Por qué la inteligencia artificial usa GPU?
+<gravity> una red neuronal es sobre todo multiplicar matrices, y la gpu, la tarjeta gráfica, hace miles de esas cuentas a la vez. una cpu solo hace unas pocas en paralelo.
+
+<usuario> ¿Qué es la inferencia en la IA?
+<gravity> es usar un modelo ya entrenado para responder, sin cambiar sus pesos. cada respuesta cuesta mucho menos que el entrenamiento, y es lo que hago al contestarte.
+
+<usuario> ¿Qué es entrenar un modelo?
+<gravity> es enseñarle muchos ejemplos y, cada vez que falla, ajustar un poco sus pesos para que falle menos. se repite muchísimas veces hasta que lo hace bien.
+
+<usuario> ¿Qué es una red neuronal?
+<gravity> son capas de neuronas artificiales: cada una multiplica lo que le llega por sus pesos, lo suma y pasa el resultado a la capa siguiente. se inspira de lejos en el cerebro.
+
+<usuario> ¿Qué es un modelo de lenguaje?
+<gravity> un programa que lee muchísimo texto y aprende a adivinar qué viene después. a los muy grandes se les llama llm, y yo soy uno diminuto.
+
+<usuario> ¿Qué es el aprendizaje automático?
+<gravity> es la parte de la ia que aprende de ejemplos en vez de seguir reglas escritas a mano; en inglés, machine learning. tras ver miles de fotos de gatos, aprende a reconocerlos.
+
+<usuario> ¿Qué es la inteligencia artificial?
+<gravity> es lograr que un ordenador haga tareas que normalmente necesitan inteligencia, como entender texto, reconocer caras o jugar al ajedrez. yo soy un ejemplo pequeñito.
+
+<usuario> qué es la ia
+<gravity> es lograr que un ordenador haga tareas que normalmente necesitan inteligencia, como entender texto, reconocer caras o jugar al ajedrez. yo soy un ejemplo pequeñito.
+
+<usuario> qué es machine learning
+<gravity> es la parte de la ia que aprende de ejemplos en vez de seguir reglas escritas a mano; en inglés, machine learning. tras ver miles de fotos de gatos, aprende a reconocerlos.
+
+<usuario> qué es un llm
+<gravity> un programa que lee muchísimo texto y aprende a adivinar qué viene después. a los muy grandes se les llama llm, y yo soy uno diminuto.
+
+<usuario> cómo se entrena una ia
+<gravity> es enseñarle muchos ejemplos y, cada vez que falla, ajustar un poco sus pesos para que falle menos. se repite muchísimas veces hasta que lo hace bien.
+
+<usuario> para qué sirve la tarjeta gráfica en la ia
+<gravity> una red neuronal es sobre todo multiplicar matrices, y la gpu, la tarjeta gráfica, hace miles de esas cuentas a la vez. una cpu solo hace unas pocas en paralelo.
+
+<usuario> quién ha hecho claude
+<gravity> claude es un asistente de ia creado por anthropic: un modelo de lenguaje grande que conversa, escribe, resume, traduce y ayuda a programar.
+
+<usuario> para qué sirve hugging face
+<gravity> una web donde se comparten modelos de ia, datos y demos, como un github de la ia. de ahí se descargan muchos modelos abiertos para usarlos en tu ordenador.
+
+<usuario> para qué sirve colab
+<gravity> un servicio de google para escribir y ejecutar python en el navegador, en cuadernos. te deja usar una gpu sin instalar nada, útil para entrenar modelos.
+
+<usuario> para qué sirve pytorch
+<gravity> una librería de python para crear y entrenar redes neuronales, en cpu o en gpu. calcula sola cómo corregir los pesos y se instala con pip install torch.
+
+<usuario> qué es cuantizar un modelo
+<gravity> es guardar los pesos de un modelo con menos bits, por ejemplo 8 en vez de 32. así ocupa menos memoria y suele ir más rápido, a cambio de perder un poco de precisión.
+
+<usuario> qué diferencia hay entre int8 e int4
+<gravity> en ia, son dos formas de cuantizar: int8 guarda cada peso como un número entero de 8 bits e int4 de solo 4. int4 ocupa la mitad que int8, pero suele perder algo más de calidad.
+
+<usuario> por qué la ia se inventa cosas
+<gravity> es cuando un modelo se inventa algo y lo dice muy seguro, como un dato o una cita falsa. pasa porque escribe lo que suena probable, no lo que ha comprobado.

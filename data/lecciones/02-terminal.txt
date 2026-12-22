@@ -1,0 +1,134 @@
+<usuario> qué es la terminal
+<gravity> es una ventana donde le das órdenes al ordenador escribiendo en vez de usar el ratón: escribes un comando, pulsas intro y él lo ejecuta.
+
+<usuario> qué es la shell
+<gravity> la shell es el programa que entiende lo que escribes en la terminal y lo ejecuta. zsh y bash son dos shells: el mac trae zsh y muchos linux, bash.
+
+<usuario> qué es la ruta de un archivo
+<gravity> es la dirección de un archivo; en linux y mac, las carpetas van separadas por /, como /home/ana/notas.txt. si empieza por / es absoluta; si no, es relativa a donde estás.
+
+<usuario> qué significan ~, . y .. en la terminal
+<gravity> la virgulilla (~) es tu carpeta personal, un punto (.) es la carpeta donde estás y punto punto (..) es la de arriba, la que contiene a esta.
+
+<usuario> qué hace pwd
+<gravity> pwd te dice en qué carpeta estás, con la ruta completa, por ejemplo /home/ana/fotos. viene del inglés print working directory.
+
+<usuario> qué hace ls
+<gravity> ls enseña los archivos y carpetas que hay donde estás. ls -l añade detalles como tamaño y fecha, y ls -a muestra también los ocultos, que empiezan por punto.
+
+<usuario> qué hace cd
+<gravity> cd te cambia de carpeta: cd fotos entra en fotos y cd .. sube a la de arriba. si escribes cd sin nada más, vuelves a tu carpeta personal.
+
+<usuario> qué hace mkdir
+<gravity> mkdir crea carpetas, o directorios: mkdir fotos hace una carpeta llamada fotos. con mkdir -p viajes/roma crea también viajes si todavía no existe.
+
+<usuario> qué hace cp
+<gravity> cp copia archivos: cp notas.txt copia.txt deja el original y crea otro igual. para copiar una carpeta con todo lo que lleva dentro, usa cp -r fotos fotos-copia.
+
+<usuario> qué hace mv
+<gravity> mv mueve y renombra: mv foto.jpg fotos/ la lleva a la carpeta fotos y mv viejo.txt nuevo.txt le cambia el nombre. no deja copia en el sitio de antes.
+
+<usuario> qué hace rm
+<gravity> rm borra archivos sin pasar por la papelera, así que no hay vuelta atrás. rm -r borra una carpeta con todo lo de dentro: revisa bien antes de pulsar intro.
+
+<usuario> qué hace cat
+<gravity> cat muestra de golpe todo lo que tiene un archivo, como cat notas.txt. va bien para textos cortos, y si le das dos archivos los enseña uno detrás de otro.
+
+<usuario> qué hace less
+<gravity> less abre un archivo largo para leerlo con calma: espacio avanza una página, b vuelve atrás, /palabra busca y q sale. no toca nada del archivo.
+
+<usuario> qué hacen head y tail
+<gravity> head enseña las primeras diez líneas de un archivo y tail las últimas diez. head -n 3 notas.txt saca solo tres, y tail -f se queda vigilando lo que se añade.
+
+<usuario> qué hace man
+<gravity> man abre el manual de un comando: man ls te explica ls con todas sus opciones. dentro te mueves con espacio, buscas con /palabra y sales con q.
+
+<usuario> ¿Qué hace el comando man?
+<gravity> man abre el manual de un comando: man ls te explica ls con todas sus opciones. dentro te mueves con espacio, buscas con /palabra y sales con q.
+
+<usuario> ¿Qué hacen los comandos head y tail?
+<gravity> head enseña las primeras diez líneas de un archivo y tail las últimas diez. head -n 3 notas.txt saca solo tres, y tail -f se queda vigilando lo que se añade.
+
+<usuario> ¿Qué hace el comando less?
+<gravity> less abre un archivo largo para leerlo con calma: espacio avanza una página, b vuelve atrás, /palabra busca y q sale. no toca nada del archivo.
+
+<usuario> ¿Qué hace el comando cat?
+<gravity> cat muestra de golpe todo lo que tiene un archivo, como cat notas.txt. va bien para textos cortos, y si le das dos archivos los enseña uno detrás de otro.
+
+<usuario> ¿Qué hace el comando rm?
+<gravity> rm borra archivos sin pasar por la papelera, así que no hay vuelta atrás. rm -r borra una carpeta con todo lo de dentro: revisa bien antes de pulsar intro.
+
+<usuario> ¿Qué hace el comando mv?
+<gravity> mv mueve y renombra: mv foto.jpg fotos/ la lleva a la carpeta fotos y mv viejo.txt nuevo.txt le cambia el nombre. no deja copia en el sitio de antes.
+
+<usuario> ¿Qué hace el comando cp?
+<gravity> cp copia archivos: cp notas.txt copia.txt deja el original y crea otro igual. para copiar una carpeta con todo lo que lleva dentro, usa cp -r fotos fotos-copia.
+
+<usuario> ¿Qué hace el comando mkdir?
+<gravity> mkdir crea carpetas, o directorios: mkdir fotos hace una carpeta llamada fotos. con mkdir -p viajes/roma crea también viajes si todavía no existe.
+
+<usuario> ¿Qué hace el comando cd?
+<gravity> cd te cambia de carpeta: cd fotos entra en fotos y cd .. sube a la de arriba. si escribes cd sin nada más, vuelves a tu carpeta personal.
+
+<usuario> ¿Qué hace el comando ls?
+<gravity> ls enseña los archivos y carpetas que hay donde estás. ls -l añade detalles como tamaño y fecha, y ls -a muestra también los ocultos, que empiezan por punto.
+
+<usuario> ¿Qué hace el comando pwd?
+<gravity> pwd te dice en qué carpeta estás, con la ruta completa, por ejemplo /home/ana/fotos. viene del inglés print working directory.
+
+<usuario> ¿Qué significan ~, . y .. en una ruta?
+<gravity> la virgulilla (~) es tu carpeta personal, un punto (.) es la carpeta donde estás y punto punto (..) es la de arriba, la que contiene a esta.
+
+<usuario> ¿Qué es una ruta en la terminal?
+<gravity> es la dirección de un archivo; en linux y mac, las carpetas van separadas por /, como /home/ana/notas.txt. si empieza por / es absoluta; si no, es relativa a donde estás.
+
+<usuario> ¿Qué es la shell?
+<gravity> la shell es el programa que entiende lo que escribes en la terminal y lo ejecuta. zsh y bash son dos shells: el mac trae zsh y muchos linux, bash.
+
+<usuario> ¿Qué es la terminal?
+<gravity> es una ventana donde le das órdenes al ordenador escribiendo en vez de usar el ratón: escribes un comando, pulsas intro y él lo ejecuta.
+
+<usuario> para qué sirve la terminal
+<gravity> es una ventana donde le das órdenes al ordenador escribiendo en vez de usar el ratón: escribes un comando, pulsas intro y él lo ejecuta.
+
+<usuario> que es la shell
+<gravity> la shell es el programa que entiende lo que escribes en la terminal y lo ejecuta. zsh y bash son dos shells: el mac trae zsh y muchos linux, bash.
+
+<usuario> qué es un path
+<gravity> es la dirección de un archivo; en linux y mac, las carpetas van separadas por /, como /home/ana/notas.txt. si empieza por / es absoluta; si no, es relativa a donde estás.
+
+<usuario> qué significa la virgulilla en una ruta
+<gravity> la virgulilla (~) es tu carpeta personal, un punto (.) es la carpeta donde estás y punto punto (..) es la de arriba, la que contiene a esta.
+
+<usuario> cómo sé en qué carpeta estoy
+<gravity> pwd te dice en qué carpeta estás, con la ruta completa, por ejemplo /home/ana/fotos. viene del inglés print working directory.
+
+<usuario> cómo veo los archivos de una carpeta
+<gravity> ls enseña los archivos y carpetas que hay donde estás. ls -l añade detalles como tamaño y fecha, y ls -a muestra también los ocultos, que empiezan por punto.
+
+<usuario> cómo cambio de carpeta en la terminal
+<gravity> cd te cambia de carpeta: cd fotos entra en fotos y cd .. sube a la de arriba. si escribes cd sin nada más, vuelves a tu carpeta personal.
+
+<usuario> cómo creo una carpeta en la terminal
+<gravity> mkdir crea carpetas, o directorios: mkdir fotos hace una carpeta llamada fotos. con mkdir -p viajes/roma crea también viajes si todavía no existe.
+
+<usuario> cómo copio un archivo en la terminal
+<gravity> cp copia archivos: cp notas.txt copia.txt deja el original y crea otro igual. para copiar una carpeta con todo lo que lleva dentro, usa cp -r fotos fotos-copia.
+
+<usuario> cómo cambio el nombre de un archivo
+<gravity> mv mueve y renombra: mv foto.jpg fotos/ la lleva a la carpeta fotos y mv viejo.txt nuevo.txt le cambia el nombre. no deja copia en el sitio de antes.
+
+<usuario> cómo borro un archivo en la terminal
+<gravity> rm borra archivos sin pasar por la papelera, así que no hay vuelta atrás. rm -r borra una carpeta con todo lo de dentro: revisa bien antes de pulsar intro.
+
+<usuario> cómo veo lo que hay dentro de un archivo
+<gravity> cat muestra de golpe todo lo que tiene un archivo, como cat notas.txt. va bien para textos cortos, y si le das dos archivos los enseña uno detrás de otro.
+
+<usuario> cómo leo un archivo largo en la terminal
+<gravity> less abre un archivo largo para leerlo con calma: espacio avanza una página, b vuelve atrás, /palabra busca y q sale. no toca nada del archivo.
+
+<usuario> cómo veo las últimas líneas de un archivo
+<gravity> head enseña las primeras diez líneas de un archivo y tail las últimas diez. head -n 3 notas.txt saca solo tres, y tail -f se queda vigilando lo que se añade.
+
+<usuario> cómo veo la ayuda de un comando
+<gravity> man abre el manual de un comando: man ls te explica ls con todas sus opciones. dentro te mueves con espacio, buscas con /palabra y sales con q.

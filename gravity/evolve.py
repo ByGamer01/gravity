@@ -229,7 +229,7 @@ def one_round(params, cfg, prompts, replay, keep_from, steps, lr, batch, k, seed
     # Defensive copy: AdamW updates in place, so without this a rejected round
     # would leak into the next one (and "weights of this round are discarded"
     # would be false). Same invariant as `learn.aprender`.
-    params = {key: np.array(val, copy=True) for key, val in params.items()}
+    params = {key: xp.array(val, copy=True) for key, val in params.items()}
     rng = np.random.default_rng(seed)
     kept, pass_count = [], 0
     t0 = time.time()

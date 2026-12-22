@@ -1,0 +1,1390 @@
+[
+ {
+  "tema": "lenguajes",
+  "titulo": "lenguajes de programación",
+  "conceptos": [
+   {
+    "id": "lenguajes-que-es",
+    "preguntas": [
+     "qué es un lenguaje de programación",
+     "¿Qué es un lenguaje de programación?",
+     "que es un lenguaje de programacion"
+    ],
+    "respuesta": "es un idioma con reglas estrictas para darle órdenes al ordenador. tú escribes el programa y un compilador o un intérprete lo traduce a lo que entiende la máquina.",
+    "pregunta_prueba": "para qué sirve un lenguaje de programación"
+   },
+   {
+    "id": "lenguajes-compilador-interprete",
+    "preguntas": [
+     "qué diferencia hay entre compilador e intérprete",
+     "¿Qué diferencia hay entre un compilador y un intérprete?",
+     "que diferencia hay entre compilador e interprete"
+    ],
+    "respuesta": "el compilador traduce todo el programa de una vez, antes de ejecutarlo; el intérprete lo va leyendo y ejecutando sobre la marcha. c se compila y python suele interpretarse.",
+    "pregunta_prueba": "explícame qué hacen un compilador y un intérprete"
+   },
+   {
+    "id": "lenguajes-dart",
+    "preguntas": [
+     "qué es dart",
+     "¿Qué es Dart?",
+     "que es el lenguaje de programacion dart"
+    ],
+    "respuesta": "dart es un lenguaje creado por google, con una sintaxis parecida a java y javascript. compila a código máquina o a javascript, y con él se hacen las apps de flutter.",
+    "pregunta_prueba": "háblame de dart"
+   },
+   {
+    "id": "lenguajes-flutter",
+    "preguntas": [
+     "qué es flutter",
+     "¿Qué es Flutter?",
+     "flutter es un lenguaje"
+    ],
+    "respuesta": "flutter es un framework de google para hacer apps de móvil, web y escritorio con un solo código. no es un lenguaje: se programa en dart. se empieza con flutter create mi_app.",
+    "pregunta_prueba": "para qué sirve flutter"
+   },
+   {
+    "id": "lenguajes-python",
+    "preguntas": [
+     "qué es python",
+     "¿Qué es Python?",
+     "para qué sirve python"
+    ],
+    "respuesta": "python es un lenguaje fácil de leer en el que la sangría marca los bloques. se usa para datos, ia y automatizar tareas, y yo mismo estoy escrito en python.",
+    "pregunta_prueba": "cuéntame qué es python"
+   },
+   {
+    "id": "lenguajes-javascript",
+    "preguntas": [
+     "qué es javascript",
+     "¿Qué es JavaScript?",
+     "para qué sirve javascript"
+    ],
+    "respuesta": "javascript es el lenguaje que da vida a las páginas web: corre en el navegador y responde a clics y teclas. con node va también en servidores. pese al nombre, no es java.",
+    "pregunta_prueba": "háblame de javascript"
+   },
+   {
+    "id": "lenguajes-typescript",
+    "preguntas": [
+     "qué es typescript",
+     "¿Qué es TypeScript?",
+     "para qué sirve typescript"
+    ],
+    "respuesta": "typescript es javascript con tipos: dices si algo es un número o un texto y te avisa de errores antes de ejecutar. lo creó microsoft y al final se convierte en javascript.",
+    "pregunta_prueba": "explícame qué es typescript"
+   },
+   {
+    "id": "lenguajes-java",
+    "preguntas": [
+     "qué es java",
+     "¿Qué es Java?",
+     "para qué sirve java"
+    ],
+    "respuesta": "java es un lenguaje que se compila para su máquina virtual, así el mismo programa funciona en windows, mac o linux. se usa mucho en empresas y en android.",
+    "pregunta_prueba": "háblame del lenguaje java"
+   },
+   {
+    "id": "lenguajes-kotlin",
+    "preguntas": [
+     "qué es kotlin",
+     "¿Qué es Kotlin?",
+     "para qué sirve kotlin"
+    ],
+    "respuesta": "kotlin es un lenguaje de jetbrains que funciona en la máquina virtual de java y se mezcla bien con su código. es más conciso que java y se usa mucho en apps de android.",
+    "pregunta_prueba": "háblame de kotlin"
+   },
+   {
+    "id": "lenguajes-swift",
+    "preguntas": [
+     "qué es el lenguaje swift",
+     "¿Qué es el lenguaje Swift?",
+     "para qué sirve el lenguaje swift"
+    ],
+    "respuesta": "swift es el lenguaje de apple para crear apps de iphone, ipad y mac. llegó para relevar a objective-c y es más fácil de leer y más seguro.",
+    "pregunta_prueba": "háblame del lenguaje swift"
+   },
+   {
+    "id": "lenguajes-c",
+    "preguntas": [
+     "qué es el lenguaje c",
+     "¿Qué es el lenguaje C?",
+     "para qué sirve el lenguaje c"
+    ],
+    "respuesta": "c es un lenguaje rápido y cercano a la máquina, donde tú reservas y liberas la memoria. se usa en sistemas operativos y aparatos pequeños: casi todo el núcleo de linux es c.",
+    "pregunta_prueba": "explícame qué es el lenguaje c"
+   },
+   {
+    "id": "lenguajes-rust",
+    "preguntas": [
+     "qué es rust",
+     "¿Qué es Rust?",
+     "que es rust"
+    ],
+    "respuesta": "rust es un lenguaje tan rápido como c que revisa el uso de la memoria al compilar, y así evita muchos fallos graves. lo impulsó mozilla.",
+    "pregunta_prueba": "háblame de rust"
+   },
+   {
+    "id": "lenguajes-go",
+    "preguntas": [
+     "qué es el lenguaje go",
+     "¿Qué es el lenguaje Go?",
+     "qué es golang"
+    ],
+    "respuesta": "go, también llamado golang, es un lenguaje de google sencillo y rápido de compilar. está pensado para servidores que hacen muchas tareas a la vez; docker está hecho en go.",
+    "pregunta_prueba": "háblame del lenguaje go"
+   },
+   {
+    "id": "lenguajes-sql",
+    "preguntas": [
+     "qué es sql",
+     "¿Qué es SQL?",
+     "para qué sirve sql"
+    ],
+    "respuesta": "sql es el lenguaje para consultar y cambiar datos guardados en tablas de una base de datos. por ejemplo, select nombre from clientes; te devuelve el nombre de cada cliente.",
+    "pregunta_prueba": "explícame qué es sql"
+   },
+   {
+    "id": "lenguajes-html-css",
+    "preguntas": [
+     "qué son html y css",
+     "¿Qué son HTML y CSS?",
+     "para qué sirven html y css"
+    ],
+    "respuesta": "html dice qué hay en una página web y css cómo se ve: colores, letras y posiciones. describen, no programan, así que no son lenguajes de programación en sentido estricto.",
+    "pregunta_prueba": "háblame de html y css"
+   }
+  ]
+ },
+ {
+  "tema": "terminal",
+  "titulo": "la terminal: moverse y manejar archivos",
+  "conceptos": [
+   {
+    "id": "terminal-que-es",
+    "preguntas": [
+     "qué es la terminal",
+     "¿Qué es la terminal?",
+     "para qué sirve la terminal"
+    ],
+    "respuesta": "es una ventana donde le das órdenes al ordenador escribiendo en vez de usar el ratón: escribes un comando, pulsas intro y él lo ejecuta.",
+    "pregunta_prueba": "háblame de la terminal del ordenador"
+   },
+   {
+    "id": "terminal-shell",
+    "preguntas": [
+     "qué es la shell",
+     "¿Qué es la shell?",
+     "que es la shell"
+    ],
+    "respuesta": "la shell es el programa que entiende lo que escribes en la terminal y lo ejecuta. zsh y bash son dos shells: el mac trae zsh y muchos linux, bash.",
+    "pregunta_prueba": "qué son bash y zsh"
+   },
+   {
+    "id": "terminal-ruta",
+    "preguntas": [
+     "qué es la ruta de un archivo",
+     "¿Qué es una ruta en la terminal?",
+     "qué es un path"
+    ],
+    "respuesta": "es la dirección de un archivo; en linux y mac, las carpetas van separadas por /, como /home/ana/notas.txt. si empieza por / es absoluta; si no, es relativa a donde estás.",
+    "pregunta_prueba": "en qué se diferencia una ruta absoluta de una relativa"
+   },
+   {
+    "id": "terminal-simbolos-ruta",
+    "preguntas": [
+     "qué significan ~, . y .. en la terminal",
+     "¿Qué significan ~, . y .. en una ruta?",
+     "qué significa la virgulilla en una ruta"
+    ],
+    "respuesta": "la virgulilla (~) es tu carpeta personal, un punto (.) es la carpeta donde estás y punto punto (..) es la de arriba, la que contiene a esta.",
+    "pregunta_prueba": "qué quiere decir punto punto en una ruta"
+   },
+   {
+    "id": "terminal-pwd",
+    "preguntas": [
+     "qué hace pwd",
+     "¿Qué hace el comando pwd?",
+     "cómo sé en qué carpeta estoy"
+    ],
+    "respuesta": "pwd te dice en qué carpeta estás, con la ruta completa, por ejemplo /home/ana/fotos. viene del inglés print working directory.",
+    "pregunta_prueba": "cómo veo la ruta de la carpeta en la que estoy"
+   },
+   {
+    "id": "terminal-ls",
+    "preguntas": [
+     "qué hace ls",
+     "¿Qué hace el comando ls?",
+     "cómo veo los archivos de una carpeta"
+    ],
+    "respuesta": "ls enseña los archivos y carpetas que hay donde estás. ls -l añade detalles como tamaño y fecha, y ls -a muestra también los ocultos, que empiezan por punto.",
+    "pregunta_prueba": "cómo veo los archivos ocultos en la terminal"
+   },
+   {
+    "id": "terminal-cd",
+    "preguntas": [
+     "qué hace cd",
+     "¿Qué hace el comando cd?",
+     "cómo cambio de carpeta en la terminal"
+    ],
+    "respuesta": "cd te cambia de carpeta: cd fotos entra en fotos y cd .. sube a la de arriba. si escribes cd sin nada más, vuelves a tu carpeta personal.",
+    "pregunta_prueba": "cómo vuelvo a mi carpeta personal desde la terminal"
+   },
+   {
+    "id": "terminal-mkdir",
+    "preguntas": [
+     "qué hace mkdir",
+     "¿Qué hace el comando mkdir?",
+     "cómo creo una carpeta en la terminal"
+    ],
+    "respuesta": "mkdir crea carpetas, o directorios: mkdir fotos hace una carpeta llamada fotos. con mkdir -p viajes/roma crea también viajes si todavía no existe.",
+    "pregunta_prueba": "cómo hago un directorio nuevo"
+   },
+   {
+    "id": "terminal-cp",
+    "preguntas": [
+     "qué hace cp",
+     "¿Qué hace el comando cp?",
+     "cómo copio un archivo en la terminal"
+    ],
+    "respuesta": "cp copia archivos: cp notas.txt copia.txt deja el original y crea otro igual. para copiar una carpeta con todo lo que lleva dentro, usa cp -r fotos fotos-copia.",
+    "pregunta_prueba": "cómo duplico una carpeta entera desde la terminal"
+   },
+   {
+    "id": "terminal-mv",
+    "preguntas": [
+     "qué hace mv",
+     "¿Qué hace el comando mv?",
+     "cómo cambio el nombre de un archivo"
+    ],
+    "respuesta": "mv mueve y renombra: mv foto.jpg fotos/ la lleva a la carpeta fotos y mv viejo.txt nuevo.txt le cambia el nombre. no deja copia en el sitio de antes.",
+    "pregunta_prueba": "cómo muevo un archivo a otra carpeta"
+   },
+   {
+    "id": "terminal-rm",
+    "preguntas": [
+     "qué hace rm",
+     "¿Qué hace el comando rm?",
+     "cómo borro un archivo en la terminal"
+    ],
+    "respuesta": "rm borra archivos sin pasar por la papelera, así que no hay vuelta atrás. rm -r borra una carpeta con todo lo de dentro: revisa bien antes de pulsar intro.",
+    "pregunta_prueba": "lo que borro con rm va a la papelera"
+   },
+   {
+    "id": "terminal-cat",
+    "preguntas": [
+     "qué hace cat",
+     "¿Qué hace el comando cat?",
+     "cómo veo lo que hay dentro de un archivo"
+    ],
+    "respuesta": "cat muestra de golpe todo lo que tiene un archivo, como cat notas.txt. va bien para textos cortos, y si le das dos archivos los enseña uno detrás de otro.",
+    "pregunta_prueba": "cómo leo un archivo de texto corto desde la terminal"
+   },
+   {
+    "id": "terminal-less",
+    "preguntas": [
+     "qué hace less",
+     "¿Qué hace el comando less?",
+     "cómo leo un archivo largo en la terminal"
+    ],
+    "respuesta": "less abre un archivo largo para leerlo con calma: espacio avanza una página, b vuelve atrás, /palabra busca y q sale. no toca nada del archivo.",
+    "pregunta_prueba": "cómo salgo de less"
+   },
+   {
+    "id": "terminal-head-tail",
+    "preguntas": [
+     "qué hacen head y tail",
+     "¿Qué hacen los comandos head y tail?",
+     "cómo veo las últimas líneas de un archivo"
+    ],
+    "respuesta": "head enseña las primeras diez líneas de un archivo y tail las últimas diez. head -n 3 notas.txt saca solo tres, y tail -f se queda vigilando lo que se añade.",
+    "pregunta_prueba": "cómo veo solo el principio de un archivo"
+   },
+   {
+    "id": "terminal-man",
+    "preguntas": [
+     "qué hace man",
+     "¿Qué hace el comando man?",
+     "cómo veo la ayuda de un comando"
+    ],
+    "respuesta": "man abre el manual de un comando: man ls te explica ls con todas sus opciones. dentro te mueves con espacio, buscas con /palabra y sales con q.",
+    "pregunta_prueba": "dónde miro qué opciones tiene ls"
+   }
+  ]
+ },
+ {
+  "tema": "comandos",
+  "titulo": "la terminal: buscar, procesar y administrar",
+  "conceptos": [
+   {
+    "id": "comandos-grep",
+    "preguntas": [
+     "qué hace grep",
+     "¿Qué hace el comando grep?",
+     "para qué sirve grep"
+    ],
+    "respuesta": "grep busca un texto dentro de ficheros y te enseña las líneas donde sale. por ejemplo, grep hola notas.txt saca las líneas de notas.txt que llevan hola.",
+    "pregunta_prueba": "cómo busco una palabra dentro de un archivo"
+   },
+   {
+    "id": "comandos-find",
+    "preguntas": [
+     "qué hace find",
+     "¿Qué hace el comando find?",
+     "para qué sirve find"
+    ],
+    "respuesta": "find busca archivos por nombre, tamaño o fecha, y mira también en las subcarpetas. por ejemplo, find . -name '*.txt' encuentra todos los txt desde la carpeta donde estás.",
+    "pregunta_prueba": "cómo encuentro un archivo que no sé dónde guardé"
+   },
+   {
+    "id": "comandos-sed",
+    "preguntas": [
+     "qué es el comando sed",
+     "¿Qué es el comando sed?",
+     "para qué sirve el comando sed"
+    ],
+    "respuesta": "el comando sed edita texto al vuelo, sobre todo para sustituir palabras: sed 's/gato/perro/g' cuento.txt cambia gato por perro y enseña el resultado sin tocar el fichero.",
+    "pregunta_prueba": "cómo reemplazo una palabra por otra desde la terminal"
+   },
+   {
+    "id": "comandos-awk",
+    "preguntas": [
+     "qué es awk",
+     "¿Qué es awk?",
+     "para qué sirve awk"
+    ],
+    "respuesta": "awk es un pequeño lenguaje para texto por columnas: parte cada línea en campos. por ejemplo, awk '{print $1}' datos.txt saca la primera palabra de cada línea.",
+    "pregunta_prueba": "cómo saco solo la primera columna de un fichero"
+   },
+   {
+    "id": "comandos-sort-uniq",
+    "preguntas": [
+     "para qué sirven sort y uniq",
+     "¿Para qué sirven sort y uniq?",
+     "qué hace uniq"
+    ],
+    "respuesta": "sort ordena las líneas y uniq quita las repetidas que van seguidas, por eso suelen ir juntos. por ejemplo, sort nombres.txt | uniq deja cada nombre una sola vez.",
+    "pregunta_prueba": "cómo quito las líneas repetidas de un archivo"
+   },
+   {
+    "id": "comandos-wc",
+    "preguntas": [
+     "qué hace wc",
+     "¿Qué hace el comando wc?",
+     "para qué sirve wc"
+    ],
+    "respuesta": "wc cuenta líneas, palabras y bytes; el nombre viene de word count. con -l solo cuenta líneas: wc -l notas.txt te dice cuántas tiene notas.txt.",
+    "pregunta_prueba": "cómo sé cuántas líneas tiene un fichero"
+   },
+   {
+    "id": "comandos-tuberia",
+    "preguntas": [
+     "qué es la tubería en la terminal",
+     "¿Qué es la tubería en la terminal?",
+     "qué es un pipe"
+    ],
+    "respuesta": "la tubería, o pipe, es la barra vertical |: pasa la salida de un comando a la entrada del siguiente. por ejemplo, ls | grep foto enseña solo los nombres que llevan foto.",
+    "pregunta_prueba": "cómo conecto dos comandos para que uno use lo que saca el otro"
+   },
+   {
+    "id": "comandos-redireccion",
+    "preguntas": [
+     "qué diferencia hay entre > y >>",
+     "¿Qué diferencia hay entre > y >> en la terminal?",
+     "cómo guardo la salida de un comando en un fichero"
+    ],
+    "respuesta": "con > guardas la salida de un comando en un fichero y borras lo que tuviera; con >> la añades al final. por ejemplo, echo hola >> notas.txt añade hola sin borrar nada.",
+    "pregunta_prueba": "cómo añado una línea al final de un fichero sin borrar lo que tiene"
+   },
+   {
+    "id": "comandos-chmod",
+    "preguntas": [
+     "qué hace chmod",
+     "¿Qué hace el comando chmod?",
+     "para qué sirve chmod"
+    ],
+    "respuesta": "chmod cambia los permisos de un archivo: leer (r), escribir (w) y ejecutar (x). por ejemplo, chmod +x script.sh hace que puedas ejecutar ese script.",
+    "pregunta_prueba": "cómo hago que un script se pueda ejecutar"
+   },
+   {
+    "id": "comandos-sudo",
+    "preguntas": [
+     "qué es sudo",
+     "¿Qué es sudo?",
+     "para qué sirve sudo"
+    ],
+    "respuesta": "sudo ejecuta un comando como administrador, el usuario root, y suele pedirte tu contraseña. por ejemplo, sudo reboot reinicia el ordenador. úsalo con cuidado.",
+    "pregunta_prueba": "cómo ejecuto un comando como administrador"
+   },
+   {
+    "id": "comandos-ps-kill",
+    "preguntas": [
+     "qué hacen ps y kill",
+     "¿Qué hacen los comandos ps y kill?",
+     "para qué sirve kill"
+    ],
+    "respuesta": "ps aux enseña los procesos en marcha, cada uno con su número o pid. kill 1234 le pide al proceso 1234 que se cierre, y con kill -9 lo cierras a la fuerza.",
+    "pregunta_prueba": "cómo mato un proceso desde la terminal"
+   },
+   {
+    "id": "comandos-curl",
+    "preguntas": [
+     "qué es curl",
+     "¿Qué es curl?",
+     "para qué sirve curl"
+    ],
+    "respuesta": "curl habla con servidores web desde la terminal: descarga páginas, ficheros o datos. por ejemplo, curl -o web.html https://example.com guarda esa página en web.html.",
+    "pregunta_prueba": "cómo descargo una página web desde la terminal"
+   },
+   {
+    "id": "comandos-ssh",
+    "preguntas": [
+     "qué es ssh",
+     "¿Qué es SSH?",
+     "para qué sirve ssh"
+    ],
+    "respuesta": "ssh te abre la terminal de otro ordenador, como una raspberry, por la red y con la conexión cifrada. por ejemplo, ssh ana@192.168.1.50 entra como ana en esa máquina.",
+    "pregunta_prueba": "cómo me conecto a mi raspberry desde el portátil"
+   },
+   {
+    "id": "comandos-ctrl-c",
+    "preguntas": [
+     "cómo paro un comando en la terminal",
+     "¿Cómo paro un comando en la terminal?",
+     "para qué sirve ctrl-c en la terminal"
+    ],
+    "respuesta": "pulsa ctrl-c en la terminal: le manda al programa una señal para que se pare y te devuelve el control. si aun así no se cierra, usa kill desde otra terminal.",
+    "pregunta_prueba": "se me ha quedado un comando colgado, cómo lo corto"
+   }
+  ]
+ },
+ {
+  "tema": "git",
+  "titulo": "git y github",
+  "conceptos": [
+   {
+    "id": "git-que-es",
+    "preguntas": [
+     "qué es git",
+     "¿Qué es Git?",
+     "para qué sirve git"
+    ],
+    "respuesta": "un programa de control de versiones: guarda el historial de cambios de tus ficheros y te deja volver atrás. lo creó linus torvalds para desarrollar linux.",
+    "pregunta_prueba": "háblame de git"
+   },
+   {
+    "id": "git-repositorio",
+    "preguntas": [
+     "qué es un repositorio de git",
+     "¿Qué es un repositorio en Git?",
+     "qué es un repo"
+    ],
+    "respuesta": "la carpeta de un proyecto que git vigila, con todo su historial guardado en una subcarpeta oculta llamada .git. lo creas con git init dentro de la carpeta.",
+    "pregunta_prueba": "explícame qué es un repositorio en git"
+   },
+   {
+    "id": "git-add",
+    "preguntas": [
+     "qué hace git add",
+     "¿Qué hace el comando git add?"
+    ],
+    "respuesta": "prepara cambios para el próximo commit. git add notas.txt añade ese fichero y git add . todo lo cambiado en la carpeta donde estás; lo que no añadas se queda fuera.",
+    "pregunta_prueba": "para qué sirve git add"
+   },
+   {
+    "id": "git-commit",
+    "preguntas": [
+     "qué es un commit",
+     "¿Qué es un commit en Git?",
+     "qué hace git commit"
+    ],
+    "respuesta": "una foto del proyecto con los cambios que preparaste con git add, guardada en el historial con autor, fecha y mensaje. se hace con git commit -m y el mensaje entre comillas.",
+    "pregunta_prueba": "explícame qué es hacer un commit"
+   },
+   {
+    "id": "git-rama",
+    "preguntas": [
+     "qué es una rama en git",
+     "¿Qué es una rama en Git?",
+     "qué es un branch"
+    ],
+    "respuesta": "una línea de trabajo aparte para probar cosas sin tocar la principal, que suele llamarse main o master. git branch nueva la crea y git switch nueva te lleva a ella.",
+    "pregunta_prueba": "para qué sirven las ramas de git"
+   },
+   {
+    "id": "git-merge",
+    "preguntas": [
+     "qué es un merge",
+     "¿Qué es un merge en Git?",
+     "qué hace git merge"
+    ],
+    "respuesta": "es juntar el trabajo de una rama en otra. te pones en la rama que recibe los cambios, por ejemplo main, y escribes git merge nueva.",
+    "pregunta_prueba": "cómo junto dos ramas en git"
+   },
+   {
+    "id": "git-conflicto",
+    "preguntas": [
+     "qué es un conflicto en git",
+     "¿Qué es un conflicto de merge en Git?",
+     "cómo arreglo un conflicto en git"
+    ],
+    "respuesta": "pasa al juntar ramas que cambian las mismas líneas y git no sabe cuál elegir. en el fichero dejas la versión buena, quitas las marcas de git y acabas con git add y git commit.",
+    "pregunta_prueba": "me ha salido un conflicto al hacer merge, qué hago"
+   },
+   {
+    "id": "git-clone",
+    "preguntas": [
+     "qué hace git clone",
+     "¿Qué hace el comando git clone?",
+     "cómo descargo un repositorio de github"
+    ],
+    "respuesta": "te baja a tu ordenador una copia completa de un repositorio, con todo su historial. escribes git clone y la dirección del repositorio, la que copias en github.",
+    "pregunta_prueba": "cómo me bajo un proyecto de github"
+   },
+   {
+    "id": "git-push-pull",
+    "preguntas": [
+     "qué hacen git push y git pull",
+     "¿Qué diferencia hay entre git push y git pull?",
+     "para qué sirven push y pull"
+    ],
+    "respuesta": "git push sube tus commits al repositorio remoto, por ejemplo el de github. git pull baja lo que han subido los demás y lo junta con tu trabajo.",
+    "pregunta_prueba": "cómo subo mis cambios a github"
+   },
+   {
+    "id": "git-status",
+    "preguntas": [
+     "qué hace git status",
+     "¿Para qué sirve git status?"
+    ],
+    "respuesta": "git status te dice en qué rama estás, qué ficheros has cambiado y cuáles están listos para el próximo commit. no toca nada: úsalo siempre que dudes.",
+    "pregunta_prueba": "cómo sé qué ficheros he cambiado en git"
+   },
+   {
+    "id": "git-diff",
+    "preguntas": [
+     "qué hace git diff",
+     "¿Qué muestra git diff?"
+    ],
+    "respuesta": "git diff te enseña línea a línea lo que has cambiado y aún no has añadido con git add. lo que quitas sale con un menos delante y lo que pones, con un más.",
+    "pregunta_prueba": "cómo veo qué líneas he cambiado en git"
+   },
+   {
+    "id": "git-log",
+    "preguntas": [
+     "qué hace git log",
+     "¿Qué hace el comando git log?",
+     "cómo veo el historial de git"
+    ],
+    "respuesta": "git log te muestra el historial de commits, del más nuevo al más antiguo, con autor, fecha y mensaje. con --oneline ves cada uno en una sola línea.",
+    "pregunta_prueba": "cómo veo los commits que se han hecho en un proyecto"
+   },
+   {
+    "id": "git-github",
+    "preguntas": [
+     "qué es github",
+     "¿Qué es GitHub?",
+     "es lo mismo git que github"
+    ],
+    "respuesta": "una web donde se guardan repositorios de git para compartirlos y trabajar en equipo. no es lo mismo: git es el programa y github, un sitio que lo usa.",
+    "pregunta_prueba": "en qué se diferencian git y github"
+   },
+   {
+    "id": "git-pull-request",
+    "preguntas": [
+     "qué es un pull request",
+     "¿Qué es un pull request en GitHub?",
+     "qué es una pr"
+    ],
+    "respuesta": "una petición en github para juntar tu rama con la principal. los demás revisan y comentan tus cambios y, si les convencen, hacen el merge.",
+    "pregunta_prueba": "para qué sirve abrir un pull request"
+   },
+   {
+    "id": "git-gitignore",
+    "preguntas": [
+     "qué es el gitignore",
+     "¿Para qué sirve el archivo .gitignore?",
+     "qué es .gitignore"
+    ],
+    "respuesta": "un fichero llamado .gitignore donde apuntas, uno por línea, lo que git debe ignorar: temporales, ficheros con contraseñas o *.log. no sirve para lo que ya está en un commit.",
+    "pregunta_prueba": "cómo hago que git no suba ciertos ficheros"
+   }
+  ]
+ },
+ {
+  "tema": "ordenador",
+  "titulo": "el ordenador y el sistema operativo",
+  "conceptos": [
+   {
+    "id": "ordenador-que-es",
+    "preguntas": [
+     "qué es un ordenador",
+     "¿Qué es un ordenador?",
+     "para qué sirve un ordenador"
+    ],
+    "respuesta": "una máquina que sigue instrucciones para guardar, calcular y mostrar información. tiene cpu, memoria y disco, y un sistema operativo que lo organiza todo.",
+    "pregunta_prueba": "qué partes tiene un ordenador"
+   },
+   {
+    "id": "ordenador-cpu",
+    "preguntas": [
+     "qué es la cpu",
+     "¿Qué es la CPU?",
+     "qué es el procesador"
+    ],
+    "respuesta": "la cpu es el procesador, el cerebro del ordenador: lee las instrucciones de los programas y hace las cuentas. puede tener varios núcleos trabajando a la vez.",
+    "pregunta_prueba": "para qué sirve el procesador de un ordenador"
+   },
+   {
+    "id": "ordenador-gpu",
+    "preguntas": [
+     "qué es una gpu",
+     "¿Qué es una GPU?",
+     "para qué sirve la gpu"
+    ],
+    "respuesta": "el procesador gráfico, en una tarjeta gráfica o junto a la cpu: muchos núcleos sencillos que calculan a la vez. dibuja lo que ves en pantalla y sirve para entrenar modelos de ia.",
+    "pregunta_prueba": "para qué sirve una tarjeta gráfica"
+   },
+   {
+    "id": "ordenador-ram",
+    "preguntas": [
+     "qué es la ram",
+     "¿Qué es la memoria RAM?",
+     "para qué sirve la memoria ram"
+    ],
+    "respuesta": "la memoria de trabajo del ordenador: guarda lo que estás usando ahora mismo. es muy rápida, pero se borra al apagar, así que lo que quieras conservar va al disco.",
+    "pregunta_prueba": "qué le pasa a la ram cuando apagas el ordenador"
+   },
+   {
+    "id": "ordenador-disco-ssd",
+    "preguntas": [
+     "qué diferencia hay entre un disco duro y un ssd",
+     "¿Qué diferencia hay entre un disco duro y un SSD?",
+     "qué es un ssd"
+    ],
+    "respuesta": "el disco duro y el ssd guardan tus archivos aunque apagues. el disco duro tiene platos que giran; el ssd usa chips de memoria, sin piezas que se muevan, y es mucho más rápido.",
+    "pregunta_prueba": "por qué un ssd es más rápido que un disco duro"
+   },
+   {
+    "id": "ordenador-sistema-operativo",
+    "preguntas": [
+     "qué es un sistema operativo",
+     "¿Qué es un sistema operativo?",
+     "para qué sirve el sistema operativo"
+    ],
+    "respuesta": "el programa principal del ordenador: arranca al encenderlo y reparte la cpu, la memoria y el disco entre los demás programas. windows, macos y linux son sistemas operativos.",
+    "pregunta_prueba": "dime algunos sistemas operativos"
+   },
+   {
+    "id": "ordenador-windows",
+    "preguntas": [
+     "qué es windows",
+     "¿Qué es Windows?",
+     "de quién es windows"
+    ],
+    "respuesta": "el sistema operativo de microsoft, que funciona en ordenadores de muchas marcas. su nombre significa ventanas en inglés, porque cada programa se abre en su propia ventana.",
+    "pregunta_prueba": "por qué windows se llama así"
+   },
+   {
+    "id": "ordenador-macos",
+    "preguntas": [
+     "qué es macos",
+     "¿Qué es macOS?",
+     "qué sistema operativo lleva un mac"
+    ],
+    "respuesta": "macos es el sistema operativo de apple para sus ordenadores mac. es de la familia de unix, como linux, así que en su terminal funcionan muchos comandos iguales, como ls o grep.",
+    "pregunta_prueba": "en qué se parece macos a linux"
+   },
+   {
+    "id": "ordenador-linux",
+    "preguntas": [
+     "qué es linux",
+     "¿Qué es Linux?",
+     "que es linux"
+    ],
+    "respuesta": "un sistema operativo libre: cualquiera puede ver su código y cambiarlo. lo creó linus torvalds y hay muchas versiones, llamadas distribuciones, como ubuntu o debian.",
+    "pregunta_prueba": "quién creó linux"
+   },
+   {
+    "id": "ordenador-archivo",
+    "preguntas": [
+     "qué es un archivo",
+     "¿Qué es un archivo?",
+     "qué es un fichero"
+    ],
+    "respuesta": "un archivo, o fichero, es un conjunto de datos con nombre guardado en el disco, como una foto o un texto. la extensión del nombre, como .txt o .jpg, indica de qué tipo es.",
+    "pregunta_prueba": "para qué sirve la extensión de un archivo"
+   },
+   {
+    "id": "ordenador-carpeta",
+    "preguntas": [
+     "qué es una carpeta",
+     "¿Qué es una carpeta?",
+     "qué es un directorio"
+    ],
+    "respuesta": "una carpeta, o directorio, agrupa archivos para tenerlos ordenados y puede contener otras carpetas. en la terminal, mkdir fotos crea una y cd fotos entra en ella.",
+    "pregunta_prueba": "cómo creo una carpeta desde la terminal"
+   },
+   {
+    "id": "ordenador-proceso",
+    "preguntas": [
+     "qué es un proceso en informática",
+     "¿Qué es un proceso en informática?",
+     "qué es un proceso del ordenador"
+    ],
+    "respuesta": "un programa que se está ejecutando. el sistema operativo reparte la cpu y la memoria entre todos los procesos; en linux puedes verlos con el comando top.",
+    "pregunta_prueba": "cómo veo los procesos en linux"
+   },
+   {
+    "id": "ordenador-byte",
+    "preguntas": [
+     "qué es un byte",
+     "¿Qué es un byte?",
+     "qué es un bit"
+    ],
+    "respuesta": "un byte son ocho bits, y cada bit es un cero o un uno, la unidad más pequeña de información. una letra sencilla, como la a, ocupa un byte, y yo leo el texto byte a byte.",
+    "pregunta_prueba": "cuántos bits tiene un byte"
+   },
+   {
+    "id": "ordenador-megas-gigas",
+    "preguntas": [
+     "qué son los megas y los gigas",
+     "¿Qué son los megabytes y los gigabytes?",
+     "qué es un kilobyte"
+    ],
+    "respuesta": "medidas del tamaño de los datos: un kilobyte son unos mil bytes, un megabyte unos mil kilobytes y un gigabyte unos mil megabytes. mis pesos ocupan algo más de medio megabyte.",
+    "pregunta_prueba": "cuántos megas tiene un giga"
+   },
+   {
+    "id": "ordenador-raspberry-pi",
+    "preguntas": [
+     "qué es una raspberry pi",
+     "¿Qué es una Raspberry Pi?",
+     "que es una raspberry"
+    ],
+    "respuesta": "un ordenador pequeño y barato, del tamaño de una tarjeta de crédito, que gasta muy poca energía. suele llevar linux y se usa para aprender y montar proyectos.",
+    "pregunta_prueba": "para qué sirve una raspberry pi"
+   }
+  ]
+ },
+ {
+  "tema": "internet",
+  "titulo": "internet y la web",
+  "conceptos": [
+   {
+    "id": "internet-internet",
+    "preguntas": [
+     "qué es internet",
+     "¿Qué es Internet?",
+     "que es internet"
+    ],
+    "respuesta": "es una red mundial hecha de muchas redes unidas. por ella viajan webs, correos, mensajes y vídeos entre ordenadores, móviles y servidores.",
+    "pregunta_prueba": "háblame de internet"
+   },
+   {
+    "id": "internet-web",
+    "preguntas": [
+     "qué es la web",
+     "¿Qué es la web?",
+     "es lo mismo internet que la web"
+    ],
+    "respuesta": "la web es el conjunto de páginas enlazadas entre sí que abres con el navegador. no es lo mismo que internet: es un servicio que va por internet, igual que el correo.",
+    "pregunta_prueba": "qué diferencia hay entre internet y la web"
+   },
+   {
+    "id": "internet-navegador",
+    "preguntas": [
+     "qué es un navegador",
+     "¿Qué es un navegador?",
+     "para qué sirve un navegador"
+    ],
+    "respuesta": "es el programa con el que visitas páginas web, como firefox, chrome o safari. pide cada página al servidor y te la muestra en pantalla.",
+    "pregunta_prueba": "explícame qué hace un navegador"
+   },
+   {
+    "id": "internet-url",
+    "preguntas": [
+     "qué es una url",
+     "¿Qué es una URL?",
+     "que es una url"
+    ],
+    "respuesta": "es la dirección de una página o un archivo en la web, como https://es.wikipedia.org/wiki/internet. dice el protocolo, el sitio y la ruta.",
+    "pregunta_prueba": "qué partes tiene una url"
+   },
+   {
+    "id": "internet-ip",
+    "preguntas": [
+     "qué es una dirección ip",
+     "¿Qué es una dirección IP?",
+     "qué es una ip"
+    ],
+    "respuesta": "es un número, como 192.168.1.20, que identifica a cada aparato en una red. con él, los datos saben adónde tienen que ir.",
+    "pregunta_prueba": "para qué sirve la ip"
+   },
+   {
+    "id": "internet-dns",
+    "preguntas": [
+     "qué es el dns",
+     "¿Qué es el DNS?",
+     "para qué sirve el dns"
+    ],
+    "respuesta": "es como la agenda de internet: traduce nombres como wikipedia.org a la dirección ip de su servidor. así tú recuerdas nombres y no números.",
+    "pregunta_prueba": "explícame cómo funciona el dns"
+   },
+   {
+    "id": "internet-http",
+    "preguntas": [
+     "qué es http",
+     "¿Qué es HTTP?",
+     "que es http"
+    ],
+    "respuesta": "es el protocolo de la web: las reglas con las que el navegador pide una página y el servidor se la envía. con http todo viaja sin cifrar.",
+    "pregunta_prueba": "háblame del protocolo http"
+   },
+   {
+    "id": "internet-https",
+    "preguntas": [
+     "qué es https",
+     "¿Qué es HTTPS?",
+     "qué diferencia hay entre http y https"
+    ],
+    "respuesta": "https es http con cifrado: nadie por el camino puede leer lo que envías, como tus contraseñas, y el navegador comprueba que el servidor es el de la url que visitas.",
+    "pregunta_prueba": "por qué es más segura una web con https"
+   },
+   {
+    "id": "internet-servidor",
+    "preguntas": [
+     "qué es un servidor",
+     "¿Qué es un servidor?",
+     "para qué sirve un servidor"
+    ],
+    "respuesta": "es un ordenador, o un programa, que espera peticiones y las atiende: te envía una página web, guarda tu correo o te deja bajar un archivo.",
+    "pregunta_prueba": "háblame de los servidores"
+   },
+   {
+    "id": "internet-api",
+    "preguntas": [
+     "qué es una api",
+     "¿Qué es una API?",
+     "para qué sirve una api"
+    ],
+    "respuesta": "es la forma en que un programa deja que otros usen sus funciones o sus datos. por ejemplo, una app del tiempo pide la previsión a la api de un servidor.",
+    "pregunta_prueba": "en qué consiste una api"
+   },
+   {
+    "id": "internet-json",
+    "preguntas": [
+     "qué es json",
+     "¿Qué es JSON?",
+     "que es json"
+    ],
+    "respuesta": "es un formato de texto para guardar y enviar datos, muy usado en las api. usa llaves y pares de clave y valor, como {\"edad\": 30}.",
+    "pregunta_prueba": "para qué se usa json"
+   },
+   {
+    "id": "internet-wifi",
+    "preguntas": [
+     "qué es el wifi",
+     "¿Qué es el wifi?",
+     "qué es la wifi"
+    ],
+    "respuesta": "es una conexión sin cables, por ondas de radio, entre tus aparatos y el router. el wifi no es internet: es el router el que te lleva a internet.",
+    "pregunta_prueba": "cómo funciona el wifi"
+   },
+   {
+    "id": "internet-router",
+    "preguntas": [
+     "qué es un router",
+     "¿Qué es un router?",
+     "para qué sirve el router"
+    ],
+    "respuesta": "es el aparato que une tu red de casa con internet y reparte la conexión entre tus dispositivos, por cable o por wifi. a cada uno le da su ip local.",
+    "pregunta_prueba": "háblame del router de casa"
+   },
+   {
+    "id": "internet-nube",
+    "preguntas": [
+     "qué es la nube",
+     "¿Qué es la nube?",
+     "qué significa guardar algo en la nube"
+    ],
+    "respuesta": "son ordenadores de empresas a los que llegas por internet. guardar algo en la nube es guardarlo en sus servidores en vez de en tu ordenador.",
+    "pregunta_prueba": "dónde se guardan las fotos que subo a la nube"
+   },
+   {
+    "id": "internet-buscador",
+    "preguntas": [
+     "qué es un buscador",
+     "¿Qué es un buscador?",
+     "para qué sirve un buscador"
+    ],
+    "respuesta": "es una web que encuentra páginas a partir de unas palabras, como google o duckduckgo. no es el navegador: el navegador abre páginas y el buscador te dice dónde están.",
+    "pregunta_prueba": "qué diferencia hay entre un buscador y un navegador"
+   }
+  ]
+ },
+ {
+  "tema": "ia",
+  "titulo": "inteligencia artificial",
+  "conceptos": [
+   {
+    "id": "ia-inteligencia-artificial",
+    "preguntas": [
+     "qué es la inteligencia artificial",
+     "¿Qué es la inteligencia artificial?",
+     "qué es la ia"
+    ],
+    "respuesta": "es lograr que un ordenador haga tareas que normalmente necesitan inteligencia, como entender texto, reconocer caras o jugar al ajedrez. yo soy un ejemplo pequeñito.",
+    "pregunta_prueba": "en qué consiste la inteligencia artificial"
+   },
+   {
+    "id": "ia-aprendizaje-automatico",
+    "preguntas": [
+     "qué es el aprendizaje automático",
+     "¿Qué es el aprendizaje automático?",
+     "qué es machine learning"
+    ],
+    "respuesta": "es la parte de la ia que aprende de ejemplos en vez de seguir reglas escritas a mano; en inglés, machine learning. tras ver miles de fotos de gatos, aprende a reconocerlos.",
+    "pregunta_prueba": "explícame cómo aprende una máquina"
+   },
+   {
+    "id": "ia-modelo-de-lenguaje",
+    "preguntas": [
+     "qué es un modelo de lenguaje",
+     "¿Qué es un modelo de lenguaje?",
+     "qué es un llm"
+    ],
+    "respuesta": "un programa que lee muchísimo texto y aprende a adivinar qué viene después. a los muy grandes se les llama llm, y yo soy uno diminuto.",
+    "pregunta_prueba": "cómo funciona un modelo de lenguaje"
+   },
+   {
+    "id": "ia-red-neuronal",
+    "preguntas": [
+     "qué es una red neuronal",
+     "¿Qué es una red neuronal?"
+    ],
+    "respuesta": "son capas de neuronas artificiales: cada una multiplica lo que le llega por sus pesos, lo suma y pasa el resultado a la capa siguiente. se inspira de lejos en el cerebro.",
+    "pregunta_prueba": "cómo funciona una red neuronal"
+   },
+   {
+    "id": "ia-entrenar-un-modelo",
+    "preguntas": [
+     "qué es entrenar un modelo",
+     "¿Qué es entrenar un modelo?",
+     "cómo se entrena una ia"
+    ],
+    "respuesta": "es enseñarle muchos ejemplos y, cada vez que falla, ajustar un poco sus pesos para que falle menos. se repite muchísimas veces hasta que lo hace bien.",
+    "pregunta_prueba": "en qué consiste el entrenamiento de una red neuronal"
+   },
+   {
+    "id": "ia-inferencia",
+    "preguntas": [
+     "qué es la inferencia en la ia",
+     "¿Qué es la inferencia en la IA?"
+    ],
+    "respuesta": "es usar un modelo ya entrenado para responder, sin cambiar sus pesos. cada respuesta cuesta mucho menos que el entrenamiento, y es lo que hago al contestarte.",
+    "pregunta_prueba": "qué significa hacer inferencia con un modelo"
+   },
+   {
+    "id": "ia-por-que-gpu",
+    "preguntas": [
+     "por qué la ia usa gpu",
+     "¿Por qué la inteligencia artificial usa GPU?",
+     "para qué sirve la tarjeta gráfica en la ia"
+    ],
+    "respuesta": "una red neuronal es sobre todo multiplicar matrices, y la gpu, la tarjeta gráfica, hace miles de esas cuentas a la vez. una cpu solo hace unas pocas en paralelo.",
+    "pregunta_prueba": "qué ventaja tiene una gpu frente a una cpu para la ia"
+   },
+   {
+    "id": "ia-claude",
+    "preguntas": [
+     "qué es claude",
+     "¿Qué es Claude?",
+     "quién ha hecho claude"
+    ],
+    "respuesta": "claude es un asistente de ia creado por anthropic: un modelo de lenguaje grande que conversa, escribe, resume, traduce y ayuda a programar.",
+    "pregunta_prueba": "conoces a claude"
+   },
+   {
+    "id": "ia-anthropic",
+    "preguntas": [
+     "qué es anthropic",
+     "¿Qué es Anthropic?"
+    ],
+    "respuesta": "una empresa de inteligencia artificial de estados unidos, fundada en 2021. crea a claude e investiga cómo hacer que la ia sea segura y fiable.",
+    "pregunta_prueba": "a qué se dedica la empresa anthropic"
+   },
+   {
+    "id": "ia-hugging-face",
+    "preguntas": [
+     "qué es hugging face",
+     "¿Qué es Hugging Face?",
+     "para qué sirve hugging face"
+    ],
+    "respuesta": "una web donde se comparten modelos de ia, datos y demos, como un github de la ia. de ahí se descargan muchos modelos abiertos para usarlos en tu ordenador.",
+    "pregunta_prueba": "háblame de hugging face"
+   },
+   {
+    "id": "ia-google-colab",
+    "preguntas": [
+     "qué es google colab",
+     "¿Qué es Google Colab?",
+     "para qué sirve colab"
+    ],
+    "respuesta": "un servicio de google para escribir y ejecutar python en el navegador, en cuadernos. te deja usar una gpu sin instalar nada, útil para entrenar modelos.",
+    "pregunta_prueba": "explícame qué es colab"
+   },
+   {
+    "id": "ia-pytorch",
+    "preguntas": [
+     "qué es pytorch",
+     "¿Qué es PyTorch?",
+     "para qué sirve pytorch"
+    ],
+    "respuesta": "una librería de python para crear y entrenar redes neuronales, en cpu o en gpu. calcula sola cómo corregir los pesos y se instala con pip install torch.",
+    "pregunta_prueba": "háblame de pytorch"
+   },
+   {
+    "id": "ia-cuantizacion",
+    "preguntas": [
+     "qué es la cuantización de un modelo",
+     "¿Qué es la cuantización de un modelo?",
+     "qué es cuantizar un modelo"
+    ],
+    "respuesta": "es guardar los pesos de un modelo con menos bits, por ejemplo 8 en vez de 32. así ocupa menos memoria y suele ir más rápido, a cambio de perder un poco de precisión.",
+    "pregunta_prueba": "por qué se cuantizan los modelos"
+   },
+   {
+    "id": "ia-int8-int4",
+    "preguntas": [
+     "qué son int8 e int4",
+     "¿Qué son int8 e int4?",
+     "qué diferencia hay entre int8 e int4"
+    ],
+    "respuesta": "en ia, son dos formas de cuantizar: int8 guarda cada peso como un número entero de 8 bits e int4 de solo 4. int4 ocupa la mitad que int8, pero suele perder algo más de calidad.",
+    "pregunta_prueba": "qué significa int8 en un modelo"
+   },
+   {
+    "id": "ia-alucinacion",
+    "preguntas": [
+     "qué es una alucinación de la ia",
+     "¿Qué es una alucinación de la IA?",
+     "por qué la ia se inventa cosas"
+    ],
+    "respuesta": "es cuando un modelo se inventa algo y lo dice muy seguro, como un dato o una cita falsa. pasa porque escribe lo que suena probable, no lo que ha comprobado.",
+    "pregunta_prueba": "qué significa que una ia alucina"
+   }
+  ]
+ },
+ {
+  "tema": "ciencia",
+  "titulo": "ciencia y mundo real",
+  "conceptos": [
+   {
+    "id": "ciencia-sol",
+    "preguntas": [
+     "qué es el sol",
+     "¿Qué es el Sol?",
+     "que es el sol"
+    ],
+    "respuesta": "el sol es una estrella, una bola enorme de gas muy caliente que nos da luz y calor. las estrellas que ves de noche son soles como él, pero mucho más lejos.",
+    "pregunta_prueba": "háblame del sol"
+   },
+   {
+    "id": "ciencia-dia-noche",
+    "preguntas": [
+     "por qué hay día y noche",
+     "¿Por qué hay día y noche?",
+     "por que hay dia y noche"
+    ],
+    "respuesta": "porque la tierra gira sobre sí misma como una peonza. cuando tu lado mira al sol es de día, y cuando le da la espalda, es de noche.",
+    "pregunta_prueba": "por qué se hace de noche"
+   },
+   {
+    "id": "ciencia-vuelta-al-sol",
+    "preguntas": [
+     "la tierra gira alrededor del sol",
+     "¿La Tierra gira alrededor del Sol?",
+     "la tierra da vueltas al sol"
+    ],
+    "respuesta": "sí: la tierra viaja sin parar alrededor del sol por un camino casi redondo llamado órbita, y la gravedad del sol la mantiene en ese camino.",
+    "pregunta_prueba": "es verdad que la tierra se mueve alrededor del sol"
+   },
+   {
+    "id": "ciencia-fases-luna",
+    "preguntas": [
+     "por qué la luna cambia de forma",
+     "¿Por qué la Luna cambia de forma?",
+     "qué son las fases de la luna"
+    ],
+    "respuesta": "la luna no tiene luz propia, refleja la del sol. mientras gira alrededor de la tierra vemos más o menos de su parte iluminada: nueva, creciente, llena y menguante.",
+    "pregunta_prueba": "por qué la luna no siempre se ve redonda"
+   },
+   {
+    "id": "ciencia-gravedad",
+    "preguntas": [
+     "qué es la gravedad",
+     "¿Qué es la gravedad?",
+     "que es la gravedad"
+    ],
+    "respuesta": "la gravedad es la fuerza con la que se atraen las cosas que tienen masa. por ella cae un boli al soltarlo y la luna sigue girando alrededor de la tierra.",
+    "pregunta_prueba": "por qué las cosas caen al suelo"
+   },
+   {
+    "id": "ciencia-estaciones",
+    "preguntas": [
+     "por qué hay estaciones",
+     "¿Por qué hay estaciones?",
+     "por qué hace calor en verano"
+    ],
+    "respuesta": "porque el eje de la tierra está inclinado, no por la distancia al sol. en verano tu hemisferio recibe el sol más de frente y durante más tiempo, y en invierno, al revés.",
+    "pregunta_prueba": "a qué se deben las estaciones del año"
+   },
+   {
+    "id": "ciencia-velocidad-luz",
+    "preguntas": [
+     "a qué velocidad va la luz",
+     "¿A qué velocidad viaja la luz?",
+     "cuál es la velocidad de la luz"
+    ],
+    "respuesta": "la luz es lo más rápido que existe: en el vacío va a casi trescientos mil kilómetros por segundo. en un segundo daría más de siete vueltas a la tierra.",
+    "pregunta_prueba": "qué es lo más rápido que existe"
+   },
+   {
+    "id": "ciencia-atomo",
+    "preguntas": [
+     "qué es un átomo",
+     "¿Qué es un átomo?",
+     "que es un atomo"
+    ],
+    "respuesta": "un átomo es la parte más pequeña de un elemento, como el oxígeno o el hierro. tiene un núcleo con electrones alrededor, y todo lo que tocas está hecho de átomos.",
+    "pregunta_prueba": "de qué están hechas las cosas"
+   },
+   {
+    "id": "ciencia-celula",
+    "preguntas": [
+     "qué es una célula",
+     "¿Qué es una célula?",
+     "que es una celula"
+    ],
+    "respuesta": "la célula es la unidad más pequeña de la vida: todo ser vivo está hecho de células. una bacteria tiene una sola, y tu cuerpo, decenas de billones.",
+    "pregunta_prueba": "de qué estamos hechos los seres vivos"
+   },
+   {
+    "id": "ciencia-adn",
+    "preguntas": [
+     "qué es el adn",
+     "¿Qué es el ADN?",
+     "que es el adn"
+    ],
+    "respuesta": "el adn es una molécula con forma de doble hélice que está en tus células. guarda las instrucciones para construir y hacer funcionar un ser vivo, y lo heredas de tus padres.",
+    "pregunta_prueba": "para qué sirve el adn"
+   },
+   {
+    "id": "ciencia-agua-h2o",
+    "preguntas": [
+     "qué significa h2o",
+     "¿Qué significa H2O?",
+     "de qué está hecha el agua"
+    ],
+    "respuesta": "el agua es h2o: cada molécula tiene dos átomos de hidrógeno y uno de oxígeno. el hielo y el vapor son esa misma sustancia en otro estado.",
+    "pregunta_prueba": "cuál es la fórmula del agua"
+   },
+   {
+    "id": "ciencia-electricidad",
+    "preguntas": [
+     "qué es la electricidad",
+     "¿Qué es la electricidad?",
+     "que es la electricidad"
+    ],
+    "respuesta": "la electricidad es un movimiento de electrones por un material, como el cobre de los cables. el plástico no la deja pasar, por eso los cables van forrados.",
+    "pregunta_prueba": "por qué los cables llevan plástico"
+   },
+   {
+    "id": "ciencia-sonido",
+    "preguntas": [
+     "qué es el sonido",
+     "¿Qué es el sonido?",
+     "cómo viaja el sonido"
+    ],
+    "respuesta": "el sonido es una vibración que viaja por el aire, el agua o las paredes hasta tus oídos. va mucho más lento que la luz: por eso ves el rayo antes de oír el trueno.",
+    "pregunta_prueba": "por qué se ve el rayo antes de oír el trueno"
+   },
+   {
+    "id": "ciencia-emergencias-112",
+    "preguntas": [
+     "qué es el 112",
+     "¿Qué es el 112?",
+     "cuál es el número de emergencias"
+    ],
+    "respuesta": "el 112 es el número de emergencias en españa y en toda la unión europea. es gratis y con él llamas a una ambulancia, a los bomberos o a la policía.",
+    "pregunta_prueba": "a qué número llamo si hay un accidente"
+   },
+   {
+    "id": "ciencia-everest",
+    "preguntas": [
+     "cuál es la montaña más alta del mundo",
+     "¿Cuál es la montaña más alta del mundo?",
+     "qué es el everest"
+    ],
+    "respuesta": "el everest es la montaña más alta del mundo sobre el nivel del mar: mide más de ocho mil ochocientos metros. está en el himalaya, entre nepal y china.",
+    "pregunta_prueba": "dónde está el everest"
+   }
+  ]
+ },
+ {
+  "tema": "gravity",
+  "titulo": "gravity y su entorno: sus comandos y cómo funciona",
+  "conceptos": [
+   {
+    "id": "gravity-help",
+    "preguntas": [
+     "qué hace /help",
+     "¿Qué hace el comando /help?",
+     "para qué sirve /help"
+    ],
+    "respuesta": "con /help te enseño la lista de mis comandos, con una línea que explica cada uno. si se te olvida alguno, empieza por ahí.",
+    "pregunta_prueba": "cómo veo todos tus comandos"
+   },
+   {
+    "id": "gravity-learn",
+    "preguntas": [
+     "qué hace /learn",
+     "¿Qué hace el comando /learn?",
+     "para qué sirve /learn"
+    ],
+    "respuesta": "con /learn aprendo un fichero o una carpeta, por ejemplo /learn notas.txt. necesito unos kilobytes de texto, y solo me quedo con lo nuevo si apruebo el examen de olvido.",
+    "pregunta_prueba": "cómo te enseño lo que hay en un fichero"
+   },
+   {
+    "id": "gravity-examen-olvido",
+    "preguntas": [
+     "qué es el examen de olvido",
+     "¿Qué es el examen de olvido?",
+     "que es el examen de olvido"
+    ],
+    "respuesta": "aparto el final de tu texto como examen y entreno el resto con un repaso del quijote y mis charlas. apruebo si mejoro en lo nuevo y el repaso no empeora más de 0,05 bits por byte.",
+    "pregunta_prueba": "cómo sabes si has aprendido bien un texto"
+   },
+   {
+    "id": "gravity-save",
+    "preguntas": [
+     "qué hace /save",
+     "¿Qué hace el comando /save?",
+     "para qué sirve /save"
+    ],
+    "respuesta": "/save escribe en disco lo que he aprendido, pero solo si el examen lo aceptó. si suspendo, mis pesos se quedan como estaban y no hay nada que guardar.",
+    "pregunta_prueba": "cómo guardo lo que te he enseñado"
+   },
+   {
+    "id": "gravity-fix",
+    "preguntas": [
+     "qué hace /fix",
+     "¿Qué hace el comando /fix?",
+     "para qué sirve /fix"
+    ],
+    "respuesta": "/fix apunta la pregunta que fallé y la respuesta buena en data/chat/correcciones.txt, que entra en mi próximo aprendizaje. así: /fix qué es grep --right \"grep busca texto\".",
+    "pregunta_prueba": "cómo te apunto una respuesta que has dicho mal"
+   },
+   {
+    "id": "gravity-evolve",
+    "preguntas": [
+     "qué hace /evolve",
+     "¿Qué hace el comando /evolve?",
+     "para qué sirve /evolve"
+    ],
+    "respuesta": "/evolve hace una ronda de automejora: escribo respuestas, me quedo con las buenas y entreno con ellas. si luego no apruebo el examen, sigo como estaba.",
+    "pregunta_prueba": "cómo te mejoras tú solo"
+   },
+   {
+    "id": "gravity-clear",
+    "preguntas": [
+     "qué hace /clear",
+     "¿Qué hace el comando /clear?",
+     "para qué sirve /clear"
+    ],
+    "respuesta": "/clear borra la pantalla y el contexto de la charla, y empezamos de cero sin salir. para salir del todo, usa /exit o ctrl-d.",
+    "pregunta_prueba": "cómo borro la conversación"
+   },
+   {
+    "id": "gravity-modos",
+    "preguntas": [
+     "qué modos tienes",
+     "¿Qué modos tienes?",
+     "cuáles son tus modos"
+    ],
+    "respuesta": "tengo cinco: auto aprende y se mejora al salir, ask pregunta antes de escribir o ejecutar, plan solo dice lo que haría, read-only solo habla y bypass lo aplica todo sin preguntar.",
+    "pregunta_prueba": "explícame tus modos de funcionamiento"
+   },
+   {
+    "id": "gravity-cambiar-modo",
+    "preguntas": [
+     "cómo cambio de modo",
+     "¿Cómo cambio de modo?",
+     "como cambio de modo"
+    ],
+    "respuesta": "escribe /mode y te digo en qué modo estoy y cuáles hay. para cambiar, añade el nombre del modo, por ejemplo /mode plan.",
+    "pregunta_prueba": "para qué sirve el comando /mode"
+   },
+   {
+    "id": "gravity-shell",
+    "preguntas": [
+     "cómo ejecuto un comando de la terminal desde aquí",
+     "¿Cómo ejecuto un comando de la terminal desde aquí?",
+     "como ejecuto un comando de la terminal desde aqui"
+    ],
+    "respuesta": "empieza la línea con ! y tu shell ejecuta el comando, por ejemplo !ls. yo no lo toco: te enseño la salida y lo corto si pasa de 120 segundos. solo va en modos que dejan ejecutar.",
+    "pregunta_prueba": "para qué sirve poner una exclamación delante"
+   },
+   {
+    "id": "gravity-recuerdos",
+    "preguntas": [
+     "qué son tus recuerdos",
+     "¿Qué son tus recuerdos?",
+     "que son tus recuerdos"
+    ],
+    "respuesta": "son mi memoria instantánea: lo que me cuentas de ti va a ~/.gravity/recuerdos.json, con una copia legible al lado. pregúntame qué sabes de mí, o dime olvida lo que sabes de mí.",
+    "pregunta_prueba": "dónde guardas lo que te cuento de mí"
+   },
+   {
+    "id": "gravity-no-lo-se",
+    "preguntas": [
+     "qué pasa cuando dices no lo sé",
+     "¿Qué pasa cuando dices no lo sé?",
+     "que pasa cuando dices no lo se"
+    ],
+    "respuesta": "si te digo no lo sé y en tu siguiente mensaje me das la respuesta, la guardo en mis recuerdos. la próxima vez que me lo preguntes, contesto eso.",
+    "pregunta_prueba": "qué haces si no sabes contestar algo"
+   },
+   {
+    "id": "gravity-recordatorios",
+    "preguntas": [
+     "cómo pongo un recordatorio",
+     "¿Cómo pongo un recordatorio?",
+     "como pongo un recordatorio"
+    ],
+    "respuesta": "dímelo sin comandos: recuérdame en 10 minutos que saque la ropa, o avísame a las 18:30 de llamar a ana. luego pregunta qué tengo pendiente, o di borra los recordatorios.",
+    "pregunta_prueba": "puedes avisarme de algo más tarde"
+   },
+   {
+    "id": "gravity-pesos",
+    "preguntas": [
+     "dónde están tus pesos",
+     "¿Dónde están tus pesos?",
+     "donde estan tus pesos"
+    ],
+    "respuesta": "por defecto en weights/gravity.npz, guardados en int8: unos 588 kilobytes en disco. con /model te digo qué tengo cargado, mis parámetros y mis medidas.",
+    "pregunta_prueba": "en qué fichero guardas tus pesos"
+   },
+   {
+    "id": "gravity-arrancar",
+    "preguntas": [
+     "cómo te arranco",
+     "¿Cómo te arranco?",
+     "cómo te abro"
+    ],
+    "respuesta": "escribe gravity y abro mi ventana en la terminal. con gravity -p charlamos en texto plano, por ssh o leyendo stdin, y gravity serve me ofrece a otros programas por http.",
+    "pregunta_prueba": "de qué maneras te puedo lanzar"
+   }
+  ]
+ }
+]

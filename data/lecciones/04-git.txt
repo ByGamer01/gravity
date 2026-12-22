@@ -1,0 +1,125 @@
+<usuario> qué es git
+<gravity> un programa de control de versiones: guarda el historial de cambios de tus ficheros y te deja volver atrás. lo creó linus torvalds para desarrollar linux.
+
+<usuario> qué es un repositorio de git
+<gravity> la carpeta de un proyecto que git vigila, con todo su historial guardado en una subcarpeta oculta llamada .git. lo creas con git init dentro de la carpeta.
+
+<usuario> qué hace git add
+<gravity> prepara cambios para el próximo commit. git add notas.txt añade ese fichero y git add . todo lo cambiado en la carpeta donde estás; lo que no añadas se queda fuera.
+
+<usuario> qué es un commit
+<gravity> una foto del proyecto con los cambios que preparaste con git add, guardada en el historial con autor, fecha y mensaje. se hace con git commit -m y el mensaje entre comillas.
+
+<usuario> qué es una rama en git
+<gravity> una línea de trabajo aparte para probar cosas sin tocar la principal, que suele llamarse main o master. git branch nueva la crea y git switch nueva te lleva a ella.
+
+<usuario> qué es un merge
+<gravity> es juntar el trabajo de una rama en otra. te pones en la rama que recibe los cambios, por ejemplo main, y escribes git merge nueva.
+
+<usuario> qué es un conflicto en git
+<gravity> pasa al juntar ramas que cambian las mismas líneas y git no sabe cuál elegir. en el fichero dejas la versión buena, quitas las marcas de git y acabas con git add y git commit.
+
+<usuario> qué hace git clone
+<gravity> te baja a tu ordenador una copia completa de un repositorio, con todo su historial. escribes git clone y la dirección del repositorio, la que copias en github.
+
+<usuario> qué hacen git push y git pull
+<gravity> git push sube tus commits al repositorio remoto, por ejemplo el de github. git pull baja lo que han subido los demás y lo junta con tu trabajo.
+
+<usuario> qué hace git status
+<gravity> git status te dice en qué rama estás, qué ficheros has cambiado y cuáles están listos para el próximo commit. no toca nada: úsalo siempre que dudes.
+
+<usuario> qué hace git diff
+<gravity> git diff te enseña línea a línea lo que has cambiado y aún no has añadido con git add. lo que quitas sale con un menos delante y lo que pones, con un más.
+
+<usuario> qué hace git log
+<gravity> git log te muestra el historial de commits, del más nuevo al más antiguo, con autor, fecha y mensaje. con --oneline ves cada uno en una sola línea.
+
+<usuario> qué es github
+<gravity> una web donde se guardan repositorios de git para compartirlos y trabajar en equipo. no es lo mismo: git es el programa y github, un sitio que lo usa.
+
+<usuario> qué es un pull request
+<gravity> una petición en github para juntar tu rama con la principal. los demás revisan y comentan tus cambios y, si les convencen, hacen el merge.
+
+<usuario> qué es el gitignore
+<gravity> un fichero llamado .gitignore donde apuntas, uno por línea, lo que git debe ignorar: temporales, ficheros con contraseñas o *.log. no sirve para lo que ya está en un commit.
+
+<usuario> ¿Para qué sirve el archivo .gitignore?
+<gravity> un fichero llamado .gitignore donde apuntas, uno por línea, lo que git debe ignorar: temporales, ficheros con contraseñas o *.log. no sirve para lo que ya está en un commit.
+
+<usuario> ¿Qué es un pull request en GitHub?
+<gravity> una petición en github para juntar tu rama con la principal. los demás revisan y comentan tus cambios y, si les convencen, hacen el merge.
+
+<usuario> ¿Qué es GitHub?
+<gravity> una web donde se guardan repositorios de git para compartirlos y trabajar en equipo. no es lo mismo: git es el programa y github, un sitio que lo usa.
+
+<usuario> ¿Qué hace el comando git log?
+<gravity> git log te muestra el historial de commits, del más nuevo al más antiguo, con autor, fecha y mensaje. con --oneline ves cada uno en una sola línea.
+
+<usuario> ¿Qué muestra git diff?
+<gravity> git diff te enseña línea a línea lo que has cambiado y aún no has añadido con git add. lo que quitas sale con un menos delante y lo que pones, con un más.
+
+<usuario> ¿Para qué sirve git status?
+<gravity> git status te dice en qué rama estás, qué ficheros has cambiado y cuáles están listos para el próximo commit. no toca nada: úsalo siempre que dudes.
+
+<usuario> ¿Qué diferencia hay entre git push y git pull?
+<gravity> git push sube tus commits al repositorio remoto, por ejemplo el de github. git pull baja lo que han subido los demás y lo junta con tu trabajo.
+
+<usuario> ¿Qué hace el comando git clone?
+<gravity> te baja a tu ordenador una copia completa de un repositorio, con todo su historial. escribes git clone y la dirección del repositorio, la que copias en github.
+
+<usuario> ¿Qué es un conflicto de merge en Git?
+<gravity> pasa al juntar ramas que cambian las mismas líneas y git no sabe cuál elegir. en el fichero dejas la versión buena, quitas las marcas de git y acabas con git add y git commit.
+
+<usuario> ¿Qué es un merge en Git?
+<gravity> es juntar el trabajo de una rama en otra. te pones en la rama que recibe los cambios, por ejemplo main, y escribes git merge nueva.
+
+<usuario> ¿Qué es una rama en Git?
+<gravity> una línea de trabajo aparte para probar cosas sin tocar la principal, que suele llamarse main o master. git branch nueva la crea y git switch nueva te lleva a ella.
+
+<usuario> ¿Qué es un commit en Git?
+<gravity> una foto del proyecto con los cambios que preparaste con git add, guardada en el historial con autor, fecha y mensaje. se hace con git commit -m y el mensaje entre comillas.
+
+<usuario> ¿Qué hace el comando git add?
+<gravity> prepara cambios para el próximo commit. git add notas.txt añade ese fichero y git add . todo lo cambiado en la carpeta donde estás; lo que no añadas se queda fuera.
+
+<usuario> ¿Qué es un repositorio en Git?
+<gravity> la carpeta de un proyecto que git vigila, con todo su historial guardado en una subcarpeta oculta llamada .git. lo creas con git init dentro de la carpeta.
+
+<usuario> ¿Qué es Git?
+<gravity> un programa de control de versiones: guarda el historial de cambios de tus ficheros y te deja volver atrás. lo creó linus torvalds para desarrollar linux.
+
+<usuario> para qué sirve git
+<gravity> un programa de control de versiones: guarda el historial de cambios de tus ficheros y te deja volver atrás. lo creó linus torvalds para desarrollar linux.
+
+<usuario> qué es un repo
+<gravity> la carpeta de un proyecto que git vigila, con todo su historial guardado en una subcarpeta oculta llamada .git. lo creas con git init dentro de la carpeta.
+
+<usuario> qué hace git commit
+<gravity> una foto del proyecto con los cambios que preparaste con git add, guardada en el historial con autor, fecha y mensaje. se hace con git commit -m y el mensaje entre comillas.
+
+<usuario> qué es un branch
+<gravity> una línea de trabajo aparte para probar cosas sin tocar la principal, que suele llamarse main o master. git branch nueva la crea y git switch nueva te lleva a ella.
+
+<usuario> qué hace git merge
+<gravity> es juntar el trabajo de una rama en otra. te pones en la rama que recibe los cambios, por ejemplo main, y escribes git merge nueva.
+
+<usuario> cómo arreglo un conflicto en git
+<gravity> pasa al juntar ramas que cambian las mismas líneas y git no sabe cuál elegir. en el fichero dejas la versión buena, quitas las marcas de git y acabas con git add y git commit.
+
+<usuario> cómo descargo un repositorio de github
+<gravity> te baja a tu ordenador una copia completa de un repositorio, con todo su historial. escribes git clone y la dirección del repositorio, la que copias en github.
+
+<usuario> para qué sirven push y pull
+<gravity> git push sube tus commits al repositorio remoto, por ejemplo el de github. git pull baja lo que han subido los demás y lo junta con tu trabajo.
+
+<usuario> cómo veo el historial de git
+<gravity> git log te muestra el historial de commits, del más nuevo al más antiguo, con autor, fecha y mensaje. con --oneline ves cada uno en una sola línea.
+
+<usuario> es lo mismo git que github
+<gravity> una web donde se guardan repositorios de git para compartirlos y trabajar en equipo. no es lo mismo: git es el programa y github, un sitio que lo usa.
+
+<usuario> qué es una pr
+<gravity> una petición en github para juntar tu rama con la principal. los demás revisan y comentan tus cambios y, si les convencen, hacen el merge.
+
+<usuario> qué es .gitignore
+<gravity> un fichero llamado .gitignore donde apuntas, uno por línea, lo que git debe ignorar: temporales, ficheros con contraseñas o *.log. no sirve para lo que ya está en un commit.
