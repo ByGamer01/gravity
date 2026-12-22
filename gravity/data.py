@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -40,10 +41,27 @@ def to_array(raw: bytes) -> np.ndarray:
     return np.frombuffer(raw, dtype=np.uint8).astype(np.int64)
 
 
+USER_TURN = re.compile(rb"(?m)^<usuario> ([^\n]*\n(?:<gravity> )?)")
+
+
+def reply_mask(raw: bytes) -> np.ndarray:
+    """1 where a byte is a training target, 0 on the user's message and the reply marker.
+
+    The "<usuario> " marker stays a target: predicting it is how the model ends its reply.
+    Text with no chat markers is all ones, so prose mixed into the corpus still trains.
+    """
+    mask = np.ones(len(raw), dtype=np.uint8)
+
+    for m in USER_TURN.finditer(raw):
+        mask[m.start(1) : m.end(1)] = 0
+
+    return mask
+
+
 class Corpus:
     """Train/validation split over a byte buffer (validation = the tail)."""
 
-    def __init__(self, raw: bytes, val_bytes: int = 65536):
+    def __init__(self, raw: bytes, val_bytes: int = 65536, sft: bool = False):
         # uint8, not int64: 1 byte per character instead of 8 (500 MB of text stays
         # 500 MB, not 4 GB); only the batch fed to the model is converted.
         data = np.frombuffer(raw, dtype=np.uint8)
@@ -54,6 +72,7 @@ class Corpus:
         self.val = data[-val_bytes:]
         self.train = data[:-val_bytes]
         self.raw = raw
+        self.mask = reply_mask(raw[: len(self.train)]) if sft else None
 
     def __len__(self):
         return len(self.train)
@@ -63,6 +82,12 @@ class Corpus:
         starts = rng.integers(0, hi, size=batch)
         x = np.stack([self.train[i : i + ctx] for i in starts]).astype(np.int64)
         y = np.stack([self.train[i + 1 : i + 1 + ctx] for i in starts]).astype(np.int64)
+
+        if self.mask is not None:
+            # Target -1 is skipped by the loss and its gradient.
+            keep = np.stack([self.mask[i + 1 : i + 1 + ctx] for i in starts])
+            y[keep == 0] = -1
+
         return x, y
 
     def val_batch(self, batch, ctx, offset_tokens: int = 4096):
