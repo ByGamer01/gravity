@@ -203,8 +203,11 @@ def forward(p, cfg, idx, targets=None, chunk=16):
     loss = None
 
     if targets is not None:
-        loss = torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]),
-                                                 targets.reshape(-1))
+        # Sum over the kept targets, not mean: a batch with none kept gives 0, not NaN.
+        total = torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]),
+                                                  targets.reshape(-1), ignore_index=-1,
+                                                  reduction="sum")
+        loss = total / (targets >= 0).sum().clamp(min=1)
 
     return loss, logits, cargas
 
@@ -292,7 +295,7 @@ def train(args):
     if not raw:
         raise SystemExit(f"no .txt/.md files under {args.data}")
 
-    corpus = Corpus(raw, val_bytes=args.val_bytes)
+    corpus = Corpus(raw, val_bytes=args.val_bytes, sft=args.sft)
 
     if args.resume:
         from .io import load

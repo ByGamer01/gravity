@@ -81,6 +81,22 @@ With 15,000 steps each, the dense version is better and smaller. The MoE stays i
 
 At this size the half-percent gain in validation does not pay for the cost; what KDA brings is long context with constant state, and Gravity's context at the time was 128 bytes. Details in the [main README](../README.md#gravity-with-the-kimi-k3-architecture-piece-by-piece).
 
+## The same Gravity, fine-tuned on replies only (`--sft`)
+
+`gravity-sft.npz` comes from an A/B test of `train --sft`, which removes the loss on the user's turn so only Gravity's replies and plain prose train. Two KDA (K3) + MoE models, 2 layers, `d_model` 128, context 128, NoPE, 660,728 parameters, were trained from scratch for 2,500 steps × 16 × 128 bytes (22.3 min each) on the Quijote, `moderno.txt` and 94 of the 118 conversations; the other 24 were held out. This is the `--sft` side.
+
+| | without `--sft` | `--sft` (this file) |
+|---|---|---|
+| Quijote validation | 1.983 bits/byte | 1.992 bits/byte |
+| Replies, 24 held-out conversations | 3.715 bits/byte | **3.185 bits/byte** |
+| Choice exam (40 questions) | **60 %** | 45 % |
+
+Replies to unseen conversations improve by 14 %. The exam drop is a single seed on 40 questions and may be noise. It is a test checkpoint, not the default.
+
+```bash
+python -m gravity --chat "buenas tardes" --weights weights/gravity-sft.npz
+```
+
 ## The large Gravity, partly trained
 
 `gravity-d512.npz` is a checkpoint of the large Gravity, trained on a Colab T4 with about 1.2 GB of open text: Spanish and English Wikipedia, Cosmopedia, SmolTalk, GSM8K, FineMath, code dialogues, OpenAssistant and Aya. **It is not finished**: training stopped at step 12,000 of a planned 56,000 when the Colab session was lost. It does not yet write meaningful sentences; it is here to try out and to resume training from. The default model is still `gravity.npz`.

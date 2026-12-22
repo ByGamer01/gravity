@@ -44,3 +44,17 @@ def test_choice_exam_returns_percentages():
     assert len(preguntas) == 40 and all(p["bien"] != p["mal"] for p in preguntas)
     r = examinar(model.init_params(cfg), cfg, preguntas[:6])
     assert 0.0 <= r["total"] <= 1.0 and set(r) == {"total", "conocimiento"}
+
+
+def test_sft_mask_keeps_only_replies_and_prose():
+    import numpy as np
+
+    from gravity.data import Corpus, reply_mask
+
+    raw = b"Prosa.\n<usuario> hola\n<gravity> buenas\n<usuario> "
+    kept = bytes(b for b, m in zip(raw, reply_mask(raw)) if m)
+    assert kept == b"Prosa.\n<usuario> buenas\n<usuario> "
+    corpus = Corpus(raw * 200, val_bytes=len(raw), sft=True)
+    x, y = corpus.batch(np.random.default_rng(0), 4, 32)
+    assert (y == -1).any() and (y >= 0).any()
+    assert set(np.unique(x)) <= set(raw)

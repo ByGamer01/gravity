@@ -99,7 +99,7 @@ def train(args):
     if not raw:
         raise SystemExit(f"no .txt/.md files under {args.data}")
 
-    corpus = Corpus(raw, val_bytes=args.val_bytes)
+    corpus = Corpus(raw, val_bytes=args.val_bytes, sft=args.sft)
     cfg = build_cfg(args)
     tokens_budget = args.steps * args.batch * cfg["ctx"]
 
@@ -235,6 +235,9 @@ def parser(prog="gravity.train", doc=__doc__):
     ap.add_argument("--eval-every", dest="eval_every", type=int, default=250)
     ap.add_argument("--minutes", type=float, default=0, help="stop after this many minutes")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--sft", action="store_true",
+                    help="chat fine-tuning: no loss on the user's turn, only on Gravity's replies "
+                         "(text without <usuario>/<gravity> markers still trains as usual)")
     moe = ap.add_argument_group("mixture of experts (Kimi-K3 style, off by default)")
     moe.add_argument("--moe-experts", dest="moe_experts", type=int, default=0)
     moe.add_argument("--moe-topk", dest="moe_topk", type=int, default=2)
