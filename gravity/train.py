@@ -21,14 +21,16 @@ def bits_per_byte(loss: float) -> float:
 
 
 def evaluate(params, cfg, corpus, batch=8, iters=6):
-    losses = []
+    """Mean loss per target byte over a fixed slice of the validation tail."""
+    losses, kept = [], []
 
     for i in range(iters):
         x, y = corpus.val_batch(batch, cfg["ctx"], offset_tokens=i * corpus_span(cfg))
         loss, _, _ = M.forward(params, cfg, xp.asarray(x), xp.asarray(y))
         losses.append(float(loss))
+        kept.append(int((y >= 0).sum()))
 
-    return float(np.mean(losses))
+    return float(np.average(losses, weights=kept)) if sum(kept) else float(np.mean(losses))
 
 
 def corpus_span(cfg, batch=8):

@@ -41,14 +41,17 @@ def to_array(raw: bytes) -> np.ndarray:
     return np.frombuffer(raw, dtype=np.uint8).astype(np.int64)
 
 
-USER_TURN = re.compile(rb"(?m)^<usuario> ([^\n]*\n(?:<gravity> )?)")
+USER_TURN = re.compile(rb"(?m)^<usuario> ([^\n]*\n(?:(?!<(?:usuario|gravity)> )[^\n]+\n)*"
+                       rb"(?:<gravity> )?)")
 
 
 def reply_mask(raw: bytes) -> np.ndarray:
     """1 where a byte is a training target, 0 on the user's message and the reply marker.
 
-    The "<usuario> " marker stays a target: predicting it is how the model ends its reply.
-    Text with no chat markers is all ones, so prose mixed into the corpus still trains.
+    The user's message runs from "<usuario> " to the next turn marker or blank line, so every
+    line of it (pasted code included) is masked. The "<usuario> " marker stays a target:
+    predicting it is how the model ends its reply. Text with no chat markers is all ones, so
+    prose mixed into the corpus still trains.
     """
     mask = np.ones(len(raw), dtype=np.uint8)
 
@@ -72,7 +75,9 @@ class Corpus:
         self.val = data[-val_bytes:]
         self.train = data[:-val_bytes]
         self.raw = raw
-        self.mask = reply_mask(raw[: len(self.train)]) if sft else None
+        mask = reply_mask(raw) if sft else None
+        self.mask = None if mask is None else mask[: len(self.train)]
+        self.val_mask = None if mask is None else mask[len(self.train) :]
 
     def __len__(self):
         return len(self.train)
@@ -91,7 +96,8 @@ class Corpus:
         return x, y
 
     def val_batch(self, batch, ctx, offset_tokens: int = 4096):
-        """A fixed, deterministic slice of the validation tail."""
+        """A fixed, deterministic slice of the validation tail. With sft its targets are masked
+        as in training, so the loss that picks checkpoints scores only the replies."""
         ctx = min(ctx, len(self.val) - 1)
         stride = max(ctx, 1)
         need = batch * stride + 1
@@ -109,4 +115,11 @@ class Corpus:
             xs.append(seg[a : a + ctx])
             ys.append(seg[a + 1 : a + 1 + ctx])
 
-        return np.stack(xs).astype(np.int64), np.stack(ys).astype(np.int64)
+        x, y = np.stack(xs).astype(np.int64), np.stack(ys).astype(np.int64)
+
+        if self.val_mask is not None:
+            seg = self.val_mask[start : start + need]
+            keep = np.stack([seg[i * stride + 1 : i * stride + 1 + ctx] for i in range(batch)])
+            y[keep == 0] = -1
+
+        return x, y
