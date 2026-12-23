@@ -54,7 +54,22 @@ def test_sft_mask_keeps_only_replies_and_prose():
     raw = b"Prosa.\n<usuario> hola\n<gravity> buenas\n<usuario> "
     kept = bytes(b for b, m in zip(raw, reply_mask(raw)) if m)
     assert kept == b"Prosa.\n<usuario> buenas\n<usuario> "
+    pasted = b"<usuario> mira esto:\n \nx = 1\n<gravity> vale\n\n<usuario> otra\n"
+    kept = bytes(b for b, m in zip(pasted, reply_mask(pasted)) if m)
+    assert kept == b"<usuario> vale\n\n<usuario> "
     corpus = Corpus(raw * 200, val_bytes=len(raw), sft=True)
     x, y = corpus.batch(np.random.default_rng(0), 4, 32)
     assert (y == -1).any() and (y >= 0).any()
     assert set(np.unique(x)) <= set(raw)
+
+
+def test_sft_validation_scores_only_replies():
+    from gravity.data import Corpus
+
+    raw = b"<usuario> hola que tal\n<gravity> bien\n\n" * 400
+    _, plain = Corpus(raw, val_bytes=4096).val_batch(4, 32)
+    _, y = Corpus(raw, val_bytes=4096, sft=True).val_batch(4, 32)
+    assert (plain >= 0).all() and (y == -1).any() and (y >= 0).any()
+    assert (y[y >= 0] == plain[y >= 0]).all()
+    assert set(bytes(plain[y == -1].tolist())) <= set(b"hola que tal\n<gravity> ")
+    assert set(bytes(plain[y >= 0].tolist())) <= set(b"bien\n<usuario> ")

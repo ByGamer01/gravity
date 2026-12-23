@@ -338,7 +338,7 @@ python -m gravity train --data my-books/ --steps 15000 --batch 24 \
 
 It takes as long as your CPU takes. On the Apple Silicon laptop where the shipped model was trained (CPU only): 46 M tokens in ~33 minutes. Every `--eval-every` steps it evaluates, keeps the best checkpoint and logs everything to a `.log.jsonl` you can plot with no tools.
 
-To fine-tune the chat, add `--sft`. The user's message and the `<gravity> ` marker are then not targets: the loss falls only on Gravity's replies and on the `<usuario>` marker that ends them, so the model learns to answer and to stop, not to imitate the user. Text without markers trains as usual, so a mixed corpus still works. It works the same with `gravity.torch_train`.
+To fine-tune the chat, add `--sft`. The user's message (every line of it, pasted code included) and the `<gravity> ` marker are then not targets: the loss falls only on Gravity's replies and on the `<usuario>` marker that ends them, so the model learns to answer and to stop, not to imitate the user. The validation loss that picks the saved checkpoint is masked the same way. Text without markers trains as usual, so a mixed corpus still works. It works the same with `gravity.torch_train`.
 
 ```bash
 python -m gravity train --resume weights/gravity.npz --data data/chat --sft --lr 1e-4 --steps 500

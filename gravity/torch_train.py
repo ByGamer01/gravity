@@ -260,7 +260,8 @@ def dispositivo(nombre=None):
 
 @torch.no_grad()
 def evaluar(p, cfg, corpus, dev, batch=8, iters=6, mixta=None, chunk=16):
-    losses = []
+    """Mean loss per target byte over a fixed slice of the validation tail."""
+    losses, kept = [], []
 
     for i in range(iters):
         x, y = corpus.val_batch(batch, cfg["ctx"], offset_tokens=i * cfg["ctx"] * batch)
@@ -270,8 +271,9 @@ def evaluar(p, cfg, corpus, dev, batch=8, iters=6, mixta=None, chunk=16):
                                  torch.as_tensor(y, device=dev), chunk)
 
         losses.append(float(loss))
+        kept.append(int((y >= 0).sum()))
 
-    return float(np.mean(losses))
+    return float(np.average(losses, weights=kept)) if sum(kept) else float(np.mean(losses))
 
 
 def train(args):
