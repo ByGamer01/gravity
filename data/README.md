@@ -28,6 +28,23 @@ sometimes it shows.
 The Gutenberg eBook is not redistributed, only Cervantes' text, which is in
 the public domain.
 
+## `data/lecciones/` (93 kB, to teach with `/learn`)
+
+134 short lessons about the real world and the computer, as question–answer
+pairs in Gravity's voice: programming languages, the terminal, common commands,
+git, the computer, the internet, AI, science and Gravity itself. Each topic file
+asks every question three ways (plain, formal, without accents) in separate
+blocks, so no answer sits next to its twin. `99-repaso.txt` holds one recap per
+topic and goes last, so `/learn` keeps it aside as its exam (the last 15 %) and
+trains on every pair. `preguntas.json` has the questions `scripts/ensenar.py`
+asks before and after, including a new wording per lesson that is never taught;
+`/learn` only reads `.txt` and `.md`, so it is not learned.
+
+The lessons stay away from every area `data/examen` asks about (capitals,
+continents, oceans, languages of countries, temperatures, arithmetic, units of
+time), so teaching them cannot inflate the exam. Original text written for this
+project with Claude, each fact checked by a second agent; MIT, same as the repo.
+
 ## Adding your own corpus
 
 Any folder with `.txt` or `.md` files works:

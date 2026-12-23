@@ -206,6 +206,19 @@ Every `--every` seconds it looks at that folder and learns new files (`.txt`, `.
 
 Mind the RAM while learning: writing with the 0.66 M model takes **45 MB**, learning peaks at **~200 MB** (AdamW keeps two copies of the gradient). On a Pi, learn at night or in short batches.
 
+### Teaching it 134 lessons in one command
+
+[`data/lecciones/`](data/README.md) holds 134 short lessons about the real world and the computer (what Dart is, what `grep` does, what a commit is…). [`scripts/ensenar.py`](scripts/ensenar.py) talks to Gravity through its own REPL session: three questions per lesson (two taught wordings, plain and formal, and one never taught), then `/learn data/lecciones` (again with half and then a quarter of the steps if the forgetting brake rejects it), `/save` to a copy, and the same questions to that copy as saved.
+
+```bash
+pip install cupy-cuda12x        # your own NVIDIA PC (cupy-cuda13x on CUDA 13); skip on Colab, which has CuPy
+hf download ByGamer/gravity-0.5b gravity-05b.npz --local-dir weights
+python scripts/ensenar.py --weights weights/gravity-05b.npz --quick   # checks it all runs
+python scripts/ensenar.py --weights weights/gravity-05b.npz
+```
+
+The original file is never written: the learned model goes to `weights/gravity-05b-learned.npz` and every answer, before and after, to `weights/gravity-05b-learned.json`, rewritten after each phase. The 0.5B needs an NVIDIA GPU with at least 16 GB (under 20 GB it learns in batches of 4 instead of 8; on a laptop CPU one `/learn` step takes about 4 minutes); the small models run on the CPU too.
+
 ### Letting another AI use it
 
 `python -m gravity serve` starts an HTTP server on `127.0.0.1:8000` with the standard library only:
@@ -340,7 +353,7 @@ pip install cupy-cuda12x
 GRAVITY_BACKEND=cupy python -m gravity train --d-model 256 --n-layer 6 --ctx 256 ...
 ```
 
-The backend is chosen with `GRAVITY_BACKEND` **before starting**; if CuPy fails, the program says so and carries on on the CPU. There is a ready notebook in [`notebooks/gravity_colab.ipynb`](notebooks/gravity_colab.ipynb).
+The backend is chosen with `GRAVITY_BACKEND` **before starting**; if CuPy fails, the program says so and carries on on the CPU. A saved checkpoint loads straight onto the GPU in float32 (the int8 kernels are CPU code), so the REPL, `/learn` and `eval` run there too. There is a ready notebook in [`notebooks/gravity_colab.ipynb`](notebooks/gravity_colab.ipynb).
 
 Measured on a 40 GB A100 (batch 128, ctx 128): 0.66 M → 34k tok/s; 3.9 M → 17k; 15.7 M → 10k; 37 M → 7k. With 15.8 M, ctx 256 and batch 256 it reaches 21k tok/s. CuPy walks KDA one token at a time, which leaves the GPU mostly idle; that is why there is a PyTorch trainer.
 
@@ -531,7 +544,7 @@ soy una inteligencia artificial pequeña, de pesos abiertos y sin nube.
 | `/help` | list of commands |
 | `/model` | what is loaded: weights, parameters, `val_bpb` |
 | `/params` | see or change `temperatura`, `top_k`, `tokens`, `seed` |
-| `/learn <path> [--steps N]` | a manual pass; the result stays **in memory** until `/save` |
+| `/learn <path> [--steps N] [--batch N]` | a manual pass; the result stays **in memory** until `/save` |
 | `/save` | write the checkpoint by hand |
 | `/fix <question> --right "…"` | record a mistake without waiting for the heuristic |
 | `/evolve` | a round of `evolve` now, not on exit |

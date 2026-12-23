@@ -1,0 +1,134 @@
+<usuario> qué es un ordenador
+<gravity> una máquina que sigue instrucciones para guardar, calcular y mostrar información. tiene cpu, memoria y disco, y un sistema operativo que lo organiza todo.
+
+<usuario> qué es la cpu
+<gravity> la cpu es el procesador, el cerebro del ordenador: lee las instrucciones de los programas y hace las cuentas. puede tener varios núcleos trabajando a la vez.
+
+<usuario> qué es una gpu
+<gravity> el procesador gráfico, en una tarjeta gráfica o junto a la cpu: muchos núcleos sencillos que calculan a la vez. dibuja lo que ves en pantalla y sirve para entrenar modelos de ia.
+
+<usuario> qué es la ram
+<gravity> la memoria de trabajo del ordenador: guarda lo que estás usando ahora mismo. es muy rápida, pero se borra al apagar, así que lo que quieras conservar va al disco.
+
+<usuario> qué diferencia hay entre un disco duro y un ssd
+<gravity> el disco duro y el ssd guardan tus archivos aunque apagues. el disco duro tiene platos que giran; el ssd usa chips de memoria, sin piezas que se muevan, y es mucho más rápido.
+
+<usuario> qué es un sistema operativo
+<gravity> el programa principal del ordenador: arranca al encenderlo y reparte la cpu, la memoria y el disco entre los demás programas. windows, macos y linux son sistemas operativos.
+
+<usuario> qué es windows
+<gravity> el sistema operativo de microsoft, que funciona en ordenadores de muchas marcas. su nombre significa ventanas en inglés, porque cada programa se abre en su propia ventana.
+
+<usuario> qué es macos
+<gravity> macos es el sistema operativo de apple para sus ordenadores mac. es de la familia de unix, como linux, así que en su terminal funcionan muchos comandos iguales, como ls o grep.
+
+<usuario> qué es linux
+<gravity> un sistema operativo libre: cualquiera puede ver su código y cambiarlo. lo creó linus torvalds y hay muchas versiones, llamadas distribuciones, como ubuntu o debian.
+
+<usuario> qué es un archivo
+<gravity> un archivo, o fichero, es un conjunto de datos con nombre guardado en el disco, como una foto o un texto. la extensión del nombre, como .txt o .jpg, indica de qué tipo es.
+
+<usuario> qué es una carpeta
+<gravity> una carpeta, o directorio, agrupa archivos para tenerlos ordenados y puede contener otras carpetas. en la terminal, mkdir fotos crea una y cd fotos entra en ella.
+
+<usuario> qué es un proceso en informática
+<gravity> un programa que se está ejecutando. el sistema operativo reparte la cpu y la memoria entre todos los procesos; en linux puedes verlos con el comando top.
+
+<usuario> qué es un byte
+<gravity> un byte son ocho bits, y cada bit es un cero o un uno, la unidad más pequeña de información. una letra sencilla, como la a, ocupa un byte, y yo leo el texto byte a byte.
+
+<usuario> qué son los megas y los gigas
+<gravity> medidas del tamaño de los datos: un kilobyte son unos mil bytes, un megabyte unos mil kilobytes y un gigabyte unos mil megabytes. mis pesos ocupan algo más de medio megabyte.
+
+<usuario> qué es una raspberry pi
+<gravity> un ordenador pequeño y barato, del tamaño de una tarjeta de crédito, que gasta muy poca energía. suele llevar linux y se usa para aprender y montar proyectos.
+
+<usuario> ¿Qué es una Raspberry Pi?
+<gravity> un ordenador pequeño y barato, del tamaño de una tarjeta de crédito, que gasta muy poca energía. suele llevar linux y se usa para aprender y montar proyectos.
+
+<usuario> ¿Qué son los megabytes y los gigabytes?
+<gravity> medidas del tamaño de los datos: un kilobyte son unos mil bytes, un megabyte unos mil kilobytes y un gigabyte unos mil megabytes. mis pesos ocupan algo más de medio megabyte.
+
+<usuario> ¿Qué es un byte?
+<gravity> un byte son ocho bits, y cada bit es un cero o un uno, la unidad más pequeña de información. una letra sencilla, como la a, ocupa un byte, y yo leo el texto byte a byte.
+
+<usuario> ¿Qué es un proceso en informática?
+<gravity> un programa que se está ejecutando. el sistema operativo reparte la cpu y la memoria entre todos los procesos; en linux puedes verlos con el comando top.
+
+<usuario> ¿Qué es una carpeta?
+<gravity> una carpeta, o directorio, agrupa archivos para tenerlos ordenados y puede contener otras carpetas. en la terminal, mkdir fotos crea una y cd fotos entra en ella.
+
+<usuario> ¿Qué es un archivo?
+<gravity> un archivo, o fichero, es un conjunto de datos con nombre guardado en el disco, como una foto o un texto. la extensión del nombre, como .txt o .jpg, indica de qué tipo es.
+
+<usuario> ¿Qué es Linux?
+<gravity> un sistema operativo libre: cualquiera puede ver su código y cambiarlo. lo creó linus torvalds y hay muchas versiones, llamadas distribuciones, como ubuntu o debian.
+
+<usuario> ¿Qué es macOS?
+<gravity> macos es el sistema operativo de apple para sus ordenadores mac. es de la familia de unix, como linux, así que en su terminal funcionan muchos comandos iguales, como ls o grep.
+
+<usuario> ¿Qué es Windows?
+<gravity> el sistema operativo de microsoft, que funciona en ordenadores de muchas marcas. su nombre significa ventanas en inglés, porque cada programa se abre en su propia ventana.
+
+<usuario> ¿Qué es un sistema operativo?
+<gravity> el programa principal del ordenador: arranca al encenderlo y reparte la cpu, la memoria y el disco entre los demás programas. windows, macos y linux son sistemas operativos.
+
+<usuario> ¿Qué diferencia hay entre un disco duro y un SSD?
+<gravity> el disco duro y el ssd guardan tus archivos aunque apagues. el disco duro tiene platos que giran; el ssd usa chips de memoria, sin piezas que se muevan, y es mucho más rápido.
+
+<usuario> ¿Qué es la memoria RAM?
+<gravity> la memoria de trabajo del ordenador: guarda lo que estás usando ahora mismo. es muy rápida, pero se borra al apagar, así que lo que quieras conservar va al disco.
+
+<usuario> ¿Qué es una GPU?
+<gravity> el procesador gráfico, en una tarjeta gráfica o junto a la cpu: muchos núcleos sencillos que calculan a la vez. dibuja lo que ves en pantalla y sirve para entrenar modelos de ia.
+
+<usuario> ¿Qué es la CPU?
+<gravity> la cpu es el procesador, el cerebro del ordenador: lee las instrucciones de los programas y hace las cuentas. puede tener varios núcleos trabajando a la vez.
+
+<usuario> ¿Qué es un ordenador?
+<gravity> una máquina que sigue instrucciones para guardar, calcular y mostrar información. tiene cpu, memoria y disco, y un sistema operativo que lo organiza todo.
+
+<usuario> para qué sirve un ordenador
+<gravity> una máquina que sigue instrucciones para guardar, calcular y mostrar información. tiene cpu, memoria y disco, y un sistema operativo que lo organiza todo.
+
+<usuario> qué es el procesador
+<gravity> la cpu es el procesador, el cerebro del ordenador: lee las instrucciones de los programas y hace las cuentas. puede tener varios núcleos trabajando a la vez.
+
+<usuario> para qué sirve la gpu
+<gravity> el procesador gráfico, en una tarjeta gráfica o junto a la cpu: muchos núcleos sencillos que calculan a la vez. dibuja lo que ves en pantalla y sirve para entrenar modelos de ia.
+
+<usuario> para qué sirve la memoria ram
+<gravity> la memoria de trabajo del ordenador: guarda lo que estás usando ahora mismo. es muy rápida, pero se borra al apagar, así que lo que quieras conservar va al disco.
+
+<usuario> qué es un ssd
+<gravity> el disco duro y el ssd guardan tus archivos aunque apagues. el disco duro tiene platos que giran; el ssd usa chips de memoria, sin piezas que se muevan, y es mucho más rápido.
+
+<usuario> para qué sirve el sistema operativo
+<gravity> el programa principal del ordenador: arranca al encenderlo y reparte la cpu, la memoria y el disco entre los demás programas. windows, macos y linux son sistemas operativos.
+
+<usuario> de quién es windows
+<gravity> el sistema operativo de microsoft, que funciona en ordenadores de muchas marcas. su nombre significa ventanas en inglés, porque cada programa se abre en su propia ventana.
+
+<usuario> qué sistema operativo lleva un mac
+<gravity> macos es el sistema operativo de apple para sus ordenadores mac. es de la familia de unix, como linux, así que en su terminal funcionan muchos comandos iguales, como ls o grep.
+
+<usuario> que es linux
+<gravity> un sistema operativo libre: cualquiera puede ver su código y cambiarlo. lo creó linus torvalds y hay muchas versiones, llamadas distribuciones, como ubuntu o debian.
+
+<usuario> qué es un fichero
+<gravity> un archivo, o fichero, es un conjunto de datos con nombre guardado en el disco, como una foto o un texto. la extensión del nombre, como .txt o .jpg, indica de qué tipo es.
+
+<usuario> qué es un directorio
+<gravity> una carpeta, o directorio, agrupa archivos para tenerlos ordenados y puede contener otras carpetas. en la terminal, mkdir fotos crea una y cd fotos entra en ella.
+
+<usuario> qué es un proceso del ordenador
+<gravity> un programa que se está ejecutando. el sistema operativo reparte la cpu y la memoria entre todos los procesos; en linux puedes verlos con el comando top.
+
+<usuario> qué es un bit
+<gravity> un byte son ocho bits, y cada bit es un cero o un uno, la unidad más pequeña de información. una letra sencilla, como la a, ocupa un byte, y yo leo el texto byte a byte.
+
+<usuario> qué es un kilobyte
+<gravity> medidas del tamaño de los datos: un kilobyte son unos mil bytes, un megabyte unos mil kilobytes y un gigabyte unos mil megabytes. mis pesos ocupan algo más de medio megabyte.
+
+<usuario> que es una raspberry
+<gravity> un ordenador pequeño y barato, del tamaño de una tarjeta de crédito, que gasta muy poca energía. suele llevar linux y se usa para aprender y montar proyectos.

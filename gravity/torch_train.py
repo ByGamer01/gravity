@@ -305,7 +305,7 @@ def train(args):
     if args.resume:
         from .io import load
 
-        params, cfg, _ = load(args.resume)
+        params, cfg, _ = load(args.resume, gpu=False)
     else:
         cfg = build_cfg(args)
         params = M.init_params(cfg, seed=args.seed)

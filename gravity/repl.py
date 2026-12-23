@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from . import model as M
+from .backend import xp
 from .autopiloto import extraer_rutas, limpiar_correccion, parece_correccion
 from .modos import MODOS
 from .data import read_bytes
@@ -33,7 +34,8 @@ AYUDA_ES = """comandos
   /help                      esto
   /model                     qué hay cargado (pesos, parámetros, medidas)
   /params                    ver los ajustes; /params temperature 0.6 para cambiarlos
-  /learn <ruta> [--steps N]  aprender un fichero o carpeta, con el examen de olvido
+  /learn <ruta> [--steps N] [--batch N]
+                             aprender un fichero o carpeta, con el examen de olvido
   /save                      escribir en disco lo aprendido (solo si el examen lo aceptó)
   /fix <pregunta> --right "<respuesta>" [--wrong "<lo que dijo>"]
                              apuntar un fallo y la respuesta correcta
@@ -52,7 +54,8 @@ AYUDA_EN = """commands
   /help                      this
   /model                     what's loaded (weights, parameters, scores)
   /params                    show the settings; /params temperature 0.6 to change them
-  /learn <path> [--steps N]  learn a file or folder, with the forgetting test
+  /learn <path> [--steps N] [--batch N]
+                             learn a file or folder, with the forgetting test
   /save                      write what it learned to disk (only if the test accepted it)
   /fix <question> --right "<answer>" [--wrong "<what it said>"]
                              note a mistake and the right answer
@@ -404,7 +407,7 @@ class Sesion:
             seq = (prefijo + resp)[-(self.cfg["ctx"] + 1):]
             x, y = onp.array([seq[:-1]]), onp.array([seq[1:]])
             y[:, : max(len(seq) - 1 - len(resp), 0)] = -1
-            loss, _, _ = M.forward(self.params, self.cfg, x, y)
+            loss, _, _ = M.forward(self.params, self.cfg, xp.asarray(x), xp.asarray(y))
             return float(loss) / math.log(2)
 
         return bits(vacio) - bits(list(prompt_ids))
@@ -668,12 +671,18 @@ class Sesion:
     def _aprender(self, resto: str) -> str:
         partes = shlex.split(resto) if resto else []
         pasos = 200
+        lote = 8
         rutas = []
         i = 0
 
         while i < len(partes):
-            if partes[i] in ("--steps", "--steps") and i + 1 < len(partes):
+            if partes[i] == "--steps" and i + 1 < len(partes):
                 pasos = int(partes[i + 1])
+                i += 2
+                continue
+
+            if partes[i] == "--batch" and i + 1 < len(partes):
+                lote = int(partes[i + 1])
                 i += 2
                 continue
 
@@ -681,8 +690,8 @@ class Sesion:
             i += 1
 
         if not rutas:
-            self.echo(t("uso: /learn <fichero o carpeta> [--steps N]",
-                        "usage: /learn <file or folder> [--steps N]"))
+            self.echo(t("uso: /learn <fichero o carpeta> [--steps N] [--batch N]",
+                        "usage: /learn <file or folder> [--steps N] [--batch N]"))
             return "seguir"
 
         raw = read_bytes(rutas)
@@ -699,10 +708,13 @@ class Sesion:
         self.echo(t(f"aprendiendo {len(raw)/1024:.1f} kB, {pasos} pasos…",
                     f"learning {len(raw)/1024:.1f} kB, {pasos} steps…"))
 
+        # Float weights: unsaved learning, else the loaded ones if not int8 (GPU), else the file.
+        base = self.flotantes or (self.params if tipo_pedido() is None else load(self.weights)[0])
+
         try:
             params, cfg, veredicto = aprender(
-                self.flotantes or load(self.weights)[0], self.cfg, raw, replay,
-                steps=pasos, lr=1e-4, ratio=0.2, tolerance=0.05,
+                base, self.cfg, raw, replay,
+                steps=pasos, lr=1e-4, batch=lote, ratio=0.2, tolerance=0.05,
             )
         except SystemExit as exc:  # material too small for the exam
             self.echo(str(exc))
