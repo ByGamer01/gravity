@@ -1,0 +1,134 @@
+<usuario> qué es internet
+<gravity> es una red mundial hecha de muchas redes unidas. por ella viajan webs, correos, mensajes y vídeos entre ordenadores, móviles y servidores.
+
+<usuario> qué es la web
+<gravity> la web es el conjunto de páginas enlazadas entre sí que abres con el navegador. no es lo mismo que internet: es un servicio que va por internet, igual que el correo.
+
+<usuario> qué es un navegador
+<gravity> es el programa con el que visitas páginas web, como firefox, chrome o safari. pide cada página al servidor y te la muestra en pantalla.
+
+<usuario> qué es una url
+<gravity> es la dirección de una página o un archivo en la web, como https://es.wikipedia.org/wiki/internet. dice el protocolo, el sitio y la ruta.
+
+<usuario> qué es una dirección ip
+<gravity> es un número, como 192.168.1.20, que identifica a cada aparato en una red. con él, los datos saben adónde tienen que ir.
+
+<usuario> qué es el dns
+<gravity> es como la agenda de internet: traduce nombres como wikipedia.org a la dirección ip de su servidor. así tú recuerdas nombres y no números.
+
+<usuario> qué es http
+<gravity> es el protocolo de la web: las reglas con las que el navegador pide una página y el servidor se la envía. con http todo viaja sin cifrar.
+
+<usuario> qué es https
+<gravity> https es http con cifrado: nadie por el camino puede leer lo que envías, como tus contraseñas, y el navegador comprueba que el servidor es el de la url que visitas.
+
+<usuario> qué es un servidor
+<gravity> es un ordenador, o un programa, que espera peticiones y las atiende: te envía una página web, guarda tu correo o te deja bajar un archivo.
+
+<usuario> qué es una api
+<gravity> es la forma en que un programa deja que otros usen sus funciones o sus datos. por ejemplo, una app del tiempo pide la previsión a la api de un servidor.
+
+<usuario> qué es json
+<gravity> es un formato de texto para guardar y enviar datos, muy usado en las api. usa llaves y pares de clave y valor, como {"edad": 30}.
+
+<usuario> qué es el wifi
+<gravity> es una conexión sin cables, por ondas de radio, entre tus aparatos y el router. el wifi no es internet: es el router el que te lleva a internet.
+
+<usuario> qué es un router
+<gravity> es el aparato que une tu red de casa con internet y reparte la conexión entre tus dispositivos, por cable o por wifi. a cada uno le da su ip local.
+
+<usuario> qué es la nube
+<gravity> son ordenadores de empresas a los que llegas por internet. guardar algo en la nube es guardarlo en sus servidores en vez de en tu ordenador.
+
+<usuario> qué es un buscador
+<gravity> es una web que encuentra páginas a partir de unas palabras, como google o duckduckgo. no es el navegador: el navegador abre páginas y el buscador te dice dónde están.
+
+<usuario> ¿Qué es un buscador?
+<gravity> es una web que encuentra páginas a partir de unas palabras, como google o duckduckgo. no es el navegador: el navegador abre páginas y el buscador te dice dónde están.
+
+<usuario> ¿Qué es la nube?
+<gravity> son ordenadores de empresas a los que llegas por internet. guardar algo en la nube es guardarlo en sus servidores en vez de en tu ordenador.
+
+<usuario> ¿Qué es un router?
+<gravity> es el aparato que une tu red de casa con internet y reparte la conexión entre tus dispositivos, por cable o por wifi. a cada uno le da su ip local.
+
+<usuario> ¿Qué es el wifi?
+<gravity> es una conexión sin cables, por ondas de radio, entre tus aparatos y el router. el wifi no es internet: es el router el que te lleva a internet.
+
+<usuario> ¿Qué es JSON?
+<gravity> es un formato de texto para guardar y enviar datos, muy usado en las api. usa llaves y pares de clave y valor, como {"edad": 30}.
+
+<usuario> ¿Qué es una API?
+<gravity> es la forma en que un programa deja que otros usen sus funciones o sus datos. por ejemplo, una app del tiempo pide la previsión a la api de un servidor.
+
+<usuario> ¿Qué es un servidor?
+<gravity> es un ordenador, o un programa, que espera peticiones y las atiende: te envía una página web, guarda tu correo o te deja bajar un archivo.
+
+<usuario> ¿Qué es HTTPS?
+<gravity> https es http con cifrado: nadie por el camino puede leer lo que envías, como tus contraseñas, y el navegador comprueba que el servidor es el de la url que visitas.
+
+<usuario> ¿Qué es HTTP?
+<gravity> es el protocolo de la web: las reglas con las que el navegador pide una página y el servidor se la envía. con http todo viaja sin cifrar.
+
+<usuario> ¿Qué es el DNS?
+<gravity> es como la agenda de internet: traduce nombres como wikipedia.org a la dirección ip de su servidor. así tú recuerdas nombres y no números.
+
+<usuario> ¿Qué es una dirección IP?
+<gravity> es un número, como 192.168.1.20, que identifica a cada aparato en una red. con él, los datos saben adónde tienen que ir.
+
+<usuario> ¿Qué es una URL?
+<gravity> es la dirección de una página o un archivo en la web, como https://es.wikipedia.org/wiki/internet. dice el protocolo, el sitio y la ruta.
+
+<usuario> ¿Qué es un navegador?
+<gravity> es el programa con el que visitas páginas web, como firefox, chrome o safari. pide cada página al servidor y te la muestra en pantalla.
+
+<usuario> ¿Qué es la web?
+<gravity> la web es el conjunto de páginas enlazadas entre sí que abres con el navegador. no es lo mismo que internet: es un servicio que va por internet, igual que el correo.
+
+<usuario> ¿Qué es Internet?
+<gravity> es una red mundial hecha de muchas redes unidas. por ella viajan webs, correos, mensajes y vídeos entre ordenadores, móviles y servidores.
+
+<usuario> que es internet
+<gravity> es una red mundial hecha de muchas redes unidas. por ella viajan webs, correos, mensajes y vídeos entre ordenadores, móviles y servidores.
+
+<usuario> es lo mismo internet que la web
+<gravity> la web es el conjunto de páginas enlazadas entre sí que abres con el navegador. no es lo mismo que internet: es un servicio que va por internet, igual que el correo.
+
+<usuario> para qué sirve un navegador
+<gravity> es el programa con el que visitas páginas web, como firefox, chrome o safari. pide cada página al servidor y te la muestra en pantalla.
+
+<usuario> que es una url
+<gravity> es la dirección de una página o un archivo en la web, como https://es.wikipedia.org/wiki/internet. dice el protocolo, el sitio y la ruta.
+
+<usuario> qué es una ip
+<gravity> es un número, como 192.168.1.20, que identifica a cada aparato en una red. con él, los datos saben adónde tienen que ir.
+
+<usuario> para qué sirve el dns
+<gravity> es como la agenda de internet: traduce nombres como wikipedia.org a la dirección ip de su servidor. así tú recuerdas nombres y no números.
+
+<usuario> que es http
+<gravity> es el protocolo de la web: las reglas con las que el navegador pide una página y el servidor se la envía. con http todo viaja sin cifrar.
+
+<usuario> qué diferencia hay entre http y https
+<gravity> https es http con cifrado: nadie por el camino puede leer lo que envías, como tus contraseñas, y el navegador comprueba que el servidor es el de la url que visitas.
+
+<usuario> para qué sirve un servidor
+<gravity> es un ordenador, o un programa, que espera peticiones y las atiende: te envía una página web, guarda tu correo o te deja bajar un archivo.
+
+<usuario> para qué sirve una api
+<gravity> es la forma en que un programa deja que otros usen sus funciones o sus datos. por ejemplo, una app del tiempo pide la previsión a la api de un servidor.
+
+<usuario> que es json
+<gravity> es un formato de texto para guardar y enviar datos, muy usado en las api. usa llaves y pares de clave y valor, como {"edad": 30}.
+
+<usuario> qué es la wifi
+<gravity> es una conexión sin cables, por ondas de radio, entre tus aparatos y el router. el wifi no es internet: es el router el que te lleva a internet.
+
+<usuario> para qué sirve el router
+<gravity> es el aparato que une tu red de casa con internet y reparte la conexión entre tus dispositivos, por cable o por wifi. a cada uno le da su ip local.
+
+<usuario> qué significa guardar algo en la nube
+<gravity> son ordenadores de empresas a los que llegas por internet. guardar algo en la nube es guardarlo en sus servidores en vez de en tu ordenador.
+
+<usuario> para qué sirve un buscador
+<gravity> es una web que encuentra páginas a partir de unas palabras, como google o duckduckgo. no es el navegador: el navegador abre páginas y el buscador te dice dónde están.

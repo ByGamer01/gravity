@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .backend import to_numpy
+from .backend import is_gpu, to_numpy, xp
 from .model import init_params, n_params
 
 META_KEY = "__meta__"
@@ -115,11 +115,13 @@ DIMINUTO = {"vocab": 4, "ctx": 2, "d_model": 4, "d_ff": 4, "d_latent": 4, "d_ff_
             "d_ff_shared": 4, "kda_dim": 4}
 
 
-def load(path, quantized: bool | None = None, cuant: str | None = None):
+def load(path, quantized: bool | None = None, cuant: str | None = None, gpu: bool = True):
     """Returns (params, cfg, meta).
 
     With `cuant` ("q8" or "q4") each matrix is converted to int8/int4 as it is
     read, so the full model is never held in float32 (see gravity/cuant.py).
+    With the CuPy backend the float weights go to the GPU, where the NumPy code needs
+    them, unless `gpu=False` (torch_train converts them itself and needs no CuPy copy).
     """
     with np.load(Path(path), allow_pickle=False) as z:
         meta = json.loads(str(z[META_KEY]) if META_KEY in z.files else "{}") or {}
@@ -129,6 +131,9 @@ def load(path, quantized: bool | None = None, cuant: str | None = None):
             params = cargar(z, cuant)
         else:
             params = dequantize({k: z[k] for k in z.files if k != META_KEY})
+
+            if gpu and is_gpu():
+                params = {k: xp.asarray(v) for k, v in params.items()}
 
     cfg = meta.get("cfg") or dict(DEFAULTS_FALLBACK)
     # ints stay ints; "arch" is a string and a real float (moe_balance = 0.01)

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Breaking:** every command, flag, mode, slash command, MCP tool, setting and API route is now in English with no Spanish aliases (e.g. `gravity fix`, `gravity voice`, `--mode ask`, `/exit`, `~/.gravity/settings.json`), `scripts/conversar.py --ai vibe` lets Mistral Vibe write the conversation data, and code comments, docstrings, test names, secondary READMEs and the Colab notebook are in English, while the model's Spanish data, phrase rules and messages are unchanged, and `serve` adds an OpenAI-compatible `/v1/chat/completions` endpoint, and `train --sft` fine-tunes on chat replies only, with no loss on the user's turn.
+**Breaking:** every command, flag, mode, slash command, MCP tool, setting and API route is now in English with no Spanish aliases (e.g. `gravity fix`, `gravity voice`, `--mode ask`, `/exit`, `~/.gravity/settings.json`), `scripts/conversar.py --ai vibe` lets Mistral Vibe write the conversation data, and code comments, docstrings, test names, secondary READMEs and the Colab notebook are in English, while the model's Spanish data, phrase rules and messages are unchanged, and `serve` adds an OpenAI-compatible `/v1/chat/completions` endpoint, `train --sft` fine-tunes on chat replies only, with no loss on the user's turn, a saved checkpoint now loads, talks and learns on an NVIDIA GPU through CuPy 13 or later, `/learn` takes `--batch`, and `scripts/ensenar.py` teaches Gravity the 134 lessons in `data/lecciones` with `/learn` and asks it before and after.
 
 ## [0.0.1] - 2026-12-16
 

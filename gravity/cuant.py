@@ -27,6 +27,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .backend import is_gpu
+
 # POR_DEFECTO: measured, same exam score and bpb as float32 with 1/4 of the RAM.
 # TABLAS: indexed by row; `wte` is also multiplied transposed.
 QK = 32
@@ -175,10 +177,11 @@ def tipo_pedido(tipo: str | None = None) -> str | None:
 
     The type comes from the argument or GRAVITY_QUANT; q8 by default.
 
-    `GRAVITY_QUANT=f32` reverts to float32 (for comparison or debugging).
+    `GRAVITY_QUANT=f32` reverts to float32 (for comparison or debugging). Never on the GPU:
+    these kernels are C on the CPU, so there the weights stay float32.
     """
     tipo = (tipo or os.environ.get("GRAVITY_QUANT") or POR_DEFECTO).strip().lower()
-    return tipo if tipo in TIPOS and biblioteca() is not None else None
+    return tipo if tipo in TIPOS and not is_gpu() and biblioteca() is not None else None
 
 
 def _cuantiza_uno(k, w, tipo):

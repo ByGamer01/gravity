@@ -208,10 +208,11 @@ def moe_mlp_backward(params, k, cfg, c, dz_bt, g):
         dxlat[tok] += dpre @ params[k + f"e{e}.w1"].T
         dsel[tok] += dcoef[:, None] * (part[tok] == e)
 
-    # softmax over the selected experts only (masked by construction)
+    # softmax over the selected experts only (masked by construction); fancy indexing,
+    # not put_along_axis, which CuPy only has from version 14
     dwsel = wsel * (dsel - (wsel * dsel).sum(-1, keepdims=True))
     dlogits = np.zeros((x.shape[0], cfg["n_experts"]), np.float32)
-    np.put_along_axis(dlogits, part, dwsel, axis=-1)
+    dlogits[np.arange(dlogits.shape[0])[:, None], part] = dwsel
     g[k + "gate_w"] = x.T @ dlogits
     dx += dlogits @ params[k + "gate_w"].T
     g[k + "down_w"] = x.T @ dxlat
@@ -719,7 +720,9 @@ def next_token(last, temperature=0.8, top_k=None, rng=None):
         kth = onp.partition(z, -top_k, axis=-1)[:, -top_k][:, None]
         z = onp.where(z < kth, onp.float32(-1e30), z)
 
-    cdf = onp.cumsum(softmax(z), axis=-1)
+    # z is on the host: NumPy's softmax, not the backend's (CuPy refuses host arrays).
+    e = onp.exp(z - z.max(axis=-1, keepdims=True))
+    cdf = onp.cumsum(e / e.sum(axis=-1, keepdims=True), axis=-1)
     u = rng.random((cdf.shape[0], 1)).astype(onp.float32)
     return onp.minimum((cdf < u).sum(-1), z.shape[-1] - 1)
 

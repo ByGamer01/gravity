@@ -11,6 +11,9 @@ learn-log.jsonl
 build/
 dist/
 weights/*-learned.npz
+weights/*-learned.json
+weights/*-quick.npz
+weights/*-quick.json
 data/dart/
 data/chat/correcciones.txt
 weights/errores.jsonl

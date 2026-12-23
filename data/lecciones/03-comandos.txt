@@ -1,0 +1,125 @@
+<usuario> qué hace grep
+<gravity> grep busca un texto dentro de ficheros y te enseña las líneas donde sale. por ejemplo, grep hola notas.txt saca las líneas de notas.txt que llevan hola.
+
+<usuario> qué hace find
+<gravity> find busca archivos por nombre, tamaño o fecha, y mira también en las subcarpetas. por ejemplo, find . -name '*.txt' encuentra todos los txt desde la carpeta donde estás.
+
+<usuario> qué es el comando sed
+<gravity> el comando sed edita texto al vuelo, sobre todo para sustituir palabras: sed 's/gato/perro/g' cuento.txt cambia gato por perro y enseña el resultado sin tocar el fichero.
+
+<usuario> qué es awk
+<gravity> awk es un pequeño lenguaje para texto por columnas: parte cada línea en campos. por ejemplo, awk '{print $1}' datos.txt saca la primera palabra de cada línea.
+
+<usuario> para qué sirven sort y uniq
+<gravity> sort ordena las líneas y uniq quita las repetidas que van seguidas, por eso suelen ir juntos. por ejemplo, sort nombres.txt | uniq deja cada nombre una sola vez.
+
+<usuario> qué hace wc
+<gravity> wc cuenta líneas, palabras y bytes; el nombre viene de word count. con -l solo cuenta líneas: wc -l notas.txt te dice cuántas tiene notas.txt.
+
+<usuario> qué es la tubería en la terminal
+<gravity> la tubería, o pipe, es la barra vertical |: pasa la salida de un comando a la entrada del siguiente. por ejemplo, ls | grep foto enseña solo los nombres que llevan foto.
+
+<usuario> qué diferencia hay entre > y >>
+<gravity> con > guardas la salida de un comando en un fichero y borras lo que tuviera; con >> la añades al final. por ejemplo, echo hola >> notas.txt añade hola sin borrar nada.
+
+<usuario> qué hace chmod
+<gravity> chmod cambia los permisos de un archivo: leer (r), escribir (w) y ejecutar (x). por ejemplo, chmod +x script.sh hace que puedas ejecutar ese script.
+
+<usuario> qué es sudo
+<gravity> sudo ejecuta un comando como administrador, el usuario root, y suele pedirte tu contraseña. por ejemplo, sudo reboot reinicia el ordenador. úsalo con cuidado.
+
+<usuario> qué hacen ps y kill
+<gravity> ps aux enseña los procesos en marcha, cada uno con su número o pid. kill 1234 le pide al proceso 1234 que se cierre, y con kill -9 lo cierras a la fuerza.
+
+<usuario> qué es curl
+<gravity> curl habla con servidores web desde la terminal: descarga páginas, ficheros o datos. por ejemplo, curl -o web.html https://example.com guarda esa página en web.html.
+
+<usuario> qué es ssh
+<gravity> ssh te abre la terminal de otro ordenador, como una raspberry, por la red y con la conexión cifrada. por ejemplo, ssh ana@192.168.1.50 entra como ana en esa máquina.
+
+<usuario> cómo paro un comando en la terminal
+<gravity> pulsa ctrl-c en la terminal: le manda al programa una señal para que se pare y te devuelve el control. si aun así no se cierra, usa kill desde otra terminal.
+
+<usuario> ¿Cómo paro un comando en la terminal?
+<gravity> pulsa ctrl-c en la terminal: le manda al programa una señal para que se pare y te devuelve el control. si aun así no se cierra, usa kill desde otra terminal.
+
+<usuario> ¿Qué es SSH?
+<gravity> ssh te abre la terminal de otro ordenador, como una raspberry, por la red y con la conexión cifrada. por ejemplo, ssh ana@192.168.1.50 entra como ana en esa máquina.
+
+<usuario> ¿Qué es curl?
+<gravity> curl habla con servidores web desde la terminal: descarga páginas, ficheros o datos. por ejemplo, curl -o web.html https://example.com guarda esa página en web.html.
+
+<usuario> ¿Qué hacen los comandos ps y kill?
+<gravity> ps aux enseña los procesos en marcha, cada uno con su número o pid. kill 1234 le pide al proceso 1234 que se cierre, y con kill -9 lo cierras a la fuerza.
+
+<usuario> ¿Qué es sudo?
+<gravity> sudo ejecuta un comando como administrador, el usuario root, y suele pedirte tu contraseña. por ejemplo, sudo reboot reinicia el ordenador. úsalo con cuidado.
+
+<usuario> ¿Qué hace el comando chmod?
+<gravity> chmod cambia los permisos de un archivo: leer (r), escribir (w) y ejecutar (x). por ejemplo, chmod +x script.sh hace que puedas ejecutar ese script.
+
+<usuario> ¿Qué diferencia hay entre > y >> en la terminal?
+<gravity> con > guardas la salida de un comando en un fichero y borras lo que tuviera; con >> la añades al final. por ejemplo, echo hola >> notas.txt añade hola sin borrar nada.
+
+<usuario> ¿Qué es la tubería en la terminal?
+<gravity> la tubería, o pipe, es la barra vertical |: pasa la salida de un comando a la entrada del siguiente. por ejemplo, ls | grep foto enseña solo los nombres que llevan foto.
+
+<usuario> ¿Qué hace el comando wc?
+<gravity> wc cuenta líneas, palabras y bytes; el nombre viene de word count. con -l solo cuenta líneas: wc -l notas.txt te dice cuántas tiene notas.txt.
+
+<usuario> ¿Para qué sirven sort y uniq?
+<gravity> sort ordena las líneas y uniq quita las repetidas que van seguidas, por eso suelen ir juntos. por ejemplo, sort nombres.txt | uniq deja cada nombre una sola vez.
+
+<usuario> ¿Qué es awk?
+<gravity> awk es un pequeño lenguaje para texto por columnas: parte cada línea en campos. por ejemplo, awk '{print $1}' datos.txt saca la primera palabra de cada línea.
+
+<usuario> ¿Qué es el comando sed?
+<gravity> el comando sed edita texto al vuelo, sobre todo para sustituir palabras: sed 's/gato/perro/g' cuento.txt cambia gato por perro y enseña el resultado sin tocar el fichero.
+
+<usuario> ¿Qué hace el comando find?
+<gravity> find busca archivos por nombre, tamaño o fecha, y mira también en las subcarpetas. por ejemplo, find . -name '*.txt' encuentra todos los txt desde la carpeta donde estás.
+
+<usuario> ¿Qué hace el comando grep?
+<gravity> grep busca un texto dentro de ficheros y te enseña las líneas donde sale. por ejemplo, grep hola notas.txt saca las líneas de notas.txt que llevan hola.
+
+<usuario> para qué sirve grep
+<gravity> grep busca un texto dentro de ficheros y te enseña las líneas donde sale. por ejemplo, grep hola notas.txt saca las líneas de notas.txt que llevan hola.
+
+<usuario> para qué sirve find
+<gravity> find busca archivos por nombre, tamaño o fecha, y mira también en las subcarpetas. por ejemplo, find . -name '*.txt' encuentra todos los txt desde la carpeta donde estás.
+
+<usuario> para qué sirve el comando sed
+<gravity> el comando sed edita texto al vuelo, sobre todo para sustituir palabras: sed 's/gato/perro/g' cuento.txt cambia gato por perro y enseña el resultado sin tocar el fichero.
+
+<usuario> para qué sirve awk
+<gravity> awk es un pequeño lenguaje para texto por columnas: parte cada línea en campos. por ejemplo, awk '{print $1}' datos.txt saca la primera palabra de cada línea.
+
+<usuario> qué hace uniq
+<gravity> sort ordena las líneas y uniq quita las repetidas que van seguidas, por eso suelen ir juntos. por ejemplo, sort nombres.txt | uniq deja cada nombre una sola vez.
+
+<usuario> para qué sirve wc
+<gravity> wc cuenta líneas, palabras y bytes; el nombre viene de word count. con -l solo cuenta líneas: wc -l notas.txt te dice cuántas tiene notas.txt.
+
+<usuario> qué es un pipe
+<gravity> la tubería, o pipe, es la barra vertical |: pasa la salida de un comando a la entrada del siguiente. por ejemplo, ls | grep foto enseña solo los nombres que llevan foto.
+
+<usuario> cómo guardo la salida de un comando en un fichero
+<gravity> con > guardas la salida de un comando en un fichero y borras lo que tuviera; con >> la añades al final. por ejemplo, echo hola >> notas.txt añade hola sin borrar nada.
+
+<usuario> para qué sirve chmod
+<gravity> chmod cambia los permisos de un archivo: leer (r), escribir (w) y ejecutar (x). por ejemplo, chmod +x script.sh hace que puedas ejecutar ese script.
+
+<usuario> para qué sirve sudo
+<gravity> sudo ejecuta un comando como administrador, el usuario root, y suele pedirte tu contraseña. por ejemplo, sudo reboot reinicia el ordenador. úsalo con cuidado.
+
+<usuario> para qué sirve kill
+<gravity> ps aux enseña los procesos en marcha, cada uno con su número o pid. kill 1234 le pide al proceso 1234 que se cierre, y con kill -9 lo cierras a la fuerza.
+
+<usuario> para qué sirve curl
+<gravity> curl habla con servidores web desde la terminal: descarga páginas, ficheros o datos. por ejemplo, curl -o web.html https://example.com guarda esa página en web.html.
+
+<usuario> para qué sirve ssh
+<gravity> ssh te abre la terminal de otro ordenador, como una raspberry, por la red y con la conexión cifrada. por ejemplo, ssh ana@192.168.1.50 entra como ana en esa máquina.
+
+<usuario> para qué sirve ctrl-c en la terminal
+<gravity> pulsa ctrl-c en la terminal: le manda al programa una señal para que se pare y te devuelve el control. si aun así no se cierra, usa kill desde otra terminal.

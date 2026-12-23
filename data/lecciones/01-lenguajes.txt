@@ -1,0 +1,134 @@
+<usuario> qué es un lenguaje de programación
+<gravity> es un idioma con reglas estrictas para darle órdenes al ordenador. tú escribes el programa y un compilador o un intérprete lo traduce a lo que entiende la máquina.
+
+<usuario> qué diferencia hay entre compilador e intérprete
+<gravity> el compilador traduce todo el programa de una vez, antes de ejecutarlo; el intérprete lo va leyendo y ejecutando sobre la marcha. c se compila y python suele interpretarse.
+
+<usuario> qué es dart
+<gravity> dart es un lenguaje creado por google, con una sintaxis parecida a java y javascript. compila a código máquina o a javascript, y con él se hacen las apps de flutter.
+
+<usuario> qué es flutter
+<gravity> flutter es un framework de google para hacer apps de móvil, web y escritorio con un solo código. no es un lenguaje: se programa en dart. se empieza con flutter create mi_app.
+
+<usuario> qué es python
+<gravity> python es un lenguaje fácil de leer en el que la sangría marca los bloques. se usa para datos, ia y automatizar tareas, y yo mismo estoy escrito en python.
+
+<usuario> qué es javascript
+<gravity> javascript es el lenguaje que da vida a las páginas web: corre en el navegador y responde a clics y teclas. con node va también en servidores. pese al nombre, no es java.
+
+<usuario> qué es typescript
+<gravity> typescript es javascript con tipos: dices si algo es un número o un texto y te avisa de errores antes de ejecutar. lo creó microsoft y al final se convierte en javascript.
+
+<usuario> qué es java
+<gravity> java es un lenguaje que se compila para su máquina virtual, así el mismo programa funciona en windows, mac o linux. se usa mucho en empresas y en android.
+
+<usuario> qué es kotlin
+<gravity> kotlin es un lenguaje de jetbrains que funciona en la máquina virtual de java y se mezcla bien con su código. es más conciso que java y se usa mucho en apps de android.
+
+<usuario> qué es el lenguaje swift
+<gravity> swift es el lenguaje de apple para crear apps de iphone, ipad y mac. llegó para relevar a objective-c y es más fácil de leer y más seguro.
+
+<usuario> qué es el lenguaje c
+<gravity> c es un lenguaje rápido y cercano a la máquina, donde tú reservas y liberas la memoria. se usa en sistemas operativos y aparatos pequeños: casi todo el núcleo de linux es c.
+
+<usuario> qué es rust
+<gravity> rust es un lenguaje tan rápido como c que revisa el uso de la memoria al compilar, y así evita muchos fallos graves. lo impulsó mozilla.
+
+<usuario> qué es el lenguaje go
+<gravity> go, también llamado golang, es un lenguaje de google sencillo y rápido de compilar. está pensado para servidores que hacen muchas tareas a la vez; docker está hecho en go.
+
+<usuario> qué es sql
+<gravity> sql es el lenguaje para consultar y cambiar datos guardados en tablas de una base de datos. por ejemplo, select nombre from clientes; te devuelve el nombre de cada cliente.
+
+<usuario> qué son html y css
+<gravity> html dice qué hay en una página web y css cómo se ve: colores, letras y posiciones. describen, no programan, así que no son lenguajes de programación en sentido estricto.
+
+<usuario> ¿Qué son HTML y CSS?
+<gravity> html dice qué hay en una página web y css cómo se ve: colores, letras y posiciones. describen, no programan, así que no son lenguajes de programación en sentido estricto.
+
+<usuario> ¿Qué es SQL?
+<gravity> sql es el lenguaje para consultar y cambiar datos guardados en tablas de una base de datos. por ejemplo, select nombre from clientes; te devuelve el nombre de cada cliente.
+
+<usuario> ¿Qué es el lenguaje Go?
+<gravity> go, también llamado golang, es un lenguaje de google sencillo y rápido de compilar. está pensado para servidores que hacen muchas tareas a la vez; docker está hecho en go.
+
+<usuario> ¿Qué es Rust?
+<gravity> rust es un lenguaje tan rápido como c que revisa el uso de la memoria al compilar, y así evita muchos fallos graves. lo impulsó mozilla.
+
+<usuario> ¿Qué es el lenguaje C?
+<gravity> c es un lenguaje rápido y cercano a la máquina, donde tú reservas y liberas la memoria. se usa en sistemas operativos y aparatos pequeños: casi todo el núcleo de linux es c.
+
+<usuario> ¿Qué es el lenguaje Swift?
+<gravity> swift es el lenguaje de apple para crear apps de iphone, ipad y mac. llegó para relevar a objective-c y es más fácil de leer y más seguro.
+
+<usuario> ¿Qué es Kotlin?
+<gravity> kotlin es un lenguaje de jetbrains que funciona en la máquina virtual de java y se mezcla bien con su código. es más conciso que java y se usa mucho en apps de android.
+
+<usuario> ¿Qué es Java?
+<gravity> java es un lenguaje que se compila para su máquina virtual, así el mismo programa funciona en windows, mac o linux. se usa mucho en empresas y en android.
+
+<usuario> ¿Qué es TypeScript?
+<gravity> typescript es javascript con tipos: dices si algo es un número o un texto y te avisa de errores antes de ejecutar. lo creó microsoft y al final se convierte en javascript.
+
+<usuario> ¿Qué es JavaScript?
+<gravity> javascript es el lenguaje que da vida a las páginas web: corre en el navegador y responde a clics y teclas. con node va también en servidores. pese al nombre, no es java.
+
+<usuario> ¿Qué es Python?
+<gravity> python es un lenguaje fácil de leer en el que la sangría marca los bloques. se usa para datos, ia y automatizar tareas, y yo mismo estoy escrito en python.
+
+<usuario> ¿Qué es Flutter?
+<gravity> flutter es un framework de google para hacer apps de móvil, web y escritorio con un solo código. no es un lenguaje: se programa en dart. se empieza con flutter create mi_app.
+
+<usuario> ¿Qué es Dart?
+<gravity> dart es un lenguaje creado por google, con una sintaxis parecida a java y javascript. compila a código máquina o a javascript, y con él se hacen las apps de flutter.
+
+<usuario> ¿Qué diferencia hay entre un compilador y un intérprete?
+<gravity> el compilador traduce todo el programa de una vez, antes de ejecutarlo; el intérprete lo va leyendo y ejecutando sobre la marcha. c se compila y python suele interpretarse.
+
+<usuario> ¿Qué es un lenguaje de programación?
+<gravity> es un idioma con reglas estrictas para darle órdenes al ordenador. tú escribes el programa y un compilador o un intérprete lo traduce a lo que entiende la máquina.
+
+<usuario> que es un lenguaje de programacion
+<gravity> es un idioma con reglas estrictas para darle órdenes al ordenador. tú escribes el programa y un compilador o un intérprete lo traduce a lo que entiende la máquina.
+
+<usuario> que diferencia hay entre compilador e interprete
+<gravity> el compilador traduce todo el programa de una vez, antes de ejecutarlo; el intérprete lo va leyendo y ejecutando sobre la marcha. c se compila y python suele interpretarse.
+
+<usuario> que es el lenguaje de programacion dart
+<gravity> dart es un lenguaje creado por google, con una sintaxis parecida a java y javascript. compila a código máquina o a javascript, y con él se hacen las apps de flutter.
+
+<usuario> flutter es un lenguaje
+<gravity> flutter es un framework de google para hacer apps de móvil, web y escritorio con un solo código. no es un lenguaje: se programa en dart. se empieza con flutter create mi_app.
+
+<usuario> para qué sirve python
+<gravity> python es un lenguaje fácil de leer en el que la sangría marca los bloques. se usa para datos, ia y automatizar tareas, y yo mismo estoy escrito en python.
+
+<usuario> para qué sirve javascript
+<gravity> javascript es el lenguaje que da vida a las páginas web: corre en el navegador y responde a clics y teclas. con node va también en servidores. pese al nombre, no es java.
+
+<usuario> para qué sirve typescript
+<gravity> typescript es javascript con tipos: dices si algo es un número o un texto y te avisa de errores antes de ejecutar. lo creó microsoft y al final se convierte en javascript.
+
+<usuario> para qué sirve java
+<gravity> java es un lenguaje que se compila para su máquina virtual, así el mismo programa funciona en windows, mac o linux. se usa mucho en empresas y en android.
+
+<usuario> para qué sirve kotlin
+<gravity> kotlin es un lenguaje de jetbrains que funciona en la máquina virtual de java y se mezcla bien con su código. es más conciso que java y se usa mucho en apps de android.
+
+<usuario> para qué sirve el lenguaje swift
+<gravity> swift es el lenguaje de apple para crear apps de iphone, ipad y mac. llegó para relevar a objective-c y es más fácil de leer y más seguro.
+
+<usuario> para qué sirve el lenguaje c
+<gravity> c es un lenguaje rápido y cercano a la máquina, donde tú reservas y liberas la memoria. se usa en sistemas operativos y aparatos pequeños: casi todo el núcleo de linux es c.
+
+<usuario> que es rust
+<gravity> rust es un lenguaje tan rápido como c que revisa el uso de la memoria al compilar, y así evita muchos fallos graves. lo impulsó mozilla.
+
+<usuario> qué es golang
+<gravity> go, también llamado golang, es un lenguaje de google sencillo y rápido de compilar. está pensado para servidores que hacen muchas tareas a la vez; docker está hecho en go.
+
+<usuario> para qué sirve sql
+<gravity> sql es el lenguaje para consultar y cambiar datos guardados en tablas de una base de datos. por ejemplo, select nombre from clientes; te devuelve el nombre de cada cliente.
+
+<usuario> para qué sirven html y css
+<gravity> html dice qué hay en una página web y css cómo se ve: colores, letras y posiciones. describen, no programan, así que no son lenguajes de programación en sentido estricto.

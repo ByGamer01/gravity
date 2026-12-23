@@ -92,6 +92,7 @@ def learn(params, cfg, material: bytes, replay: bytes, steps=200, lr=1e-4, batch
         # Only trainable weights go through AdamW: frozen ones are untouched, weight decay included.
         vivos = params if entrenables is None else {k: params[k] for k in entrenables}
         opt.step(vivos, grads, lr=cosine_lr(step - 1, steps, lr, warmup=max(steps // 20, 5)))
+        del grads  # freed before the next forward, not after it: one gradient set at a time
         losses.append(float(loss))
 
         if log_every and step % log_every == 0:
@@ -111,7 +112,7 @@ def aprender(params, cfg, raw: bytes, replay: bytes, steps=200, lr=1e-4, batch=8
     """
     # Defensive copy: AdamW updates in place, so without this a rejected attempt
     # would leave the weights (and the service) modified even if never saved.
-    params = {k: np.array(v, copy=True) for k, v in params.items()}
+    params = {k: xp.array(v, copy=True) for k, v in params.items()}
     material_train, material_holdout = split_material(raw)
     antes_nuevo = bpb(params, cfg, to_array(material_holdout), n_windows=4)
     antes_viejo = bpb(params, cfg, to_array(replay), n_windows=4) if replay else float("nan")
