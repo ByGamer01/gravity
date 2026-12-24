@@ -38,20 +38,20 @@ def info(argv):
     import argparse
     import json
 
-    from .io import describe, load, resolve_weights
+    from .io import describe, read_meta, resolve_weights
 
     ap = argparse.ArgumentParser(prog="gravity info")
     ap.add_argument("--weights", default=None)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     args.weights = str(resolve_weights(args.weights))
-    params, cfg, meta = load(args.weights)
-    data = {"weights": args.weights, "config": describe(cfg), "meta": meta}
+    meta = read_meta(args.weights)
+    data = {"weights": args.weights, "config": describe(meta.get("cfg") or {}), "meta": meta}
 
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
     else:
-        print(f"{args.weights}\n  {describe(cfg)}")
+        print(f"{args.weights}\n  {data['config']}")
 
         for k, v in meta.items():
             if k != "cfg":

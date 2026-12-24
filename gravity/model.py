@@ -381,8 +381,12 @@ def n_params(cfg):
 # --------------------------------------------------------------------------- #
 # forward / backward
 # --------------------------------------------------------------------------- #
-def forward(params, cfg, idx, targets=None, mask=None):
-    """Returns (loss or None, logits, cache).  cache is consumed by backward."""
+def forward(params, cfg, idx, targets=None, mask=None, keep=True):
+    """Returns (loss or None, logits, cache).  cache is consumed by backward.
+
+    keep=False is for scoring only: the k3 block without mHC then keeps no layer's cache
+    (~970 MiB at ctx 256 on the 0.5B) and backward is impossible. Other blocks ignore it.
+    """
     D, H, L = cfg["d_model"], cfg["n_head"], cfg["n_layer"]
     Dh = D // H
     B, T = idx.shape
@@ -394,7 +398,7 @@ def forward(params, cfg, idx, targets=None, mask=None):
         if cfg.get("hyper"):
             return _forward_k3_hc(params, cfg, idx, h, targets, mask)
 
-        return _forward_k3(params, cfg, idx, h, targets, mask)
+        return _forward_k3(params, cfg, idx, h, targets, mask, keep)
 
     for i in range(L):
         k = f"l{i}."
@@ -440,7 +444,7 @@ def forward(params, cfg, idx, targets=None, mask=None):
     return loss, logits, cache
 
 
-def _forward_k3(params, cfg, idx, h, targets, mask):
+def _forward_k3(params, cfg, idx, h, targets, mask, keep=True):
     from . import k3
 
     D = cfg["d_model"]
@@ -449,12 +453,14 @@ def _forward_k3(params, cfg, idx, h, targets, mask):
 
     for k in (f"l{i}." for i in range(cfg["n_layer"])):
         xn, c1 = k3.rmsnorm(h, params[k + "ln1_g"])
-        y, ck = k3.kda_forward(params, k, xn, cfg)
+        y, ck = k3.kda_forward(params, k, xn, cfg, keep)
         h = h + y
         xn2, c2 = k3.rmsnorm(h, params[k + "ln2_g"])
-        z, cm = k3.moe_forward(params, k, xn2, cfg)
+        z, cm = k3.moe_forward(params, k, xn2, cfg, keep)
         h = h + z
-        layers.append(dict(ln1=c1, kda=ck, ln2=c2, moe=cm))
+
+        if keep:
+            layers.append(dict(ln1=c1, kda=ck, ln2=c2, moe=cm))
 
     hf, cf = k3.rmsnorm(h, params["lnf_g"])
     hf2 = hf.reshape(-1, D)
