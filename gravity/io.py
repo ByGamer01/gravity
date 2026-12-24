@@ -73,10 +73,11 @@ def quantize(params: dict) -> dict:
 
 
 def dequantize(arrays) -> dict:
+    """Float32 params; `arrays` may be an open .npz, then read one array at a time."""
     params = {}
 
     for name, arr in arrays.items():
-        if name.endswith("__scale"):
+        if name.endswith("__scale") or name == META_KEY:
             continue
 
         if name + "__scale" in arrays:
@@ -115,6 +116,12 @@ DIMINUTO = {"vocab": 4, "ctx": 2, "d_model": 4, "d_ff": 4, "d_latent": 4, "d_ff_
             "d_ff_shared": 4, "kda_dim": 4}
 
 
+def read_meta(path) -> dict:
+    """The __meta__ entry alone: an .npz member is only read when asked for."""
+    with np.load(Path(path), allow_pickle=False) as z:
+        return json.loads(str(z[META_KEY]) if META_KEY in z.files else "{}") or {}
+
+
 def load(path, quantized: bool | None = None, cuant: str | None = None, gpu: bool = True):
     """Returns (params, cfg, meta).
 
@@ -123,14 +130,14 @@ def load(path, quantized: bool | None = None, cuant: str | None = None, gpu: boo
     With the CuPy backend the float weights go to the GPU, where the NumPy code needs
     them, unless `gpu=False` (torch_train converts them itself and needs no CuPy copy).
     """
-    with np.load(Path(path), allow_pickle=False) as z:
-        meta = json.loads(str(z[META_KEY]) if META_KEY in z.files else "{}") or {}
+    meta = read_meta(path)
 
+    with np.load(Path(path), allow_pickle=False) as z:
         if cuant:  # one at a time from the file: never all in RAM at once
             from .cuant import cargar
             params = cargar(z, cuant)
         else:
-            params = dequantize({k: z[k] for k in z.files if k != META_KEY})
+            params = dequantize(z)
 
             if gpu and is_gpu():
                 params = {k: xp.asarray(v) for k, v in params.items()}
@@ -149,10 +156,9 @@ def load(path, quantized: bool | None = None, cuant: str | None = None, gpu: boo
 
 def size_report(path) -> dict:
     path = Path(path)
-    cfg_meta = load(path)[2]
     return {
         "file_bytes": path.stat().st_size,
-        "params": cfg_meta.get("params"),
+        "params": read_meta(path).get("params"),
     }
 
 

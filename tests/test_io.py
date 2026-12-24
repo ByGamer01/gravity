@@ -65,6 +65,17 @@ def test_describe_and_size_report(tmp_path):
     assert size_report(path)["file_bytes"] > 0
 
 
+def test_info_reads_only_the_meta(tmp_path, capsys, monkeypatch):
+    from gravity import __main__ as cli
+    from gravity import io as gio
+
+    path = save(tmp_path / "m.npz", model.init_params(TINY, 0), dict(TINY), meta={"name": "t"})
+    monkeypatch.setattr(gio, "load", lambda *a, **k: pytest.fail("info loaded the weights"))
+    assert cli.info(["--weights", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert describe(dict(TINY)) in out and "name: t" in out
+
+
 def test_saved_text_still_decodes(tmp_path):
     params = model.init_params(TINY, 0)
     path = save(tmp_path / "m.npz", params, dict(TINY))
