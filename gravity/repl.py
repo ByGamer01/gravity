@@ -278,11 +278,11 @@ class Sesion:
     # chatting
     # ------------------------------------------------------------------ #
     def preguntar(self, mensaje: str) -> str:
-        """One turn. Read-only mode (`corrige` off) reads the memory but never writes it."""
+        """One turn. Read-only mode (`corrige` off) reads memory and agenda, never writes them."""
         self._volcar_avisos()
-        hecho = self.agenda.atender(mensaje)
-        esperando, self._esperando = self._esperando, ""
         escribe = self.modo.corrige
+        hecho = self.agenda.atender(mensaje, escribir=escribe)
+        esperando, self._esperando = self._esperando, ""
 
         if (
             hecho is None
@@ -556,6 +556,12 @@ class Sesion:
 
         if orden == "/params":
             return self._parametros(resto)
+
+        # read-only (`corrige` off) writes nothing, not even when asked to
+        if orden in ("/learn", "/save", "/fix", "/evolve") and not self.modo.corrige:
+            self.echo(t(f"en modo lectura no hago {orden}; /mode auto para permitirlo",
+                        f"read-only mode doesn't do {orden}; /mode auto to allow it"))
+            return "seguir"
 
         if orden == "/learn":
             return self._aprender(resto)
