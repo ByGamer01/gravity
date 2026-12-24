@@ -33,6 +33,7 @@ import threading
 import time
 from pathlib import Path
 
+from .modos import ALIAS, MODOS
 from .recuerdos import clave
 
 CASA = Path(os.environ.get("GRAVITY_HOME", Path.home() / ".gravity"))
@@ -240,11 +241,13 @@ def main(argv=None) -> int:
     ap.add_argument("--typed", dest="escrito", action="store_true",
                     help="typed sentences instead of microphone")
     ap.add_argument("--weights", default=None)
+    ap.add_argument("--mode", dest="modo", default=None, choices=[*MODOS, *ALIAS],
+                    help="default: the saved mode")
     args = ap.parse_args(argv)
 
     from .ui import Interfaz
 
-    interfaz = Interfaz(weights=args.weights)
+    interfaz = Interfaz(weights=args.weights, modo=args.modo)
     altavoz = Altavoz(args.piper)
     palabras = tuple(args.palabra) if args.palabra else PALABRAS
     print(f"Gravity escucha: di «{palabras[0]}, …» | voz: {altavoz.motor} | Ctrl+C para salir")

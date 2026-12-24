@@ -27,7 +27,7 @@ from pathlib import Path
 
 from .backend import describe_backend
 from .io import describe
-from .modos import MODOS, Modo, resolver
+from .modos import MODOS, Modo, modo_guardado, resolver
 from .repl import Sesion
 
 PUERTO = 8765
@@ -212,11 +212,15 @@ estado().then(() => caja.focus());
 
 
 class Interfaz:
-    """The backend behind the page: one session and one lock."""
+    """The backend behind the page, Telegram, MCP and voice: one session and one lock.
+
+    Without a mode it starts in the saved one, like the terminal.
+    """
 
     def __init__(self, weights=None, modo=None, salida=None):
-        self.sesion = Sesion(weights, auto=True, hilo=True, modo=modo, preguntable=False,
-                             plano=True, out=salida or io.StringIO(), alarmas_en_cola=True)
+        self.sesion = Sesion(weights, auto=True, hilo=True, modo=modo or modo_guardado(),
+                             preguntable=False, plano=True, out=salida or io.StringIO(),
+                             alarmas_en_cola=True)
         self.candado = threading.Lock()
 
     # ------------------------------------------------------------------ #

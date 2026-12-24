@@ -197,3 +197,30 @@ def test_plan_warns_once_and_tracks_what_it_would_learn(tmp_path, monkeypatch):
     assert sesion.auto.plan_bytes > 80
     sesion.linea("/model")
     assert "en plan habría aprendido" in salida.getvalue()
+
+
+def test_read_only_refuses_commands_and_reminders_that_write(tmp_path, monkeypatch):
+    sesion, salida = make_session(tmp_path, modo="read-only", hilo=False)
+    notas = tmp_path / "notas.txt"
+    notas.write_text("una frase que se podría aprender. " * 60, encoding="utf-8")
+
+    def nunca(*args, **kwargs):
+        pytest.fail("read-only no debería escribir")
+
+    for modulo, nombre in ((corregir, "apuntar"), (learn, "aprender"), (repl, "save")):
+        monkeypatch.setattr(modulo, nombre, nunca)
+
+    monkeypatch.setattr("gravity.evolve.main", nunca)
+    sesion.flotantes, sesion.pendiente = sesion.params, True  # learned before switching
+
+    for orden in ('/fix quién eres --right "soy Gravity"', f"/learn {notas}", "/save", "/evolve"):
+        sesion.linea(orden)
+
+    assert salida.getvalue().count("en modo lectura no hago") == 4
+
+    for frase in ("recuérdame en 10 minutos que saque la ropa", "temporizador de 5 minutos",
+                  "borra los recordatorios"):
+        assert sesion.preguntar(frase).startswith("en modo lectura no toco los recordatorios")
+
+    assert sesion.preguntar("qué tengo pendiente") == "no tienes nada pendiente"
+    assert not (tmp_path / "tareas.json").exists()

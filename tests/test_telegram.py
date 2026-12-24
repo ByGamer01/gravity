@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from gravity import model, telegram, ui
+from gravity import model, modos, telegram, ui
 from gravity.io import save
 
 TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_head": 2}
@@ -86,6 +86,25 @@ def test_due_reminder_arrives_over_telegram(interfaz):
         time.sleep(0.1)
 
     assert api.enviados[1] == (YO, "⏰ temporizador de 1 segundo")
+
+
+def test_bot_starts_in_the_saved_mode_unless_told(tmp_path, monkeypatch, capsys):
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
+
+    def api(metodo, **params):
+        if metodo == "getUpdates":
+            raise KeyboardInterrupt  # stops the bot once it is up, as Ctrl-C does
+
+        return {"username": "gravity_bot"}
+
+    monkeypatch.setenv("GRAVITY_TELEGRAM_TOKEN", "falso")
+    monkeypatch.setattr(telegram, "llamar_api", lambda token: api)
+    modos.recordar(modos.PLAN)
+    assert telegram.main(["--weights", str(base)]) == 0
+    assert "modo plan" in capsys.readouterr().out
+    assert telegram.main(["--weights", str(base), "--mode", "read-only"]) == 0
+    assert "modo read-only" in capsys.readouterr().out
 
 
 def test_does_not_start_without_token(monkeypatch, capsys):
