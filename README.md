@@ -522,6 +522,8 @@ Like an agent with permissions, but over the only things Gravity can touch: its 
 | `read-only` | no | no | no | no |
 | `bypass` | yes, with every message | as soon as the exam accepts | always | yes, without asking |
 
+`read-only` also leaves the memory alone: it answers from what it already knows (`recuerdos.json`) but stores nothing new in it.
+
 The mode is remembered between sessions in `~/.gravity/settings.json`; `--mode plan` (or `ask`, `read-only`, `bypass`) starts with another one without changing what is saved. Typing the name alone (`auto`, `plan`…) or `/mode plan` switches it; a sentence that merely *starts* with that word still goes to the model.
 
 **`!command`** runs a command in your shell (`!ls`, `!pytest -q`) and pastes the output; the model never writes it, you do. In `plan` and `read-only` it is closed, in `ask` it asks, in `auto`/`bypass` it runs. Careful with `bypass`: there is no net there.
