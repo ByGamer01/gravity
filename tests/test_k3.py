@@ -294,6 +294,52 @@ def test_forward_step_matches_the_full_prefix():
     assert state["S"][0].shape == (1, cfg["kda_heads"], cfg["kda_dim"], cfg["kda_dim"])
 
 
+def test_forward_without_keep_scores_the_same_with_far_less_memory():
+    import tracemalloc
+
+    cfg = dict(TINY_K3, n_layer=4, ctx=64, kda_heads=4, kda_dim=16)
+    params = model.init_params(cfg, 0)
+    x = np.random.default_rng(0).integers(0, 256, (1, cfg["ctx"]))
+    y = np.roll(x, -1, axis=1)
+
+    def medir(keep):
+        tracemalloc.start()
+        loss, logits, _ = model.forward(params, cfg, x, y, keep=keep)
+        pico = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        return loss, logits, pico
+
+    loss, logits, pico = medir(True)
+    loss2, logits2, pico2 = medir(False)
+    assert loss2 == loss and np.array_equal(logits2, logits)
+    assert pico2 < pico / 3  # keep=True holds every layer's per-step KDA states
+
+
+def test_aporta_keeps_no_cache_and_gives_the_same_bits(tmp_path, monkeypatch):
+    """«¿lo sé?» on a k3 checkpoint loaded as the chat loads it: the same bits as before."""
+    from io import StringIO
+
+    from gravity import repl
+    from gravity.tokenizer import encode
+
+    cfg = dict(TINY_K3, n_layer=2, ctx=32)
+    base = io.save(tmp_path / "k3.npz", model.init_params(cfg, 0), cfg, meta={"name": "gravity"})
+    s = repl.Sesion(base, out=StringIO(), color=False, stats=False, auto=False)
+    prompt = [int(i) for i in encode(f"{repl.USER_MARK} ¿qué hace ls?\n{repl.BOT_MARK} ")]
+    nuevo = s._aporta(prompt, "lista todo")
+    pedido = []
+    completo = model.forward
+
+    def antes(*args, keep=True):
+        """The training forward with every cache, as _aporta used it before."""
+        pedido.append(keep)
+        return completo(*args)
+
+    monkeypatch.setattr(model, "forward", antes)
+    assert s._aporta(prompt, "lista todo") == nuevo
+    assert pedido == [False, False]
+
+
 def test_stateful_generation_is_faster_than_repeating_the_prefix():
     """Not a wall-clock benchmark: checks that the cheap path does not recompute the prefix."""
     import time

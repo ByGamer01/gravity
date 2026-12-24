@@ -416,7 +416,8 @@ class Sesion:
             seq = (prefijo + resp)[-(self.cfg["ctx"] + 1):]
             x, y = onp.array([seq[:-1]]), onp.array([seq[1:]])
             y[:, : max(len(seq) - 1 - len(resp), 0)] = -1
-            loss, _, _ = M.forward(self.params, self.cfg, xp.asarray(x), xp.asarray(y))
+            loss, _, _ = M.forward(self.params, self.cfg, xp.asarray(x), xp.asarray(y),
+                                   keep=False)
             return float(loss) / math.log(2)
 
         return bits(vacio) - bits(list(prompt_ids))
