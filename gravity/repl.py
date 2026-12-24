@@ -21,6 +21,7 @@ from . import model as M
 from .backend import xp
 from .autopiloto import extraer_rutas, limpiar_correccion, parece_correccion
 from .modos import MODOS
+from .recuerdos import SOLO_LECTURA
 from .data import read_bytes
 from .cuant import aplicar, tipo_pedido
 from .io import describe, load, resolve_weights, save
@@ -277,16 +278,19 @@ class Sesion:
     # chatting
     # ------------------------------------------------------------------ #
     def preguntar(self, mensaje: str) -> str:
+        """One turn. Read-only mode (`corrige` off) reads the memory but never writes it."""
         self._volcar_avisos()
         hecho = self.agenda.atender(mensaje)
         esperando, self._esperando = self._esperando, ""
+        escribe = self.modo.corrige
 
         if (
             hecho is None
+            and escribe
             and esperando
             and not parece_pregunta(mensaje)
             and not parece_correccion(mensaje)
-            and self.recuerdos.atender(mensaje) is None
+            and self.recuerdos.atender(mensaje, escribir=escribe) is None
         ):
             # It said «no lo sé» and this is the answer: store it now (and in MEMORY.md).
             self.recuerdos.corregir(esperando, mensaje.strip())
@@ -297,14 +301,17 @@ class Sesion:
             hecho = f"gracias, me lo guardo: «{mensaje.strip()}». la próxima vez te lo digo."
 
         if hecho is None and self._ultima_pregunta and parece_correccion(mensaje):
-            # Learn from the mistake now: the same question will yield this next time.
-            correcta = limpiar_correccion(mensaje)
-            self.recuerdos.corregir(self._ultima_pregunta, correcta)
-            self._ultima_pregunta = ""
-            hecho = f"entendido: «{correcta}». la próxima vez lo diré así."
+            if escribe:
+                # Learn from the mistake now: the same question will yield this next time.
+                correcta = limpiar_correccion(mensaje)
+                self.recuerdos.corregir(self._ultima_pregunta, correcta)
+                self._ultima_pregunta = ""
+                hecho = f"entendido: «{correcta}». la próxima vez lo diré así."
+            else:  # keeps _ultima_pregunta, so the correction still works after a mode switch
+                hecho = SOLO_LECTURA
 
         if hecho is None:
-            hecho = self.recuerdos.atender(mensaje)
+            hecho = self.recuerdos.atender(mensaje, escribir=escribe)
 
         if hecho is None:
             hecho = self._atajo(mensaje)
@@ -344,8 +351,10 @@ class Sesion:
 
         if callado:
             if not respuesta or self._aporta(ids[:n], respuesta) < self.umbral_sabe:
-                respuesta = NO_LO_SE
-                self._esperando = mensaje.strip()
+                if escribe:
+                    respuesta, self._esperando = NO_LO_SE, mensaje.strip()
+                else:  # read-only cannot keep the answer, so it does not ask for it
+                    respuesta = "no lo sé."
 
             self.echo(respuesta)
         elif not respondido:

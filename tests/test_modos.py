@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from gravity import corregir, learn, model, modos, repl
+from gravity import corregir, learn, model, modos, recuerdos, repl
 from gravity.io import save
 
 TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_head": 2}
@@ -70,6 +70,51 @@ def test_read_only_records_nothing(tmp_path, monkeypatch):
     sesion.preguntar("quien eres")
     sesion.linea("no, es soy gravity")
     assert "no apunto correcciones" in salida.getvalue()
+
+
+def test_read_only_reads_the_memory_but_never_writes_it(tmp_path):
+    # A random model knows nothing: with umbral_sabe 99 every question gets «no lo sé».
+    memoria = recuerdos.Recuerdos()
+    memoria.atender("me llamo Lucía")
+    memoria.corregir("¿Quién escribió el Quijote?", "Cervantes")
+    antes = (tmp_path / "recuerdos.json").read_bytes()
+    sesion, _ = make_session(tmp_path, modo="read-only", hilo=False)
+    sesion.umbral_sabe = 99.0
+    assert sesion.preguntar("¿Cuál es la capital de Mongolia?") == "no lo sé."
+    sesion.linea("Ulán Bator")
+    sesion.preguntar("quien eres")
+    sesion.linea("no, es soy gravity")
+
+    for frase in ("me llamo Ana", "mi color favorito es el azul",
+                  "recuerda que Toby es mi perro", "olvida lo que sabes de mí"):
+        assert sesion.preguntar(frase) == recuerdos.SOLO_LECTURA
+
+    assert sesion.preguntar("¿cómo me llamo?") == "te llamas Lucía."
+    assert sesion.preguntar("quien escribio el quijote") == "Cervantes"
+    assert (tmp_path / "recuerdos.json").read_bytes() == antes
+
+
+def test_switching_around_no_lo_se_stores_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(modos, "AJUSTES", tmp_path / "settings.json")
+    sesion, _ = make_session(tmp_path, hilo=False)
+    sesion.umbral_sabe = 99.0
+    assert sesion.preguntar("¿Cuál es la capital de Mongolia?") == repl.NO_LO_SE
+    sesion.linea("read-only")
+    sesion.linea("me llamo Ana")
+    assert sesion.preguntar("¿Cuál es la capital de Francia?") == "no lo sé."
+    sesion.linea("auto")
+    sesion.linea("hola, qué tal")
+    assert not (tmp_path / "recuerdos.json").exists()
+
+
+def test_correction_refused_in_read_only_applies_after_switching(tmp_path, monkeypatch):
+    monkeypatch.setattr(modos, "AJUSTES", tmp_path / "settings.json")
+    sesion, _ = make_session(tmp_path, modo="read-only", hilo=False)
+    sesion.preguntar("¿quién escribió el Quijote?")
+    assert sesion.preguntar("no, fue Cervantes") == recuerdos.SOLO_LECTURA
+    sesion.linea("auto")
+    sesion.linea("no, fue Cervantes")
+    assert sesion.preguntar("Quién escribió el Quijote") == "fue Cervantes"
 
 
 def test_bypass_learns_from_almost_nothing(tmp_path, monkeypatch):
