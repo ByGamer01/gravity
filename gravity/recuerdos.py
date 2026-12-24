@@ -11,7 +11,7 @@ the other half: fixed rules, like the agenda, checked before calling the model.
     olvida lo que sabes de mí
 
 When it does not know something it says «no lo sé»; the user's next message is
-taken as the answer and stored.
+taken as the answer and stored. In read-only mode nothing is stored or forgotten.
 
 Stored in `~/.gravity/recuerdos.json` (`$GRAVITY_HOME` to relocate it), on the
 local machine only, and mirrored to `MEMORY.md` next to it so the user can see
@@ -29,6 +29,7 @@ import unicodedata
 from pathlib import Path
 
 RUTA = Path(os.environ.get("GRAVITY_HOME", Path.home() / ".gravity")) / "recuerdos.json"
+SOLO_LECTURA = "en modo lectura no toco la memoria; /mode auto para permitirlo."
 
 # NOMBRE: bare «soy» is too broad («soy de Madrid», «soy programador»):
 # only a proper name counts.
@@ -99,14 +100,21 @@ class Recuerdos:
 
             self._cambiar(poner)
 
-    def atender(self, texto: str) -> str | None:
-        """Reply if the sentence is for the memory; None if it goes to the model."""
+    def atender(self, texto: str, escribir: bool = True) -> str | None:
+        """Reply if the sentence is for the memory; None if it goes to the model.
+
+        With `escribir=False` (read-only mode) it still answers from memory, but a
+        sentence that would store or forget something gets SOLO_LECTURA instead.
+        """
         texto = (texto or "").strip()
 
         if not texto:
             return None
 
         if OLVIDA.match(texto):
+            if not escribir:
+                return SOLO_LECTURA
+
             self._cambiar(lambda d: d.update(hechos={}, notas=[], respuestas={}, preguntas={}))
             return "hecho: ya no recuerdo nada de ti."
 
@@ -130,15 +138,24 @@ class Recuerdos:
             nombre = m.group(1).strip()
 
             if not texto.lower().startswith("soy") or NOMBRE.match(nombre):
+                if not escribir:
+                    return SOLO_LECTURA
+
                 self._cambiar(lambda d: d["hechos"].__setitem__("nombre", nombre))
                 return f"encantado, {nombre}. me acuerdo."
 
         if m := MI_X_ES.match(texto):
+            if not escribir:
+                return SOLO_LECTURA
+
             que, valor = m.group(1).strip().lower(), m.group(2).strip()
             self._cambiar(lambda d: d["hechos"].__setitem__(que, valor))
             return f"apuntado: tu {que} es {valor}."
 
         if m := RECUERDA.match(texto):
+            if not escribir:
+                return SOLO_LECTURA
+
             nota = m.group(1).strip()
             self._cambiar(lambda d: d["notas"].append(nota) if nota not in d["notas"] else None)
             return f"apuntado: {nota}."
