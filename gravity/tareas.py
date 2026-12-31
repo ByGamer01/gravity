@@ -12,7 +12,7 @@ the model. If the sentence does not match, it goes to the model as usual.
 
 Stored in `~/.gravity/tareas.json` (`$GRAVITY_HOME` to relocate it): a
 reminder survives closing the session and, if it came due while the program was
-off, fires as soon as it is reopened.
+off, fires as soon as it is reopened. In read-only mode none is set or cleared.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 RUTA = Path(os.environ.get("GRAVITY_HOME", Path.home() / ".gravity")) / "tareas.json"
+SOLO_LECTURA = "en modo lectura no toco los recordatorios; /mode auto para permitirlo."
 
 UNIDADES = {"s": 1, "seg": 1, "segundo": 1, "segundos": 1,
             "m": 60, "min": 60, "minuto": 60, "minutos": 60,
@@ -170,8 +171,12 @@ class Agenda:
 
             return hechas
 
-    def atender(self, texto: str, ahora: float | None = None) -> str | None:
-        """If the sentence is for the agenda, carry it out and return the reply."""
+    def atender(self, texto: str, ahora: float | None = None, escribir: bool = True) -> str | None:
+        """If the sentence is for the agenda, carry it out and return the reply.
+
+        With `escribir=False` (read-only mode) it still lists what is pending, but
+        setting or clearing reminders gets SOLO_LECTURA instead.
+        """
         ahora = time.time() if ahora is None else ahora
         orden = interpretar(texto, ahora)
 
@@ -185,6 +190,9 @@ class Agenda:
                 return "no tienes nada pendiente"
 
             return "\n".join(f"- en {_cuanto(t['cuando'] - ahora)}: {t['que']}" for t in tareas)
+
+        if not escribir:
+            return SOLO_LECTURA
 
         if orden["accion"] == "borrar":
             return f"borrados {self.borrar()} recordatorios"

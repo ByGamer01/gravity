@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from gravity import mcp, model, repl, voz
+from gravity import mcp, model, modos, repl, ui, voz
 from gravity.io import save
 
 TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_head": 2}
@@ -30,6 +30,31 @@ def test_another_ai_uses_gravity_over_mcp(gravity_por_mcp):
             == "encantado, Ana. me acuerdo.")
     assert "Ana" in gravity_por_mcp.llamar("memory")
     assert gravity_por_mcp.llamar("no_existe").startswith("error:")
+
+
+def test_mcp_and_voice_start_in_the_saved_mode_unless_told(tmp_path, monkeypatch):
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
+    vistos = []
+
+    class Espia(ui.Interfaz):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            vistos.append(self.sesion.modo.nombre)
+
+    monkeypatch.setattr(ui, "Interfaz", Espia)
+    # No MCP requests and no typed sentences: each one starts and stops at once.
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    monkeypatch.setattr(sys, "stdout", sys.stdout)  # mcp.main swaps it; restored after the test
+    modos.recordar(modos.PLAN)
+
+    for extra in ([], ["--mode", "read-only"]):
+        assert voz.main(["--weights", str(base), "--typed", *extra]) == 0
+
+    for extra in ([], ["--mode", "read-only"]):
+        assert mcp.main(["--weights", str(base), *extra]) == 0
+
+    assert vistos == ["plan", "read-only", "plan", "read-only"]
 
 
 def test_gravity_uses_an_mcp_and_shortcuts(tmp_path, monkeypatch):

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from gravity import model, repl, ui
+from gravity import model, modos, repl, ui
 from gravity.io import save
 
 TINY = {"vocab": 256, "ctx": 32, "d_model": 32, "d_ff": 64, "n_layer": 1, "n_head": 2}
@@ -75,6 +75,23 @@ def test_switch_mode_from_the_page(servidor):
     datos = json.loads(cuerpo)
     assert datos["modo"] == "plan"
     assert interfaz.sesion.modo.nombre == "plan"
+
+
+def test_window_starts_in_the_saved_mode_unless_told(tmp_path, monkeypatch, capsys):
+    base = save(tmp_path / "tiny.npz", model.init_params(TINY, 0), dict(TINY),
+                meta={"name": "gravity"})
+
+    def ctrl_c(self, *args, **kwargs):
+        raise KeyboardInterrupt
+
+    # The server stops at once, as after Ctrl-C: main() only prints its status line.
+    monkeypatch.setattr(ui.ThreadingHTTPServer, "serve_forever", ctrl_c)
+    monkeypatch.setattr(ui.ThreadingHTTPServer, "shutdown", lambda self: None)
+    modos.recordar(modos.PLAN)
+    assert ui.main(["--weights", str(base), "--port", "0", "-p"]) == 0
+    assert "modo plan" in capsys.readouterr().out
+    assert ui.main(["--weights", str(base), "--port", "0", "-p", "--mode", "read-only"]) == 0
+    assert "modo read-only" in capsys.readouterr().out
 
 
 def test_missing_route_returns_404(servidor):

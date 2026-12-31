@@ -528,6 +528,8 @@ The mode is remembered between sessions in `~/.gravity/settings.json`; `--mode p
 
 **`!command`** runs a command in your shell (`!ls`, `!pytest -q`) and pastes the output; the model never writes it, you do. In `plan` and `read-only` it is closed, in `ask` it asks, in `auto`/`bypass` it runs. Careful with `bypass`: there is no net there.
 
+`read-only` also refuses `/fix`, `/learn`, `/save` and `/evolve`, and sets or clears no reminders (it still lists the pending ones).
+
 No mode skips the forgetting exam: `bypass` decides **when** learning is attempted, not **whether** what was learned is good. If replay gets worse by more than 0.05 bits/byte, nothing is saved, not even in `bypass`.
 
 ### No screen: `gravity -p`

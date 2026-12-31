@@ -242,16 +242,20 @@ def servir(entrada=None, salida=None, interfaz=None) -> int:
 def main(argv=None) -> int:
     import argparse
 
+    from .modos import ALIAS, MODOS
+
     ap = argparse.ArgumentParser(prog="gravity mcp",
                                  description="Gravity as an MCP server over stdio")
     ap.add_argument("--weights", default=None)
+    ap.add_argument("--mode", dest="modo", default=None, choices=[*MODOS, *ALIAS],
+                    help="default: the saved mode")
     args = ap.parse_args(argv)
     from .ui import Interfaz
 
     # Nothing printed during loading may reach the protocol stream.
     salida = sys.stdout
     sys.stdout = sys.stderr
-    return servir(salida=salida, interfaz=Interfaz(weights=args.weights))
+    return servir(salida=salida, interfaz=Interfaz(weights=args.weights, modo=args.modo))
 
 
 if __name__ == "__main__":
